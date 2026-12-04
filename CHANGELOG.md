@@ -1,3 +1,9 @@
+## [11.0.4](https://github.com/appium/appium-espresso-driver/compare/v11.0.3...v11.0.4) (2026-12-04)
+
+### Miscellaneous Chores
+
+* bump appium-android-driver to ^16.2.0 and document mobile: sensorGet ([#1269](https://github.com/appium/appium-espresso-driver/issues/1269)) ([3367ae6](https://github.com/appium/appium-espresso-driver/commit/3367ae63b1c0ff7f6ba10df690a3eb530c9a6a65))
+
 ## [11.0.3](https://github.com/appium/appium-espresso-driver/compare/v11.0.2...v11.0.3) (2026-12-02)
 
 ### Miscellaneous Chores
