@@ -33,5 +33,14 @@ describe('commands', function () {
       await (driver as any).execute('mobile: shake', [{durationMs: 2000}]);
       assert.deepStrictEqual(command.firstCall.args, ['/appium/execute_mobile/shake', 'POST', {durationMs: 2000}]);
     });
+    it('should return the sensorGet value on emulator', async function () {
+      sandbox.stub(driver, 'isEmulator').returns(true);
+      const stub = sandbox.stub(driver, 'sensorGet').resolves([0, 9.77631, 0.812349]);
+      assert.deepStrictEqual(
+        await (driver as any).execute('mobile: sensorGet', [{sensorType: 'acceleration'}]),
+        [0, 9.77631, 0.812349],
+      );
+      assert.strictEqual(stub.calledOnceWith('acceleration'), true);
+    });
   });
 });
