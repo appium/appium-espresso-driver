@@ -141,8 +141,9 @@ class `shake waveform test` {
     @Test
     fun `should respect sensor max range`() {
         val range = 20f
-        val samples = ShakeWaveform.generate(ShakeWaveform.DEFAULT_DURATION_MS, range)
-        assertTrue(samples.all { abs(it.x) <= range && abs(it.y) <= range })
+        val samples = default.map { it.clampedTo(range) }
+        assertTrue(samples.all { abs(it.x) <= range && abs(it.y) <= range && abs(it.z) <= range })
+        assertTrue(samples.any { abs(it.x) == range })
     }
 
     @Test

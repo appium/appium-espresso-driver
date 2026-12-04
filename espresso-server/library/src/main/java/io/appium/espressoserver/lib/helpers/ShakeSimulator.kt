@@ -18,10 +18,12 @@ package io.appium.espressoserver.lib.helpers
 
 import android.content.Context
 import android.hardware.Sensor
+import android.hardware.SensorAdditionalInfo
 import android.hardware.SensorEvent
+import android.hardware.SensorEventCallback
 import android.hardware.SensorEventListener
-import android.hardware.SensorEventListener2
 import android.hardware.SensorManager
+import android.os.Looper
 import android.os.SystemClock
 import android.util.SparseArray
 import androidx.test.platform.app.InstrumentationRegistry
@@ -33,6 +35,7 @@ import java.lang.reflect.Field
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import java.util.IdentityHashMap
+import java.util.WeakHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.LockSupport
 
@@ -47,6 +50,10 @@ object ShakeSimulator {
         Sensor.TYPE_ACCELEROMETER_UNCALIBRATED
     )
     private val sampleIntervalNs = TimeUnit.MILLISECONDS.toNanos(ShakeWaveform.SAMPLE_INTERVAL_MS)
+    private const val PROBE_TIMEOUT_MS = 500L
+
+    // Event queue -> whether it is served by the main looper (guarded by the shake lock)
+    private val queueOnMainThread = WeakHashMap<Any, Boolean>()
 
     private val getHandleMethod: Method by lazy { extractMethod(Sensor::class.java, "getHandle") }
     private val queueClass: Class<*> by lazy { Class.forName("android.hardware.SystemSensorManager\$SensorEventQueue") }
@@ -64,14 +71,20 @@ object ShakeSimulator {
     }
 
     @Volatile
-    private var injecting = false
+    private var injectingThread: Thread? = null
 
-    private class RealEventsFilter(val delegate: SensorEventListener) : SensorEventListener2 {
+    // A SensorEventCallback subclass is needed to keep the additional info notifications flowing
+    private class RealEventsFilter(val delegate: SensorEventListener, @Volatile var muting: Boolean) :
+        SensorEventCallback() {
         @Volatile
-        var muting = true
+        var deliveryThread: Thread? = null
 
         override fun onSensorChanged(event: SensorEvent) {
-            if (!muting || injecting || event.sensor?.type !in SUPPORTED_TYPES) {
+            val current = Thread.currentThread()
+            if (deliveryThread == null) {
+                deliveryThread = current
+            }
+            if (!muting || current === injectingThread || event.sensor?.type !in SUPPORTED_TYPES) {
                 delegate.onSensorChanged(event)
             }
         }
@@ -79,9 +92,16 @@ object ShakeSimulator {
         override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = delegate.onAccuracyChanged(sensor, accuracy)
 
         override fun onFlushCompleted(sensor: Sensor) {
-            (delegate as? SensorEventListener2)?.onFlushCompleted(sensor)
+            (delegate as? SensorEventCallback)?.onFlushCompleted(sensor)
+        }
+
+        override fun onSensorAdditionalInfo(info: SensorAdditionalInfo) {
+            (delegate as? SensorEventCallback)?.onSensorAdditionalInfo(info)
         }
     }
+
+    /** A queue with the handles of its supported sensors and their values array sizes */
+    private class Target(val queue: Any, val sensors: List<Pair<Int, Int>>)
 
     /** State of a single shake: muted event queues and the per-manager sensor lookups */
     private class Session {
@@ -119,10 +139,8 @@ object ShakeSimulator {
 
     private fun doShake(durationMs: Int, session: Session) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val maxRange = (instrumentation.targetContext.getSystemService(Context.SENSOR_SERVICE) as? SensorManager)
-            ?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.maximumRange
-            ?: Float.POSITIVE_INFINITY
-        val samples = ShakeWaveform.generate(durationMs, maxRange)
+        val samples = ShakeWaveform.generate(durationMs)
+        classifyQueues(session)
         val startNs = System.nanoTime()
         val baseTimestampNs = SystemClock.elapsedRealtimeNanos()
         samples.forEachIndexed { i, sample ->
@@ -155,6 +173,38 @@ object ShakeSimulator {
         }
     }
 
+    // Real events of queues served by a background looper would race with the injected ones on
+    // the shared SensorEvent instances, so such queues are left alone
+    private fun classifyQueues(session: Session) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val mainThread = Looper.getMainLooper().thread
+        val probes = IdentityHashMap<Any, RealEventsFilter>()
+        instrumentation.runOnMainSync {
+            sensorManagers().flatMap { targets(it, session) }
+                .filter { !queueOnMainThread.containsKey(it.queue) }
+                .forEach { probes[it.queue] = installFilter(it.queue, session, muting = false) }
+        }
+        val deadlineNs = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(PROBE_TIMEOUT_MS)
+        while (probes.values.any { it.deliveryThread == null } && System.nanoTime() < deadlineNs) {
+            Thread.sleep(10)
+        }
+        instrumentation.runOnMainSync {
+            probes.forEach { (queue, filter) ->
+                // No real events observed means no race either
+                val thread = filter.deliveryThread
+                if (thread != null) {
+                    queueOnMainThread[queue] = thread === mainThread
+                }
+                if (thread != null && thread !== mainThread) {
+                    queueListenerField.set(queue, filter.delegate)
+                    session.muted.remove(queue)
+                } else {
+                    filter.muting = true
+                }
+            }
+        }
+    }
+
     // Each context caches its own sensor manager instance with its own listeners
     private fun sensorManagers(): List<SensorManager> {
         val targetContext = InstrumentationRegistry.getInstrumentation().targetContext
@@ -171,34 +221,47 @@ object ShakeSimulator {
     private fun dispatch(sample: ShakeWaveform.Sample, timestampNs: Long, session: Session): Int =
         sensorManagers().sumOf { dispatch(it, sample, timestampNs, session) }
 
-    private fun dispatch(manager: SensorManager, sample: ShakeWaveform.Sample, timestampNs: Long, session: Session): Int {
-        val listeners = managerListenersField.get(manager) as Map<*, *>
-        val queues = synchronized(listeners) { listeners.values.filterNotNull() }
-        if (queues.isEmpty()) {
-            return 0
-        }
-        val sensorsByHandle = session.sensorsByHandle.getOrPut(manager) {
+    private fun sensorsByHandle(manager: SensorManager, session: Session): Map<Int, Sensor> =
+        session.sensorsByHandle.getOrPut(manager) {
             manager.getSensorList(Sensor.TYPE_ALL)
                 .filter { it.type in SUPPORTED_TYPES }
                 .associateBy { getHandleMethod.invoke(it) as Int }
         }
-        var found = 0
-        for (queue in queues) {
+
+    private fun targets(manager: SensorManager, session: Session): List<Target> {
+        val listeners = managerListenersField.get(manager) as Map<*, *>
+        val queues = synchronized(listeners) { listeners.values.filterNotNull() }
+        if (queues.isEmpty()) {
+            return emptyList()
+        }
+        val sensorsByHandle = sensorsByHandle(manager, session)
+        return queues.mapNotNull { queue ->
             @Suppress("UNCHECKED_CAST")
             val events = queueEventsField.get(queue) as SparseArray<SensorEvent>
-            val targets = synchronized(events) {
+            val sensors = synchronized(events) {
                 (0 until events.size())
                     .filter { sensorsByHandle.containsKey(events.keyAt(it)) }
                     .map { events.keyAt(it) to events.valueAt(it).values.size }
             }
-            if (targets.isEmpty()) {
+            if (sensors.isEmpty()) null else Target(queue, sensors)
+        }
+    }
+
+    private fun dispatch(manager: SensorManager, sample: ShakeWaveform.Sample, timestampNs: Long, session: Session): Int {
+        val sensorsByHandle = sensorsByHandle(manager, session)
+        var found = 0
+        for (target in targets(manager, session)) {
+            val queue = target.queue
+            if (queueOnMainThread[queue] == false) {
                 continue
             }
-            muteRealEvents(queue, session)
-            for ((handle, valuesSize) in targets) {
+            if (!session.muted.containsKey(queue)) {
+                installFilter(queue, session, muting = true)
+            }
+            for ((handle, valuesSize) in target.sensors) {
                 found++
-                val values = toValues(sensorsByHandle.getValue(handle).type, sample, valuesSize)
-                injecting = true
+                val values = toValues(sensorsByHandle.getValue(handle), sample, valuesSize)
+                injectingThread = Thread.currentThread()
                 try {
                     queueDispatchMethod.invoke(
                         queue, handle, values, SensorManager.SENSOR_STATUS_ACCURACY_HIGH, timestampNs
@@ -207,27 +270,27 @@ object ShakeSimulator {
                     // An exception in the app listener must not break the whole shake
                     AndroidLogger.warn("The sensor listener has thrown an exception: ${e.targetException}")
                 } finally {
-                    injecting = false
+                    injectingThread = null
                 }
             }
         }
         return found
     }
 
-    private fun muteRealEvents(queue: Any, session: Session) {
-        if (session.muted.containsKey(queue)) {
-            return
-        }
-        val filter = RealEventsFilter(queueListenerField.get(queue) as SensorEventListener)
+    private fun installFilter(queue: Any, session: Session, muting: Boolean): RealEventsFilter {
+        val filter = RealEventsFilter(queueListenerField.get(queue) as SensorEventListener, muting)
         queueListenerField.set(queue, filter)
         session.muted[queue] = filter
+        return filter
     }
 
-    private fun toValues(sensorType: Int, sample: ShakeWaveform.Sample, size: Int): FloatArray {
+    private fun toValues(sensor: Sensor, sample: ShakeWaveform.Sample, size: Int): FloatArray {
+        val z = if (sensor.type == Sensor.TYPE_LINEAR_ACCELERATION) sample.z - ShakeWaveform.GRAVITY else sample.z
+        val clamped = ShakeWaveform.Sample(sample.x, sample.y, z).clampedTo(sensor.maximumRange)
         val values = FloatArray(size.coerceAtLeast(3))
-        values[0] = sample.x
-        values[1] = sample.y
-        values[2] = if (sensorType == Sensor.TYPE_LINEAR_ACCELERATION) sample.z - ShakeWaveform.GRAVITY else sample.z
+        values[0] = clamped.x
+        values[1] = clamped.y
+        values[2] = clamped.z
         return values
     }
 

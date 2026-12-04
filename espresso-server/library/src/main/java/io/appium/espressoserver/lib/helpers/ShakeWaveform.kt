@@ -40,9 +40,11 @@ object ShakeWaveform {
     private const val REST_SAMPLES_BEFORE = 10
     private const val REST_SAMPLES_AFTER = 5
 
-    data class Sample(val x: Float, val y: Float, val z: Float)
+    data class Sample(val x: Float, val y: Float, val z: Float) {
+        fun clampedTo(range: Float) = Sample(x.coerceIn(-range, range), y.coerceIn(-range, range), z.coerceIn(-range, range))
+    }
 
-    fun generate(durationMs: Int, maxRange: Float = Float.POSITIVE_INFINITY): List<Sample> {
+    fun generate(durationMs: Int): List<Sample> {
         val shakeSamples = (durationMs / SAMPLE_INTERVAL_MS).toInt().coerceAtLeast(1)
         val rest = Sample(0f, 0f, GRAVITY)
         val result = ArrayList<Sample>(REST_SAMPLES_BEFORE + shakeSamples + REST_SAMPLES_AFTER)
@@ -51,8 +53,8 @@ object ShakeWaveform {
             val phase = 2 * PI * FREQUENCY_HZ * (i * SAMPLE_INTERVAL_MS / 1000.0)
             result.add(
                 Sample(
-                    x = squareish(phase, PEAK_X).toFloat().coerceIn(-maxRange, maxRange),
-                    y = squareish(phase + Y_PHASE, PEAK_Y).toFloat().coerceIn(-maxRange, maxRange),
+                    x = squareish(phase, PEAK_X).toFloat(),
+                    y = squareish(phase + Y_PHASE, PEAK_Y).toFloat(),
                     z = GRAVITY
                 )
             )
