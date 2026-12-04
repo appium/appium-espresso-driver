@@ -34,6 +34,7 @@ import io.appium.espressoserver.lib.helpers.ReflectionUtils.extractMethod
 import java.lang.reflect.Field
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
+import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.WeakHashMap
 import java.util.concurrent.TimeUnit
@@ -50,7 +51,7 @@ object ShakeSimulator {
         Sensor.TYPE_ACCELEROMETER_UNCALIBRATED
     )
     private val sampleIntervalNs = TimeUnit.MILLISECONDS.toNanos(ShakeWaveform.SAMPLE_INTERVAL_MS)
-    private const val PROBE_TIMEOUT_MS = 500L
+    private const val PROBE_TIMEOUT_MS = 1000L
 
     // Event queue -> whether it is served by the main looper (guarded by the shake lock)
     private val queueOnMainThread = WeakHashMap<Any, Boolean>()
@@ -107,6 +108,8 @@ object ShakeSimulator {
     private class Session {
         val muted = IdentityHashMap<Any, RealEventsFilter>()
         val sensorsByHandle = IdentityHashMap<SensorManager, Map<Int, Sensor>>()
+        // Queues whose looper could not be determined
+        val unclassified: MutableSet<Any> = Collections.newSetFromMap(IdentityHashMap())
     }
 
     @Synchronized
@@ -166,8 +169,13 @@ object ShakeSimulator {
             }
             if (i == 0 && targetsFound == 0) {
                 throw AppiumException(
-                    "The app has no listeners registered for the accelerometer. " +
-                        "Make sure the shake detector is active before calling the command"
+                    if (session.unclassified.isEmpty()) {
+                        "The app has no listeners registered for the accelerometer. " +
+                            "Make sure the shake detector is active before calling the command"
+                    } else {
+                        "The accelerometer listeners of the app received no sensor events within " +
+                            "${PROBE_TIMEOUT_MS}ms, so their threads cannot be determined"
+                    }
                 )
             }
         }
@@ -190,16 +198,17 @@ object ShakeSimulator {
         }
         instrumentation.runOnMainSync {
             probes.forEach { (queue, filter) ->
-                // No real events observed means no race either
                 val thread = filter.deliveryThread
                 if (thread != null) {
                     queueOnMainThread[queue] = thread === mainThread
+                } else {
+                    session.unclassified.add(queue)
                 }
-                if (thread != null && thread !== mainThread) {
+                if (thread === mainThread) {
+                    filter.muting = true
+                } else {
                     queueListenerField.set(queue, filter.delegate)
                     session.muted.remove(queue)
-                } else {
-                    filter.muting = true
                 }
             }
         }
@@ -252,7 +261,7 @@ object ShakeSimulator {
         var found = 0
         for (target in targets(manager, session)) {
             val queue = target.queue
-            if (queueOnMainThread[queue] == false) {
+            if (queueOnMainThread[queue] == false || session.unclassified.contains(queue)) {
                 continue
             }
             if (!session.muted.containsKey(queue)) {

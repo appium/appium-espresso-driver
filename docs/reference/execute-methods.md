@@ -1018,9 +1018,10 @@ Listeners of `TYPE_ACCELEROMETER`, `TYPE_LINEAR_ACCELERATION` and `TYPE_ACCELERO
 sensors are notified on the main thread. Real events of these sensors are muted for the duration of
 the shake. The command blocks until the shake is finished and fails if the app has no accelerometer
 listeners at the moment of the call. Listeners registered in services, in other processes or with
-a custom `Handler` are not supported.
+a custom `Handler` are not supported: listeners that do not receive real sensor events on the
+main thread within one second are skipped.
 
-The generated values are limited by the `maximumRange` of the device accelerometer. Detectors
+The generated values are limited by the `maximumRange` of the sensor they are delivered to. Detectors
 that require more than the sensor can report (for example, a threshold above 2.7g on a sensor with
 a 2g range) cannot be triggered.
 
@@ -1033,7 +1034,7 @@ driver behavior, see the [ignoreHiddenApiPolicyError](capabilities.md#ignorehidd
 
 |Name|Type|Description|
 |--|--|--|
-|`durationMs?`|`integer`|Duration of the shake in milliseconds. Must be between `100` and `60000`. Set to `1000` by default.|
+|`durationMs?`|`integer`|Duration of the shake in milliseconds. Must be between `500` and `60000`. Detectors that need many swings (for example, the React Native developer menu) may require a longer shake. Set to `1000` by default.|
 
 #### Response
 

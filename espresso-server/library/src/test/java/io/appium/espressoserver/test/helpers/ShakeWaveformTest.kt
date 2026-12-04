@@ -139,6 +139,13 @@ class `shake waveform test` {
     }
 
     @Test
+    fun `should be detected by seismic with the minimum duration`() {
+        val samples = ShakeWaveform.generate(ShakeWaveform.MIN_DURATION_MS)
+        assertTrue(seismicDetects(samples))
+        assertTrue(samples.any { it.x > 0 } && samples.any { it.x < 0 })
+    }
+
+    @Test
     fun `should respect sensor max range`() {
         val range = 20f
         val samples = default.map { it.clampedTo(range) }

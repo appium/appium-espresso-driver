@@ -28,7 +28,7 @@ object ShakeWaveform {
     const val GRAVITY = 9.80665f
     const val SAMPLE_INTERVAL_MS = 20L
     const val DEFAULT_DURATION_MS = 1000
-    const val MIN_DURATION_MS = 100
+    const val MIN_DURATION_MS = 500
     const val MAX_DURATION_MS = 60_000
 
     private const val FREQUENCY_HZ = 5.0
