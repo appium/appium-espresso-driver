@@ -37,11 +37,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.LockSupport
 
 /**
- * Emulates a device shake inside the app process by feeding synthetic accelerometer events
- * to the listeners registered by the app. There is no public API for that, so the internal
- * event dispatching of the system sensor manager is called via reflection.
- * Real events of the affected sensors are muted for the duration of the shake, otherwise they
- * would be interleaved with the synthetic ones and break the shake detection.
+ * Emulates a shake by feeding synthetic accelerometer events to the app's sensor listeners
+ * via the internals of the system sensor manager. Real events of these sensors are muted meanwhile.
  */
 object ShakeSimulator {
     private val SUPPORTED_TYPES = setOf(
@@ -50,14 +47,31 @@ object ShakeSimulator {
         Sensor.TYPE_ACCELEROMETER_UNCALIBRATED
     )
     private val sampleIntervalNs = TimeUnit.MILLISECONDS.toNanos(ShakeWaveform.SAMPLE_INTERVAL_MS)
+
     private val getHandleMethod: Method by lazy { extractMethod(Sensor::class.java, "getHandle") }
+    private val queueClass: Class<*> by lazy { Class.forName("android.hardware.SystemSensorManager\$SensorEventQueue") }
+    private val managerListenersField: Field by lazy {
+        findField(Class.forName("android.hardware.SystemSensorManager"), "mSensorListeners")
+    }
+    private val queueEventsField: Field by lazy { findField(queueClass, "mSensorsEvents") }
+    private val queueListenerField: Field by lazy { findField(queueClass, "mListener") }
+    private val queueDispatchMethod: Method by lazy {
+        extractMethod(
+            queueClass, "dispatchSensorEvent",
+            Int::class.javaPrimitiveType!!, FloatArray::class.java,
+            Int::class.javaPrimitiveType!!, Long::class.javaPrimitiveType!!
+        )
+    }
 
     @Volatile
     private var injecting = false
 
     private class RealEventsFilter(val delegate: SensorEventListener) : SensorEventListener2 {
+        @Volatile
+        var muting = true
+
         override fun onSensorChanged(event: SensorEvent) {
-            if (injecting || event.sensor?.type !in SUPPORTED_TYPES) {
+            if (!muting || injecting || event.sensor?.type !in SUPPORTED_TYPES) {
                 delegate.onSensorChanged(event)
             }
         }
@@ -69,20 +83,41 @@ object ShakeSimulator {
         }
     }
 
+    /** State of a single shake: muted event queues and the per-manager sensor lookups */
+    private class Session {
+        val muted = IdentityHashMap<Any, RealEventsFilter>()
+        val sensorsByHandle = IdentityHashMap<SensorManager, Map<Int, Sensor>>()
+    }
+
     @Synchronized
     fun shake(durationMs: Int) {
-        // Event queues with the original listeners replaced by the filtering ones
-        val muted = IdentityHashMap<Any, SensorEventListener>()
+        val session = Session()
         try {
-            doShake(durationMs, muted)
+            doShake(durationMs, session)
         } finally {
-            InstrumentationRegistry.getInstrumentation().runOnMainSync {
-                muted.forEach { (queue, original) -> findField(queue.javaClass, "mListener").set(queue, original) }
-            }
+            restoreListeners(session)
         }
     }
 
-    private fun doShake(durationMs: Int, muted: IdentityHashMap<Any, SensorEventListener>) {
+    // Must never throw to not mask the original failure
+    private fun restoreListeners(session: Session) {
+        session.muted.values.forEach { it.muting = false }
+        try {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                session.muted.forEach { (queue, filter) ->
+                    try {
+                        queueListenerField.set(queue, filter.delegate)
+                    } catch (e: Exception) {
+                        AndroidLogger.error("Cannot restore the original sensor listener", e)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            AndroidLogger.error("Cannot restore the original sensor listeners", e)
+        }
+    }
+
+    private fun doShake(durationMs: Int, session: Session) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val maxRange = (instrumentation.targetContext.getSystemService(Context.SENSOR_SERVICE) as? SensorManager)
             ?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.maximumRange
@@ -96,11 +131,11 @@ object ShakeSimulator {
             if (waitNs > 0) {
                 LockSupport.parkNanos(waitNs)
             }
-            var delivered = 0
+            var targetsFound = 0
             var failure: Throwable? = null
             instrumentation.runOnMainSync {
                 try {
-                    delivered = dispatch(sample, baseTimestampNs + offsetNs, muted)
+                    targetsFound = dispatch(sample, baseTimestampNs + offsetNs, session)
                 } catch (e: Throwable) {
                     failure = e
                 }
@@ -111,7 +146,7 @@ object ShakeSimulator {
                         "(see the 'ignoreHiddenApiPolicyError' capability): ${it.message}", it
                 )
             }
-            if (i == 0 && delivered == 0) {
+            if (i == 0 && targetsFound == 0) {
                 throw AppiumException(
                     "The app has no listeners registered for the accelerometer. " +
                         "Make sure the shake detector is active before calling the command"
@@ -119,10 +154,6 @@ object ShakeSimulator {
             }
         }
     }
-
-    private fun dispatch(
-        sample: ShakeWaveform.Sample, timestampNs: Long, muted: IdentityHashMap<Any, SensorEventListener>
-    ): Int = sensorManagers().sumOf { dispatch(it, sample, timestampNs, muted) }
 
     // Each context caches its own sensor manager instance with its own listeners
     private fun sensorManagers(): List<SensorManager> {
@@ -136,44 +167,42 @@ object ShakeSimulator {
             .distinct()
     }
 
-    private fun dispatch(
-        manager: SensorManager,
-        sample: ShakeWaveform.Sample,
-        timestampNs: Long,
-        muted: IdentityHashMap<Any, SensorEventListener>
-    ): Int {
-        val listeners = findField(manager.javaClass, "mSensorListeners").get(manager) as Map<*, *>
+    /** @return the number of sensor registrations the sample was dispatched to */
+    private fun dispatch(sample: ShakeWaveform.Sample, timestampNs: Long, session: Session): Int =
+        sensorManagers().sumOf { dispatch(it, sample, timestampNs, session) }
+
+    private fun dispatch(manager: SensorManager, sample: ShakeWaveform.Sample, timestampNs: Long, session: Session): Int {
+        val listeners = managerListenersField.get(manager) as Map<*, *>
         val queues = synchronized(listeners) { listeners.values.filterNotNull() }
         if (queues.isEmpty()) {
             return 0
         }
-        val sensorsByHandle = manager.getSensorList(Sensor.TYPE_ALL)
-            .filter { it.type in SUPPORTED_TYPES }
-            .associateBy { getHandleMethod.invoke(it) as Int }
-        var delivered = 0
+        val sensorsByHandle = session.sensorsByHandle.getOrPut(manager) {
+            manager.getSensorList(Sensor.TYPE_ALL)
+                .filter { it.type in SUPPORTED_TYPES }
+                .associateBy { getHandleMethod.invoke(it) as Int }
+        }
+        var found = 0
         for (queue in queues) {
-            val dispatchMethod = extractMethod(
-                queue.javaClass, "dispatchSensorEvent",
-                Int::class.javaPrimitiveType!!, FloatArray::class.java,
-                Int::class.javaPrimitiveType!!, Long::class.javaPrimitiveType!!
-            )
             @Suppress("UNCHECKED_CAST")
-            val events = findField(queue.javaClass, "mSensorsEvents").get(queue) as SparseArray<Any>
-            val registered = synchronized(events) {
-                (0 until events.size()).map { events.keyAt(it) to getValuesSize(events.valueAt(it)) }
+            val events = queueEventsField.get(queue) as SparseArray<SensorEvent>
+            val targets = synchronized(events) {
+                (0 until events.size())
+                    .filter { sensorsByHandle.containsKey(events.keyAt(it)) }
+                    .map { events.keyAt(it) to events.valueAt(it).values.size }
             }
-            val targets = registered.filter { sensorsByHandle.containsKey(it.first) }
-            if (targets.isNotEmpty()) {
-                muteRealEvents(queue, muted)
+            if (targets.isEmpty()) {
+                continue
             }
+            muteRealEvents(queue, session)
             for ((handle, valuesSize) in targets) {
+                found++
                 val values = toValues(sensorsByHandle.getValue(handle).type, sample, valuesSize)
                 injecting = true
                 try {
-                    dispatchMethod.invoke(
+                    queueDispatchMethod.invoke(
                         queue, handle, values, SensorManager.SENSOR_STATUS_ACCURACY_HIGH, timestampNs
                     )
-                    delivered++
                 } catch (e: InvocationTargetException) {
                     // An exception in the app listener must not break the whole shake
                     AndroidLogger.warn("The sensor listener has thrown an exception: ${e.targetException}")
@@ -182,21 +211,17 @@ object ShakeSimulator {
                 }
             }
         }
-        return delivered
+        return found
     }
 
-    private fun muteRealEvents(queue: Any, muted: IdentityHashMap<Any, SensorEventListener>) {
-        if (muted.containsKey(queue)) {
+    private fun muteRealEvents(queue: Any, session: Session) {
+        if (session.muted.containsKey(queue)) {
             return
         }
-        val field = findField(queue.javaClass, "mListener")
-        val original = field.get(queue) as SensorEventListener
-        field.set(queue, RealEventsFilter(original))
-        muted[queue] = original
+        val filter = RealEventsFilter(queueListenerField.get(queue) as SensorEventListener)
+        queueListenerField.set(queue, filter)
+        session.muted[queue] = filter
     }
-
-    private fun getValuesSize(event: Any): Int =
-        (findField(event.javaClass, "values").get(event) as FloatArray).size
 
     private fun toValues(sensorType: Int, sample: ShakeWaveform.Sample, size: Int): FloatArray {
         val values = FloatArray(size.coerceAtLeast(3))

@@ -1015,9 +1015,16 @@ gravity-filtering based implementations). It works the same way on emulators and
 does not depend on the sensor HAL.
 
 Listeners of `TYPE_ACCELEROMETER`, `TYPE_LINEAR_ACCELERATION` and `TYPE_ACCELEROMETER_UNCALIBRATED`
-sensors are notified on the main thread. The command blocks until the shake is finished and fails
-if the app has no accelerometer listeners at the moment of the call. Listeners registered in
-services or in other processes are not affected.
+sensors are notified on the main thread. Real events of these sensors are muted for the duration of
+the shake. The command blocks until the shake is finished and fails if the app has no accelerometer
+listeners at the moment of the call. Listeners registered in services, in other processes or with
+a custom `Handler` are not supported.
+
+The generated values are limited by the `maximumRange` of the device accelerometer. Detectors
+that require more than the sensor can report (for example, a threshold above 2.7g on a sensor with
+a 2g range) cannot be triggered.
+
+Available since driver version 11.1.0.
 
 Hidden API restrictions must be disabled for the command to work (this is the default
 driver behavior, see the [ignoreHiddenApiPolicyError](capabilities.md#ignorehiddenapipolicyerror) capability).

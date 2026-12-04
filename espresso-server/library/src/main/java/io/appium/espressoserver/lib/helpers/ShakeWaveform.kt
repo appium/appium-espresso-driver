@@ -21,9 +21,8 @@ import kotlin.math.sin
 import kotlin.math.tanh
 
 /**
- * Generates accelerometer samples (including gravity) that look like a real hand shake
- * to the common shake detectors: strong, sign-alternating peaks on the dominant axis
- * at ~5 Hz, preceded by a short rest period so that gravity filters can settle.
+ * Accelerometer samples (with gravity) of a hand shake: strong alternating ~5 Hz swings
+ * preceded by a short rest period, so that common shake detectors recognize it.
  */
 object ShakeWaveform {
     const val GRAVITY = 9.80665f
