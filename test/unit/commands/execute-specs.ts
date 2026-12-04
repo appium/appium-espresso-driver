@@ -27,5 +27,14 @@ describe('commands', function () {
       assert.strictEqual(stub.calledOnce, true);
       assert.strictEqual(stub.calledWith('acceleration', '0:9.77631:0.812349'), true);
     });
+    it('should proxy mobile: shake to the server', async function () {
+      const command = sandbox.stub().resolves(null);
+      driver.espresso = {jwproxy: {command}} as any;
+      await (driver as any).execute('mobile: shake', [{durationMs: 2000}]);
+      assert.deepStrictEqual(command.firstCall.args, ['/appium/execute_mobile/shake', 'POST', {durationMs: 2000}]);
+    });
+    it('should reject invalid durationMs for mobile: shake', async function () {
+      await assert.rejects((driver as any).execute('mobile: shake', [{durationMs: -1}]), /durationMs/);
+    });
   });
 });

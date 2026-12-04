@@ -1004,6 +1004,34 @@ Available since driver version 2.23.3.
 
 `null`
 
+### `mobile: shake`
+
+Emulates a device shake. Since there is no public API for injecting sensor events, the command feeds
+synthetic accelerometer samples (50 Hz, ~5 Hz strong alternating movement, ~3g peaks, preceded and
+followed by a short rest period) directly to the sensor listeners registered by the app under test
+via reflection. The generated signal is designed to be recognized by the most popular shake detectors
+(e.g. [Seismic](https://github.com/square/seismic), the React Native dev menu, g-force or
+gravity-filtering based implementations). It works the same way on emulators and real devices and
+does not depend on the sensor HAL.
+
+Listeners of `TYPE_ACCELEROMETER`, `TYPE_LINEAR_ACCELERATION` and `TYPE_ACCELEROMETER_UNCALIBRATED`
+sensors are notified on the main thread. The command blocks until the shake is finished and fails
+if the app has no accelerometer listeners at the moment of the call. Listeners registered in
+services or in other processes are not affected.
+
+Hidden API restrictions must be disabled for the command to work (this is the default
+driver behavior, see the [ignoreHiddenApiPolicyError](capabilities.md#ignorehiddenapipolicyerror) capability).
+
+#### Parameters
+
+|Name|Type|Description|
+|--|--|--|
+|`durationMs?`|`integer`|Duration of the shake in milliseconds. Must be between `100` and `60000`. Set to `1000` by default.|
+
+#### Response
+
+`null`
+
 ## Emulator (AVD)
 
 ### `mobile: execEmuConsoleCommand`

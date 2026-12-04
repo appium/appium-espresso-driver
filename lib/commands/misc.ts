@@ -9,6 +9,7 @@ declare module '../driver.js' {
   interface EspressoDriver {
     mobilePressKey(...args: Parameters<typeof mobilePressKey>): ReturnType<typeof mobilePressKey>;
     mobileGetDeviceInfo(...args: Parameters<typeof mobileGetDeviceInfo>): ReturnType<typeof mobileGetDeviceInfo>;
+    mobileShake(...args: Parameters<typeof mobileShake>): ReturnType<typeof mobileShake>;
     mobileIsToastVisible(...args: Parameters<typeof mobileIsToastVisible>): ReturnType<typeof mobileIsToastVisible>;
     getDisplayDensity(...args: Parameters<typeof getDisplayDensity>): ReturnType<typeof getDisplayDensity>;
     mobileBackdoor(...args: Parameters<typeof mobileBackdoor>): ReturnType<typeof mobileBackdoor>;
@@ -62,6 +63,20 @@ export async function mobilePressKey(
  */
 export async function mobileGetDeviceInfo(this: EspressoDriver): Promise<DeviceInfo> {
   return (await this.espresso.jwproxy.command('/appium/device/info', 'GET')) as DeviceInfo;
+}
+
+/**
+ * Emulates a device shake by feeding synthetic accelerometer events to the sensor listeners of the app under test.
+ * @see https://appium.github.io/appium-espresso-driver/latest/reference/execute-methods/#mobile-shake
+ * @param durationMs - Optional duration of the shake in milliseconds (1000 by default)
+ * @returns Promise that resolves when the shake emulation is finished
+ * @throws {errors.InvalidArgumentError} If durationMs is not a positive integer
+ */
+export async function mobileShake(this: EspressoDriver, durationMs?: number): Promise<void> {
+  if (util.hasValue(durationMs) && (!Number.isInteger(durationMs) || (durationMs as number) <= 0)) {
+    throw new errors.InvalidArgumentError(`'durationMs' must be a positive integer`);
+  }
+  await this.espresso.jwproxy.command('/appium/execute_mobile/shake', 'POST', {durationMs});
 }
 
 /**

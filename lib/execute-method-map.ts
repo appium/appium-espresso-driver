@@ -36,6 +36,13 @@ export const executeMethodMap = {
     command: 'mobileGetDeviceInfo',
   },
 
+  'mobile: shake': {
+    command: 'mobileShake',
+    params: {
+      optional: ['durationMs'],
+    },
+  },
+
   'mobile: isToastVisible': {
     command: 'mobileIsToastVisible',
     params: {
