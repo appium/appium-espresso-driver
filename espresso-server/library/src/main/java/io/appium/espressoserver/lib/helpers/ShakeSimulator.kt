@@ -22,6 +22,7 @@ import android.hardware.SensorAdditionalInfo
 import android.hardware.SensorEvent
 import android.hardware.SensorEventCallback
 import android.hardware.SensorEventListener
+import android.hardware.SensorEventListener2
 import android.hardware.SensorManager
 import android.os.Looper
 import android.os.SystemClock
@@ -93,7 +94,7 @@ object ShakeSimulator {
         override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = delegate.onAccuracyChanged(sensor, accuracy)
 
         override fun onFlushCompleted(sensor: Sensor) {
-            (delegate as? SensorEventCallback)?.onFlushCompleted(sensor)
+            (delegate as? SensorEventListener2)?.onFlushCompleted(sensor)
         }
 
         override fun onSensorAdditionalInfo(info: SensorAdditionalInfo) {
@@ -143,7 +144,11 @@ object ShakeSimulator {
     private fun doShake(durationMs: Int, session: Session) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val samples = ShakeWaveform.generate(durationMs)
-        classifyQueues(session)
+        try {
+            classifyQueues(session)
+        } catch (e: Throwable) {
+            throw hiddenApiError(e)
+        }
         val startNs = System.nanoTime()
         val baseTimestampNs = SystemClock.elapsedRealtimeNanos()
         samples.forEachIndexed { i, sample ->
@@ -161,12 +166,7 @@ object ShakeSimulator {
                     failure = e
                 }
             }
-            failure?.let {
-                throw AppiumException(
-                    "Cannot emulate the shake. Make sure hidden API restrictions are disabled " +
-                        "(see the 'ignoreHiddenApiPolicyError' capability): ${it.message}", it
-                )
-            }
+            failure?.let { throw hiddenApiError(it) }
             if (i == 0 && targetsFound == 0) {
                 throw AppiumException(
                     if (session.unclassified.isEmpty()) {
@@ -180,6 +180,11 @@ object ShakeSimulator {
             }
         }
     }
+
+    private fun hiddenApiError(e: Throwable) = AppiumException(
+        "Cannot emulate the shake. Make sure hidden API restrictions are disabled " +
+            "(see the 'ignoreHiddenApiPolicyError' capability): ${e.message}", e
+    )
 
     // Real events of queues served by a background looper would race with the injected ones on
     // the shared SensorEvent instances, so such queues are left alone
@@ -261,7 +266,7 @@ object ShakeSimulator {
         var found = 0
         for (target in targets(manager, session)) {
             val queue = target.queue
-            if (queueOnMainThread[queue] == false || session.unclassified.contains(queue)) {
+            if (queueOnMainThread[queue] != true) {
                 continue
             }
             if (!session.muted.containsKey(queue)) {
