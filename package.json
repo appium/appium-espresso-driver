@@ -86,7 +86,7 @@
   },
   "dependencies": {
     "appium-adb": "^17.0.3",
-    "appium-android-driver": "^16.1.9",
+    "appium-android-driver": "^16.2.0",
     "asyncbox": "^7.0.0",
     "axios": "^1.18.0",
     "io.appium.settings": "^9.2.0",
