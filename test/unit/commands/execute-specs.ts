@@ -33,10 +33,5 @@ describe('commands', function () {
       await (driver as any).execute('mobile: shake', [{durationMs: 2000}]);
       assert.deepStrictEqual(command.firstCall.args, ['/appium/execute_mobile/shake', 'POST', {durationMs: 2000}]);
     });
-    it('should reject invalid durationMs for mobile: shake', async function () {
-      for (const durationMs of [-1, 499, 60001, 1.5]) {
-        await assert.rejects((driver as any).execute('mobile: shake', [{durationMs}]), /durationMs/);
-      }
-    });
   });
 });

@@ -65,25 +65,13 @@ export async function mobileGetDeviceInfo(this: EspressoDriver): Promise<DeviceI
   return (await this.espresso.jwproxy.command('/appium/device/info', 'GET')) as DeviceInfo;
 }
 
-const SHAKE_MIN_DURATION_MS = 500;
-const SHAKE_MAX_DURATION_MS = 60_000;
-
 /**
  * Emulates a device shake by feeding synthetic accelerometer events to the sensor listeners of the app under test.
  * @see https://appium.github.io/appium-espresso-driver/latest/reference/execute-methods/#mobile-shake
- * @param durationMs - Optional duration of the shake in milliseconds, from 500 to 60000 (1000 by default)
+ * @param durationMs - Optional duration of the shake in milliseconds (1000 by default). Validated by the server.
  * @returns Promise that resolves when the shake emulation is finished
- * @throws {errors.InvalidArgumentError} If durationMs is not an integer within the supported range
  */
 export async function mobileShake(this: EspressoDriver, durationMs?: number): Promise<void> {
-  if (
-    util.hasValue(durationMs) &&
-    (!Number.isInteger(durationMs) || (durationMs as number) < SHAKE_MIN_DURATION_MS || (durationMs as number) > SHAKE_MAX_DURATION_MS)
-  ) {
-    throw new errors.InvalidArgumentError(
-      `'durationMs' must be an integer between ${SHAKE_MIN_DURATION_MS} and ${SHAKE_MAX_DURATION_MS}`
-    );
-  }
   await this.espresso.jwproxy.command('/appium/execute_mobile/shake', 'POST', {durationMs});
 }
 
