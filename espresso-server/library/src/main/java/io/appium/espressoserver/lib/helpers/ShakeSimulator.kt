@@ -147,7 +147,7 @@ object ShakeSimulator {
         try {
             classifyQueues(session)
         } catch (e: Throwable) {
-            throw hiddenApiError(e)
+            throw toAppiumError(e)
         }
         val startNs = System.nanoTime()
         val baseTimestampNs = SystemClock.elapsedRealtimeNanos()
@@ -166,7 +166,7 @@ object ShakeSimulator {
                     failure = e
                 }
             }
-            failure?.let { throw hiddenApiError(it) }
+            failure?.let { throw toAppiumError(it) }
             if (i == 0 && targetsFound == 0) {
                 throw AppiumException(
                     if (session.unclassified.isEmpty()) {
@@ -181,10 +181,19 @@ object ShakeSimulator {
         }
     }
 
-    private fun hiddenApiError(e: Throwable) = AppiumException(
-        "Cannot emulate the shake. Make sure hidden API restrictions are disabled " +
-            "(see the 'ignoreHiddenApiPolicyError' capability): ${e.message}", e
-    )
+    // Only reflection/access failures get the hidden API hint, other errors are reported as is
+    private fun toAppiumError(e: Throwable): AppiumException {
+        val reflective = e is ReflectiveOperationException || e is SecurityException ||
+            e.cause is ReflectiveOperationException
+        return when {
+            e is AppiumException && !reflective -> e
+            reflective -> AppiumException(
+                "Cannot emulate the shake. Make sure hidden API restrictions are disabled " +
+                    "(see the 'ignoreHiddenApiPolicyError' capability): ${e.message}", e
+            )
+            else -> AppiumException("Cannot emulate the shake: ${e.message}", e)
+        }
+    }
 
     // Real events of queues served by a background looper would race with the injected ones on
     // the shared SensorEvent instances, so such queues are left alone
