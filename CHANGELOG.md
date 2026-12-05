@@ -1,3 +1,9 @@
+## [11.1.0](https://github.com/appium/appium-espresso-driver/compare/v11.0.4...v11.1.0) (2026-12-05)
+
+### Features
+
+* add mobile: shake to emulate a device shake ([#1268](https://github.com/appium/appium-espresso-driver/issues/1268)) ([d55e616](https://github.com/appium/appium-espresso-driver/commit/d55e61678d4d1125bc4ae597cf86d8126cad8c33))
+
 ## [11.0.4](https://github.com/appium/appium-espresso-driver/compare/v11.0.3...v11.0.4) (2026-12-04)
 
 ### Miscellaneous Chores
