@@ -170,8 +170,8 @@ object ShakeSimulator {
             if (i == 0 && targetsFound == 0) {
                 throw AppiumException(
                     if (session.unclassified.isEmpty()) {
-                        "The app has no listeners registered for the accelerometer. " +
-                            "Make sure the shake detector is active before calling the command"
+                        "The app has no accelerometer listeners receiving events on the main thread. " +
+                            "Make sure the shake detector is registered with the main looper before calling the command"
                     } else {
                         "The accelerometer listeners of the app received no sensor events within " +
                             "${PROBE_TIMEOUT_MS}ms, so their threads cannot be determined"

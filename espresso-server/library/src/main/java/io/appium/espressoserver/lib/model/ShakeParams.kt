@@ -16,13 +16,30 @@
 
 package io.appium.espressoserver.lib.model
 
+import com.google.gson.JsonElement
+import com.google.gson.JsonPrimitive
 import com.google.gson.annotations.SerializedName
+import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.helpers.ShakeWaveform
 
 data class ShakeParams(
+    // Kept raw, because Gson would silently coerce a quoted number to an integer
     @SerializedName("durationMs")
-    private val _durationMs: Int? = null
+    private val _durationMs: JsonElement? = null
 ) : AppiumParams() {
     val durationMs: Int
-        get() = _durationMs ?: ShakeWaveform.DEFAULT_DURATION_MS
+        get() {
+            if (_durationMs == null || _durationMs.isJsonNull) {
+                return ShakeWaveform.DEFAULT_DURATION_MS
+            }
+            val millis = (_durationMs as? JsonPrimitive)?.takeIf { it.isNumber }
+                ?.let { runCatching { it.asBigDecimal.intValueExact() }.getOrNull() }
+            if (millis == null || millis !in ShakeWaveform.MIN_DURATION_MS..ShakeWaveform.MAX_DURATION_MS) {
+                throw InvalidArgumentException(
+                    "'durationMs' must be an integer between ${ShakeWaveform.MIN_DURATION_MS} and " +
+                        "${ShakeWaveform.MAX_DURATION_MS}, got $_durationMs"
+                )
+            }
+            return millis
+        }
 }

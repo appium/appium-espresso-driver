@@ -16,21 +16,12 @@
 
 package io.appium.espressoserver.lib.handlers
 
-import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.helpers.ShakeSimulator
-import io.appium.espressoserver.lib.helpers.ShakeWaveform
 import io.appium.espressoserver.lib.model.ShakeParams
 
 class MobileShake : RequestHandler<ShakeParams, Void?> {
     override fun handleInternal(params: ShakeParams): Void? {
-        val durationMs = params.durationMs
-        if (durationMs !in ShakeWaveform.MIN_DURATION_MS..ShakeWaveform.MAX_DURATION_MS) {
-            throw InvalidArgumentException(
-                "'durationMs' must be between ${ShakeWaveform.MIN_DURATION_MS} and " +
-                    "${ShakeWaveform.MAX_DURATION_MS}, got $durationMs"
-            )
-        }
-        ShakeSimulator.shake(durationMs)
+        ShakeSimulator.shake(params.durationMs)
         return null
     }
 }
