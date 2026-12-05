@@ -1004,6 +1004,45 @@ Available since driver version 2.23.3.
 
 `null`
 
+### `mobile: shake`
+
+Emulates a device shake. Android does not expose a public API for injecting sensor events,
+so the command feeds synthetic accelerometer samples (50 Hz, ~5 Hz strong alternating
+movement, ~3g peaks, preceded and followed by a short rest period) directly to the sensor
+listeners registered by the app under test.
+
+The generated signal is designed to be recognized by the most popular shake detectors
+(e.g. [Seismic](https://github.com/square/seismic), the React Native dev menu, g-force or
+gravity-filtering based implementations). It works the same way on emulators and real
+devices and does not depend on the sensor HAL.
+
+The command blocks until the shake is finished and fails if the app has no accelerometer
+listeners at the moment of the call. It notifies listeners of `TYPE_ACCELEROMETER`,
+`TYPE_LINEAR_ACCELERATION` and `TYPE_ACCELEROMETER_UNCALIBRATED` sensors on the main thread, and
+mutes any real events of these sensors for the duration of the shake. Listeners registered in
+services, in other processes or with a custom `Handler` are not supported: listeners that do not
+receive real sensor events on the main thread within one second are skipped.
+
+The shake intensity is limited by the `maximumRange` of the sensor the events are delivered to.
+Detectors that require more than the sensor can report (for example, a threshold above 2.7g on a
+sensor with a 2g range) cannot be triggered.
+
+This command requires disabling Android's hidden API restrictions. The driver disables them by
+default, but any related errors are hidden if the [`ignoreHiddenApiPolicyError`](capabilities.md#ignorehiddenapipolicyerror)
+capability is set.
+
+Available since driver version 11.1.0.
+
+#### Parameters
+
+|Name|Type|Description|
+|--|--|--|
+|`durationMs?`|`integer`|Duration of the shake in milliseconds. Must be between `500` and `60000`. Detectors that need many swings (for example, the React Native developer menu) may require a longer shake. Set to `1000` by default.|
+
+#### Response
+
+`null`
+
 ## Emulator (AVD)
 
 ### `mobile: execEmuConsoleCommand`

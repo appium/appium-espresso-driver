@@ -471,6 +471,7 @@ Object.assign(EspressoDriver.prototype, {
   // misc
   mobilePressKey: miscCmds.mobilePressKey,
   mobileGetDeviceInfo: miscCmds.mobileGetDeviceInfo,
+  mobileShake: miscCmds.mobileShake,
   mobileIsToastVisible: miscCmds.mobileIsToastVisible,
   getDisplayDensity: miscCmds.getDisplayDensity,
   mobileBackdoor: miscCmds.mobileBackdoor,

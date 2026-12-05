@@ -9,6 +9,7 @@ declare module '../driver.js' {
   interface EspressoDriver {
     mobilePressKey(...args: Parameters<typeof mobilePressKey>): ReturnType<typeof mobilePressKey>;
     mobileGetDeviceInfo(...args: Parameters<typeof mobileGetDeviceInfo>): ReturnType<typeof mobileGetDeviceInfo>;
+    mobileShake(...args: Parameters<typeof mobileShake>): ReturnType<typeof mobileShake>;
     mobileIsToastVisible(...args: Parameters<typeof mobileIsToastVisible>): ReturnType<typeof mobileIsToastVisible>;
     getDisplayDensity(...args: Parameters<typeof getDisplayDensity>): ReturnType<typeof getDisplayDensity>;
     mobileBackdoor(...args: Parameters<typeof mobileBackdoor>): ReturnType<typeof mobileBackdoor>;
@@ -62,6 +63,16 @@ export async function mobilePressKey(
  */
 export async function mobileGetDeviceInfo(this: EspressoDriver): Promise<DeviceInfo> {
   return (await this.espresso.jwproxy.command('/appium/device/info', 'GET')) as DeviceInfo;
+}
+
+/**
+ * Emulates a device shake by feeding synthetic accelerometer events to the sensor listeners of the app under test.
+ * @see https://appium.github.io/appium-espresso-driver/latest/reference/execute-methods/#mobile-shake
+ * @param durationMs - Optional duration of the shake in milliseconds (1000 by default). Validated by the server.
+ * @returns Promise that resolves when the shake emulation is finished
+ */
+export async function mobileShake(this: EspressoDriver, durationMs?: number): Promise<void> {
+  await this.espresso.jwproxy.command('/appium/execute_mobile/shake', 'POST', {durationMs});
 }
 
 /**
