@@ -3,6 +3,7 @@ import path from 'node:path';
 import type {PostProcessOptions, PostProcessResult, CachedAppInfo} from '@appium/types';
 import {utils} from 'appium-android-driver';
 import {fs, tempDir, zip} from 'appium/support.js';
+import {asyncmap} from 'asyncbox';
 import {SETTINGS_HELPER_ID} from 'io.appium.settings';
 
 import type {EspressoDriver} from '../driver.js';
@@ -19,6 +20,7 @@ declare module '../driver.js' {
 
 export const APK_EXT = '.apk';
 export const AAB_EXT = '.aab';
+export const APKS_EXT = '.apks';
 export const SUPPORTED_EXTENSIONS = [APK_EXT, AAB_EXT];
 
 /** Cached app entry with integrity path (narrower than {@link CachedAppInfo}). */
@@ -148,7 +150,9 @@ export async function initAUT(this: EspressoDriver): Promise<void> {
     } catch (e) {
       throw this.log.errorWithException(`Could not parse "otherApps" capability: ${(e as Error).message}`);
     }
-    const configuredApps = await Promise.all(otherApps.map((app) => this.helpers.configureApp(app, [APK_EXT])));
+    const configuredApps = await asyncmap(otherApps, (app) => this.helpers.configureApp(app, [APK_EXT, APKS_EXT]), {
+      concurrency: 3,
+    });
     await this.installOtherApks(configuredApps);
   }
 
