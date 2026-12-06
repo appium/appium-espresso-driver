@@ -10944,8 +10944,16 @@ reinstalled, for example, using the <a href="#fullreset"><code>appium:fullReset<
 </table>
 <p>One or more application packages (either filepaths on the host machine, or URLs to remote locations)
 that should be installed on the device along with the application under test. Unlike the app under
-test, these apps are not additionally signed, and only apps with the <code>.apk</code> extension are supported.</p>
-<p>Available since driver version 9.2.0.</p>
+test, these apps are not additionally signed, and only apps with the <code>.apk</code> or <code>.apks</code> extension are
+supported.</p>
+<p>Installing <code>.apks</code> files requires Java (since <code>bundletool.jar</code> is invoked via <code>java -jar</code>) and
+<code>bundletool.jar</code> (version above 1.6.0) to be present on the system <code>PATH</code>; see the
+<a href="https://appium.github.io/appium-uiautomator2-driver/latest/guides/appbundle/">UiAutomator2 App Bundle guide</a>
+for bundletool setup only; <code>.apks</code> is supported only in <code>otherApps</code>. Because <code>appium-adb</code> detects
+<code>.apks</code> bundles with a case-sensitive <code>endsWith('.apks')</code> check, <code>.apks</code> file paths must use the
+lowercase <code>.apks</code> extension, and remote <code>.apks</code> URLs must end in lowercase <code>.apks</code> (or return an
+<code>attachment</code> <code>Content-Disposition</code> header with a lowercase <code>.apks</code> filename).</p>
+<p>Available since driver version 9.2.0 (<code>.apk</code> support) and 11.2.0 (<code>.apks</code> support).</p>
 <h3 id="uninstallotherpackages">uninstallOtherPackages<a class="headerlink" href="#uninstallotherpackages" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -11662,7 +11670,7 @@ rather than the package of the application under test.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 6, 2026 12:28:47 UTC"><span class="timeago" datetime="2026-12-06T12:28:47+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 6, 2026 12:28:47 UTC">2026-12-06</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 6, 2026 20:27:15 UTC"><span class="timeago" datetime="2026-12-06T20:27:15+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 6, 2026 20:27:15 UTC">2026-12-06</span>
   </span>
 
     
