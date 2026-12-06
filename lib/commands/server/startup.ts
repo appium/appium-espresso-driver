@@ -147,7 +147,7 @@ export function initServer(this: EspressoDriver): void {
   // now that we have package and activity, we can create an instance of
   // espresso with the appropriate data
   this.espresso = new EspressoRunner(this.log, {
-    host: this.opts.remoteAdbHost || '127.0.0.1',
+    host: this.getAdbHost() || '127.0.0.1',
     systemPort,
     devicePort: DEVICE_PORT,
     adb: this.adb,
