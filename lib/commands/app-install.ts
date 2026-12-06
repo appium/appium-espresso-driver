@@ -19,7 +19,8 @@ declare module '../driver.js' {
 
 export const APK_EXT = '.apk';
 export const AAB_EXT = '.aab';
-export const SUPPORTED_EXTENSIONS = [APK_EXT, AAB_EXT];
+export const APKS_EXT = '.apks';
+export const SUPPORTED_EXTENSIONS = [APK_EXT, AAB_EXT, APKS_EXT];
 
 /** Cached app entry with integrity path (narrower than {@link CachedAppInfo}). */
 export type StrictCachedAppInfo = CachedAppInfo & {fullPath: string};
@@ -83,7 +84,9 @@ export async function onPostConfigureApp(
   };
 
   const hasApkExt = (p: string) => p.toLowerCase().endsWith(APK_EXT);
+  const hasApksExt = (p: string) => p.toLowerCase().endsWith(APKS_EXT);
   const hasAabExt = (p: string) => p.toLowerCase().endsWith(AAB_EXT);
+  const isInstallablePackage = (p: string) => hasApkExt(p) || hasApksExt(p);
   const extractUniversalApk = async (shouldExtract: boolean, p: string) =>
     shouldExtract ? p : await this.adb.extractUniversalApk(p);
 
@@ -98,23 +101,23 @@ export async function onPostConfigureApp(
     }
   }
 
-  const isApk = hasApkExt(appPath);
-  const shouldResultAppPathBeCached = !isApk || (isApk && isUrl);
+  const isDirectlyInstallable = isInstallablePackage(appPath);
+  const shouldResultAppPathBeCached = !isDirectlyInstallable || (isDirectlyInstallable && isUrl);
 
   if (!isResultAppPathAlreadyCached) {
     if (shouldResultAppPathBeCached) {
       let unzippedAppPath: string | undefined;
-      let isUnzippedApk = false;
-      if (!(hasApkExt(appPath) || hasAabExt(appPath))) {
+      let isUnzippedInstallable = false;
+      if (!(isDirectlyInstallable || hasAabExt(appPath))) {
         unzippedAppPath = await this.unzipApp(appPath);
-        isUnzippedApk = hasApkExt(unzippedAppPath);
+        isUnzippedInstallable = isInstallablePackage(unzippedAppPath);
       }
 
       pathInCache = unzippedAppPath
-        ? await extractUniversalApk(isUnzippedApk, unzippedAppPath)
-        : await extractUniversalApk(isApk, appPath);
+        ? await extractUniversalApk(isUnzippedInstallable, unzippedAppPath)
+        : await extractUniversalApk(isDirectlyInstallable, appPath);
 
-      if (!isApk && isUrl) {
+      if (!isDirectlyInstallable && isUrl) {
         await fs.rimraf(appPath);
       }
       if (unzippedAppPath !== undefined && hasAabExt(unzippedAppPath)) {
@@ -124,7 +127,7 @@ export async function onPostConfigureApp(
         throw this.log.errorWithException('Expected a cached app path after post-processing');
       }
       await presignApp(pathInCache);
-    } else if (isApk) {
+    } else if (isDirectlyInstallable) {
       await presignApp(appPath);
     }
   }
@@ -148,7 +151,9 @@ export async function initAUT(this: EspressoDriver): Promise<void> {
     } catch (e) {
       throw this.log.errorWithException(`Could not parse "otherApps" capability: ${(e as Error).message}`);
     }
-    const configuredApps = await Promise.all(otherApps.map((app) => this.helpers.configureApp(app, [APK_EXT])));
+    const configuredApps = await Promise.all(
+      otherApps.map((app) => this.helpers.configureApp(app, [APK_EXT, APKS_EXT])),
+    );
     await this.installOtherApks(configuredApps);
   }
 
