@@ -128,12 +128,11 @@ describe('driver', function () {
   });
 
   describe('#initEspressoServer', function () {
-    function createConfiguredDriver(initialOpts: Record<string, unknown> = {}): EspressoDriver {
-      const driver = new EspressoDriver(initialOpts as any, false);
+    function createConfiguredDriver(): EspressoDriver {
+      const driver = new EspressoDriver({} as any, false);
       driver.adb = new ADB();
       driver.caps = {} as any;
       driver.opts = {
-        ...initialOpts,
         systemPort: 8300,
         tmpDir: '/tmp',
         appPackage: 'io.appium.package',
@@ -141,45 +140,26 @@ describe('driver', function () {
       return driver;
     }
 
-    it('should use adbHost when set in capabilities', function () {
+    it('should use the host returned by getAdbHost()', function () {
       const driver = createConfiguredDriver();
-      driver.caps.adbHost = '192.168.1.50';
+      const getAdbHostStub = sandbox.stub(driver, 'getAdbHost').returns('192.168.1.50');
       driver.initEspressoServer();
+      assert.strictEqual(getAdbHostStub.calledOnce, true);
       assert.strictEqual(driver.espresso.host, '192.168.1.50');
       assert.strictEqual(driver.espresso.jwproxy.server, '192.168.1.50');
     });
 
-    it('should prefer adbHost over remoteAdbHost when both are set', function () {
+    it('should fall back to 127.0.0.1 when getAdbHost() returns undefined', function () {
       const driver = createConfiguredDriver();
-      driver.caps.adbHost = '192.168.1.50';
-      driver.caps.remoteAdbHost = '10.0.0.2';
-      driver.opts.remoteAdbHost = '10.0.0.2';
+      sandbox.stub(driver, 'getAdbHost').returns(undefined);
       driver.initEspressoServer();
-      assert.strictEqual(driver.espresso.host, '192.168.1.50');
-      assert.strictEqual(driver.espresso.jwproxy.server, '192.168.1.50');
+      assert.strictEqual(driver.espresso.host, '127.0.0.1');
+      assert.strictEqual(driver.espresso.jwproxy.server, '127.0.0.1');
     });
 
-    it('should fall back to remoteAdbHost when adbHost is unset or empty', function () {
+    it('should fall back to 127.0.0.1 when getAdbHost() returns an empty string', function () {
       const driver = createConfiguredDriver();
-      driver.caps.adbHost = '';
-      driver.opts.remoteAdbHost = '10.0.0.2';
-      driver.initEspressoServer();
-      assert.strictEqual(driver.espresso.host, '10.0.0.2');
-      assert.strictEqual(driver.espresso.jwproxy.server, '10.0.0.2');
-    });
-
-    it('should resolve adbHost from initialOpts when session caps omit it', function () {
-      const driver = createConfiguredDriver({adbHost: '192.168.1.99'});
-      delete driver.opts.adbHost;
-      driver.initEspressoServer();
-      assert.strictEqual(driver.espresso.host, '192.168.1.99');
-      assert.strictEqual(driver.espresso.jwproxy.server, '192.168.1.99');
-    });
-
-    it('should default to 127.0.0.1 when no adbHost or remoteAdbHost is configured', function () {
-      const driver = createConfiguredDriver();
-      driver.caps.adbHost = '';
-      driver.opts.remoteAdbHost = '';
+      sandbox.stub(driver, 'getAdbHost').returns('');
       driver.initEspressoServer();
       assert.strictEqual(driver.espresso.host, '127.0.0.1');
       assert.strictEqual(driver.espresso.jwproxy.server, '127.0.0.1');

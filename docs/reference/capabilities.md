@@ -410,11 +410,15 @@ Number of the port to use for starting ADB. Maps to the `-P` flag of `adb`.
 
 | Name | Type | Default |
 | -- | -- | -- |
-| `appium:adbHost` | `string` | `localhost` |
+| `appium:adbHost` | `string` | `127.0.0.1` |
 
 Name of the ADB server host. Maps to the `-H` flag of `adb` and sets the host used to proxy
-commands to the Espresso server. Takes precedence over the deprecated
-[`appium:remoteAdbHost`](#remoteadbhost) capability when both are specified.
+commands to the Espresso server. When pointing to a remote host, the remote ADB server must be
+started with `-a` (see [`appium:adbListenAllNetwork`](#adblistenallnetwork)) so the forwarded
+Espresso server port is reachable from the Appium host. Takes precedence over the deprecated
+[`appium:remoteAdbHost`](#remoteadbhost) capability when both are given as session capabilities.
+
+Available since driver version 11.1.1.
 
 ### remoteAdbHost
 
