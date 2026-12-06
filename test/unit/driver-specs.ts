@@ -126,4 +126,43 @@ describe('driver', function () {
       assert.strictEqual((await driver.mobileGetDeviceInfo()).model, 'custom:Pixel');
     });
   });
+
+  describe('#initEspressoServer', function () {
+    function createConfiguredDriver(): EspressoDriver {
+      const driver = new EspressoDriver({} as any, false);
+      driver.adb = new ADB();
+      driver.caps = {} as any;
+      driver.opts = {
+        systemPort: 8300,
+        tmpDir: '/tmp',
+        appPackage: 'io.appium.package',
+      } as any;
+      return driver;
+    }
+
+    it('should use the host returned by getAdbHost()', function () {
+      const driver = createConfiguredDriver();
+      const getAdbHostStub = sandbox.stub(driver, 'getAdbHost').returns('192.168.1.50');
+      driver.initEspressoServer();
+      assert.strictEqual(getAdbHostStub.calledOnce, true);
+      assert.strictEqual(driver.espresso.host, '192.168.1.50');
+      assert.strictEqual(driver.espresso.jwproxy.server, '192.168.1.50');
+    });
+
+    it('should fall back to 127.0.0.1 when getAdbHost() returns undefined', function () {
+      const driver = createConfiguredDriver();
+      sandbox.stub(driver, 'getAdbHost').returns(undefined);
+      driver.initEspressoServer();
+      assert.strictEqual(driver.espresso.host, '127.0.0.1');
+      assert.strictEqual(driver.espresso.jwproxy.server, '127.0.0.1');
+    });
+
+    it('should fall back to 127.0.0.1 when getAdbHost() returns an empty string', function () {
+      const driver = createConfiguredDriver();
+      sandbox.stub(driver, 'getAdbHost').returns('');
+      driver.initEspressoServer();
+      assert.strictEqual(driver.espresso.host, '127.0.0.1');
+      assert.strictEqual(driver.espresso.jwproxy.server, '127.0.0.1');
+    });
+  });
 });
