@@ -1,3 +1,9 @@
+## [11.2.0](https://github.com/appium/appium-espresso-driver/compare/v11.1.1...v11.2.0) (2026-12-06)
+
+### Features
+
+* support .apks packages in otherApps capability ([#1272](https://github.com/appium/appium-espresso-driver/issues/1272)) ([f34da6d](https://github.com/appium/appium-espresso-driver/commit/f34da6d8156acab94c172931fd8b56bd641b42cf))
+
 ## [11.1.1](https://github.com/appium/appium-espresso-driver/compare/v11.1.0...v11.1.1) (2026-12-06)
 
 ### Bug Fixes

@@ -1,6 +1,6 @@
 {
   "name": "appium-espresso-driver",
-  "version": "11.1.1",
+  "version": "11.2.0",
   "description": "Espresso integration for Appium",
   "keywords": [
     "android",
