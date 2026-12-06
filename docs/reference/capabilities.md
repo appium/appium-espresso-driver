@@ -645,11 +645,9 @@ Whether to show Gradle logs during the build process of the Espresso server.
 Full path to a file on the host machine, or URL to a remote location, that contains the application
 under test. Required unless [`appium:appPackage`](#apppackage) is specified.
 
-The app file must have the `.apk`, `.apks`, or `.aab` extension. Files with the `.aab` extension are
-only supported since driver version 2.1.0, and both `.aab` and `.apks` files require `bundletool.jar`
-to be present on the system `PATH`. Packages with the `.apks` extension cannot be re-signed by the
-driver and must already be signed with the same certificate as the Espresso server (or used with
-[`appium:noSign`](#nosign)).
+The app file must have either the `.apk` or `.aab` extension. Files with the `.aab` extension are
+only supported since driver version 2.1.0, and require `bundletool.jar` to be present on the system
+`PATH`.
 
 ### appPackage
 
@@ -860,7 +858,8 @@ reinstalled, for example, using the [`appium:fullReset`](#fullreset) capability.
 One or more application packages (either filepaths on the host machine, or URLs to remote locations)
 that should be installed on the device along with the application under test. Unlike the app under
 test, these apps are not additionally signed, and only apps with the `.apk` or `.apks` extension are
-supported.
+supported. Files with the `.apks` extension require `bundletool.jar` to be present on the system
+`PATH`.
 
 Available since driver version 9.2.0.
 

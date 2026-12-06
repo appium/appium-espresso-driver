@@ -1,130 +1,101 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import {describe, it, beforeEach, afterEach} from 'node:test';
 
 import {ADB} from 'appium-adb';
 import sinon from 'sinon';
 
-import {
-  APK_EXT,
-  AAB_EXT,
-  APKS_EXT,
-  SUPPORTED_EXTENSIONS,
-  onPostConfigureApp,
-  initAUT,
-} from '../../../lib/commands/app-install.js';
+import {initAUT} from '../../../lib/commands/app-install.js';
 import {EspressoDriver} from '../../../lib/driver.js';
 
 const sandbox = sinon.createSandbox();
 
 describe('app-install', function () {
   let driver: EspressoDriver;
+  let tmpDir: string;
 
-  beforeEach(function () {
+  beforeEach(async function () {
     driver = new EspressoDriver({} as any, false);
     driver.adb = new ADB();
     driver.opts = {} as any;
     driver.caps = {} as any;
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'espresso-other-apps-'));
   });
 
-  afterEach(function () {
+  afterEach(async function () {
     sandbox.restore();
+    await fs.rm(tmpDir, {recursive: true, force: true});
   });
 
-  describe('SUPPORTED_EXTENSIONS', function () {
-    it('should include .apk, .aab, and .apks', function () {
-      assert.deepStrictEqual(SUPPORTED_EXTENSIONS, [APK_EXT, AAB_EXT, APKS_EXT]);
-    });
-  });
+  describe('initAUT otherApps', function () {
+    it('should configure and route both .apk and .apks packages through adb.installOrUpgrade', async function () {
+      const apkPath = path.join(tmpDir, 'helper.apk');
+      const apksPath = path.join(tmpDir, 'extra.apks');
+      await fs.writeFile(apkPath, 'apk-bytes');
+      await fs.writeFile(apksPath, 'apks-bytes');
 
-  describe('onPostConfigureApp', function () {
-    it('should presign a local .apks without unzipping or calling extractUniversalApk', async function () {
-      const checkCertStub = sandbox.stub(driver.adb, 'checkApkCert').resolves(true);
-      const signStub = sandbox.stub(driver.adb, 'sign');
-      const extractStub = sandbox.stub(driver.adb, 'extractUniversalApk');
-      const unzipStub = sandbox.stub(driver, 'unzipApp');
-
-      const result = await onPostConfigureApp.call(driver, {
-        appPath: '/tmp/app.apks',
-        isUrl: false,
-        originalAppLink: '/tmp/app.apks',
-      });
-
-      assert.strictEqual(result, undefined);
-      assert.strictEqual(checkCertStub.calledOnceWithExactly('/tmp/app.apks'), true);
-      assert.strictEqual(signStub.called, false);
-      assert.strictEqual(extractStub.called, false);
-      assert.strictEqual(unzipStub.called, false);
-    });
-
-    it('should cache a remote .apks without unzipping or calling extractUniversalApk', async function () {
-      const checkCertStub = sandbox.stub(driver.adb, 'checkApkCert').resolves(true);
-      const extractStub = sandbox.stub(driver.adb, 'extractUniversalApk');
-      const unzipStub = sandbox.stub(driver, 'unzipApp');
-
-      const result = await onPostConfigureApp.call(driver, {
-        appPath: '/tmp/downloaded.apks',
-        isUrl: true,
-        originalAppLink: 'https://example.com/app.apks',
-      });
-
-      assert.deepStrictEqual(result, {appPath: '/tmp/downloaded.apks'});
-      assert.strictEqual(checkCertStub.calledOnceWithExactly('/tmp/downloaded.apks'), true);
-      assert.strictEqual(extractStub.called, false);
-      assert.strictEqual(unzipStub.called, false);
-    });
-
-    it('should handle a .zip archive containing a .apks without calling extractUniversalApk', async function () {
-      const checkCertStub = sandbox.stub(driver.adb, 'checkApkCert').resolves(true);
-      const extractStub = sandbox.stub(driver.adb, 'extractUniversalApk');
-      const unzipStub = sandbox.stub(driver, 'unzipApp').resolves('/tmp/unzipped/bundle.apks');
-
-      const result = await onPostConfigureApp.call(driver, {
-        appPath: '/tmp/archive.zip',
-        isUrl: false,
-        originalAppLink: '/tmp/archive.zip',
-      });
-
-      assert.deepStrictEqual(result, {appPath: '/tmp/unzipped/bundle.apks'});
-      assert.strictEqual(unzipStub.calledOnceWithExactly('/tmp/archive.zip'), true);
-      assert.strictEqual(checkCertStub.calledOnceWithExactly('/tmp/unzipped/bundle.apks'), true);
-      assert.strictEqual(extractStub.called, false);
-    });
-
-    it('should skip checkApkCert for .apks when noSign is true', async function () {
-      driver.opts.noSign = true;
-      const checkCertStub = sandbox.stub(driver.adb, 'checkApkCert');
-      const extractStub = sandbox.stub(driver.adb, 'extractUniversalApk');
-
-      const result = await onPostConfigureApp.call(driver, {
-        appPath: '/tmp/app.apks',
-        isUrl: false,
-        originalAppLink: '/tmp/app.apks',
-      });
-
-      assert.strictEqual(result, undefined);
-      assert.strictEqual(checkCertStub.called, false);
-      assert.strictEqual(extractStub.called, false);
-    });
-  });
-
-  describe('initAUT', function () {
-    it('should allow both .apk and .apks extensions for otherApps', async function () {
       driver.opts = {
         appPackage: 'io.appium.test',
-        otherApps: '["/tmp/extra.apks"]',
+        otherApps: JSON.stringify([apkPath, apksPath]),
+        autoGrantPermissions: true,
+        androidInstallTimeout: 45000,
+        allowTestPackages: true,
         skipUninstall: true,
         skipServerInstallation: true,
       } as any;
-      const configureAppStub = sandbox.stub().resolves('/tmp/extra.apks');
-      driver.helpers = {...driver.helpers, configureApp: configureAppStub};
-      const installOtherApksStub = sandbox.stub(driver, 'installOtherApks').resolves();
+
+      const installOrUpgradeStub = sandbox.stub(driver.adb, 'installOrUpgrade').resolves();
       sandbox.stub(driver.adb, 'addToDeviceIdleWhitelist').resolves();
 
       await initAUT.call(driver);
 
-      assert.strictEqual(configureAppStub.calledOnce, true);
-      assert.deepStrictEqual(configureAppStub.firstCall.args, ['/tmp/extra.apks', [APK_EXT, APKS_EXT]]);
-      assert.strictEqual(installOtherApksStub.calledOnceWithExactly(['/tmp/extra.apks']), true);
+      const expectedOpts = {
+        grantPermissions: true,
+        timeout: 45000,
+        allowTestPackages: true,
+      };
+      assert.strictEqual(installOrUpgradeStub.callCount, 2);
+      assert.strictEqual(installOrUpgradeStub.calledWithExactly(apkPath, undefined, expectedOpts), true);
+      assert.strictEqual(installOrUpgradeStub.calledWithExactly(apksPath, undefined, expectedOpts), true);
+    });
+
+    it('should accept a single .apks path string in otherApps', async function () {
+      const apksPath = path.join(tmpDir, 'bundle.apks');
+      await fs.writeFile(apksPath, 'apks-bytes');
+
+      driver.opts = {
+        appPackage: 'io.appium.test',
+        otherApps: apksPath,
+        skipUninstall: true,
+        skipServerInstallation: true,
+      } as any;
+
+      const installOrUpgradeStub = sandbox.stub(driver.adb, 'installOrUpgrade').resolves();
+      sandbox.stub(driver.adb, 'addToDeviceIdleWhitelist').resolves();
+
+      await initAUT.call(driver);
+
+      assert.strictEqual(installOrUpgradeStub.calledOnce, true);
+      assert.strictEqual(installOrUpgradeStub.firstCall.args[0], apksPath);
+    });
+
+    it('should reject unsupported extensions in otherApps without installing', async function () {
+      const aabPath = path.join(tmpDir, 'extra.aab');
+      await fs.writeFile(aabPath, 'aab-bytes');
+
+      driver.opts = {
+        appPackage: 'io.appium.test',
+        otherApps: aabPath,
+        skipUninstall: true,
+        skipServerInstallation: true,
+      } as any;
+
+      const installOrUpgradeStub = sandbox.stub(driver.adb, 'installOrUpgrade').resolves();
+
+      await assert.rejects(initAUT.call(driver), /did not have extensions?: \.apk,\.apks/);
+      assert.strictEqual(installOrUpgradeStub.called, false);
     });
   });
 });
