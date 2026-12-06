@@ -97,5 +97,68 @@ describe('app-install', function () {
       await assert.rejects(initAUT.call(driver), /did not have extensions?: \.apk,\.apks/);
       assert.strictEqual(installOrUpgradeStub.called, false);
     });
+
+    it('should cap otherApps configureApp concurrency at 3 and preserve order', async function () {
+      const appPaths = Array.from({length: 5}, (_, idx) => path.join(tmpDir, `bundle-${idx}.apks`));
+
+      driver.opts = {
+        appPackage: 'io.appium.test',
+        otherApps: JSON.stringify(appPaths),
+        skipUninstall: true,
+        skipServerInstallation: true,
+      } as any;
+
+      let inFlight = 0;
+      let maxInFlight = 0;
+      const pending: Array<{app: string; resolve: (value: string) => void}> = [];
+
+      const configureAppStub = sandbox.stub().callsFake((app: string) => {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        return new Promise<string>((resolve) => {
+          pending.push({
+            app,
+            resolve: (value: string) => {
+              inFlight -= 1;
+              resolve(value);
+            },
+          });
+        });
+      });
+      sandbox.stub(driver, 'helpers').value({...driver.helpers, configureApp: configureAppStub});
+      const installOtherApksStub = sandbox.stub(driver, 'installOtherApks').resolves();
+      sandbox.stub(driver.adb, 'addToDeviceIdleWhitelist').resolves();
+
+      const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+      const initPromise = initAUT.call(driver);
+      await flush();
+
+      assert.strictEqual(pending.length, 3);
+      assert.strictEqual(maxInFlight, 3);
+
+      // Resolve out of order to verify asyncmap preserves input ordering.
+      const second = pending.splice(1, 1)[0];
+      second.resolve(second.app);
+      await flush();
+
+      assert.strictEqual(pending.length, 3);
+      assert.strictEqual(maxInFlight, 3);
+
+      while (pending.length > 0) {
+        const next = pending.shift()!;
+        next.resolve(next.app);
+        await flush();
+      }
+
+      await initPromise;
+
+      assert.strictEqual(maxInFlight, 3);
+      assert.strictEqual(configureAppStub.callCount, 5);
+      for (const appPath of appPaths) {
+        assert.strictEqual(configureAppStub.calledWithExactly(appPath, ['.apk', '.apks']), true);
+      }
+      assert.strictEqual(installOtherApksStub.calledOnceWithExactly(appPaths), true);
+    });
   });
 });

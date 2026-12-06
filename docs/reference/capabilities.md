@@ -863,10 +863,10 @@ supported.
 Installing `.apks` files requires Java (since `bundletool.jar` is invoked via `java -jar`) and
 `bundletool.jar` (version above 1.6.0) to be present on the system `PATH`; see the
 [UiAutomator2 App Bundle guide](https://appium.github.io/appium-uiautomator2-driver/latest/guides/appbundle/)
-for setup details. Because `appium-adb` detects `.apks` bundles with a case-sensitive
-`endsWith('.apks')` check, `.apks` file paths must use the lowercase `.apks` extension, and remote
-`.apks` URLs must end in lowercase `.apks` (or return an `attachment` `Content-Disposition` header
-with a lowercase `.apks` filename).
+for bundletool setup only; `.apks` is supported only in `otherApps`. Because `appium-adb` detects
+`.apks` bundles with a case-sensitive `endsWith('.apks')` check, `.apks` file paths must use the
+lowercase `.apks` extension, and remote `.apks` URLs must end in lowercase `.apks` (or return an
+`attachment` `Content-Disposition` header with a lowercase `.apks` filename).
 
 Available since driver version 9.2.0 (`.apk` support) and 11.2.0 (`.apks` support).
 
