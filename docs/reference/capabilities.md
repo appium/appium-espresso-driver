@@ -858,8 +858,15 @@ reinstalled, for example, using the [`appium:fullReset`](#fullreset) capability.
 One or more application packages (either filepaths on the host machine, or URLs to remote locations)
 that should be installed on the device along with the application under test. Unlike the app under
 test, these apps are not additionally signed, and only apps with the `.apk` or `.apks` extension are
-supported. Files with the `.apks` extension require `bundletool.jar` to be present on the system
-`PATH`.
+supported.
+
+Installing `.apks` files requires Java (since `bundletool.jar` is invoked via `java -jar`) and
+`bundletool.jar` (version above 1.6.0) to be present on the system `PATH`; see the
+[UiAutomator2 App Bundle guide](https://appium.github.io/appium-uiautomator2-driver/latest/guides/appbundle/)
+for setup details. Because `appium-adb` detects `.apks` bundles with a case-sensitive
+`endsWith('.apks')` check, `.apks` file paths must use the lowercase `.apks` extension, and remote
+`.apks` URLs must end in lowercase `.apks` (or return a `Content-Disposition` header with a
+lowercase `.apks` filename).
 
 Available since driver version 9.2.0.
 
