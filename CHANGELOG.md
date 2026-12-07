@@ -1,3 +1,9 @@
+## [11.2.1](https://github.com/appium/appium-espresso-driver/compare/v11.2.0...v11.2.1) (2026-12-07)
+
+### Bug Fixes
+
+* pass foreground and user to mobile: startService in the declared order ([#1273](https://github.com/appium/appium-espresso-driver/issues/1273)) ([4800a23](https://github.com/appium/appium-espresso-driver/commit/4800a23629e132edbf2a833a3fff87f559435079))
+
 ## [11.2.0](https://github.com/appium/appium-espresso-driver/compare/v11.1.1...v11.2.0) (2026-12-06)
 
 ### Features
