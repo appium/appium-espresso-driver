@@ -162,7 +162,7 @@ export const executeMethodMap = {
     command: 'mobileStartService',
     params: {
       required: ['intent'],
-      optional: ['user', 'foreground'],
+      optional: ['foreground', 'user'],
     },
   },
   'mobile: stopService': {
