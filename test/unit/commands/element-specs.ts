@@ -104,9 +104,12 @@ describe('element commands', function () {
 
     it('should proxy mobile: dismissAutofill for the element', async function () {
       await execute('mobile: dismissAutofill', {elementId: 'el1'});
-      const [url, method] = command.firstCall.args;
-      assert.ok(url.endsWith('/appium/execute_mobile/el1/dismiss_autofill'), url);
-      assert.equal(method, 'POST');
+      // unlike the other commands, this one passes the full session route; the proxy strips the prefix
+      assert.deepEqual(command.firstCall.args, [
+        '/session/:sessionId/appium/execute_mobile/el1/dismiss_autofill',
+        'POST',
+        {},
+      ]);
     });
 
     it('should proxy mobilePerformEditorAction to the device endpoint', async function () {
@@ -153,6 +156,7 @@ describe('element commands', function () {
       const warn = sandbox.stub(driver.log, 'warn');
       await execute('mobile: scrollToPage', {elementId: 'el1', scrollTo: 'first', scrollToPage: 0});
       assert.equal(warn.calledOnce, true);
+      assert.match(warn.firstCall.args[0], /scrollTo/);
     });
 
     for (const args of [{scrollToPage: 2}, {scrollTo: 'right'}]) {
