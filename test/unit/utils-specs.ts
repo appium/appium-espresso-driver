@@ -54,6 +54,7 @@ describe('utils', function () {
       }
     });
 
+    // isEmptyValue replaced lodash `_.isEmpty` in #1160 and keeps its result for primitives
     it('should treat primitives as empty like lodash isEmpty', function () {
       for (const value of [0, 1, true, false, Symbol('x')]) {
         assert.equal(isEmptyValue(value), true, String(value));
