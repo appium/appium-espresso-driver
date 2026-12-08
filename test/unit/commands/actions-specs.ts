@@ -22,7 +22,13 @@ describe('actions commands', function () {
   });
 
   it('should send pointer actions as touch and leave other actions untouched', async function () {
-    const pointer = {type: 'pointer', id: 'finger', actions: [{type: 'pointerDown', button: 0}]};
+    // Selenium sends an explicit mouse pointer type by default
+    const pointer = {
+      type: 'pointer',
+      id: 'finger',
+      parameters: {pointerType: 'mouse'},
+      actions: [{type: 'pointerDown', button: 0}],
+    };
     const key = {type: 'key', id: 'kb', actions: [{type: 'keyDown', value: 'a'}]};
     const wheel = {type: 'wheel', id: 'wheel', actions: [{type: 'scroll', x: 0, y: 0, deltaX: 0, deltaY: 10}]};
     await driver.performActions([pointer, key, wheel]);
