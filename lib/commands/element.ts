@@ -113,7 +113,8 @@ export async function mobileCloseDrawer(this: EspressoDriver, elementId: string,
  * @see https://appium.github.io/appium-espresso-driver/latest/reference/execute-methods/#mobile-setdate
  * @param elementId - The ID of the date picker element
  * @param year - The year to set (e.g., 2024)
- * @param monthOfYear - The month to set (0-11, where 0 is January)
+ * @param monthOfYear - The month to set (1-12, where 1 is January). Espresso's `PickerActions.setDate`
+ * converts it to the zero-based month of the `DatePicker` widget.
  * @param dayOfMonth - The day of the month to set (1-31)
  * @returns Promise that resolves when the date is set
  */
