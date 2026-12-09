@@ -1,3 +1,9 @@
+## [11.2.2](https://github.com/appium/appium-espresso-driver/compare/v11.2.1...v11.2.2) (2026-12-09)
+
+### Bug Fixes
+
+* **server:** press Enter instead of typing ENTER for the \uE007 key ([#1280](https://github.com/appium/appium-espresso-driver/issues/1280)) ([3730a5a](https://github.com/appium/appium-espresso-driver/commit/3730a5ac7eb980a879fa8ba7886efabb667389f8))
+
 ## [11.2.1](https://github.com/appium/appium-espresso-driver/compare/v11.2.0...v11.2.1) (2026-12-07)
 
 ### Bug Fixes
