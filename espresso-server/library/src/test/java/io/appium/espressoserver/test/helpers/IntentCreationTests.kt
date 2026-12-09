@@ -17,12 +17,15 @@
 package io.appium.espressoserver.test.helpers
 
 import android.content.Intent
+import com.google.gson.Gson
 import io.appium.espressoserver.lib.helpers.makeIntent
+import io.appium.espressoserver.lib.model.StartActivityParams
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.lang.Exception
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
@@ -111,5 +114,41 @@ class `Intent Creation Tests` {
         assertTrue(extras.getIntArray("intarr")!!.size == 3)
         assertTrue(extras.getLongArray("longarr")!!.size == 3)
         assertTrue(extras.getFloatArray("floatarr")!!.size == 2)
+    }
+
+    /** The options as the server receives them: Gson parses every number of a map of `Any` as a Double. */
+    private fun optionsFromJson(json: String): Map<String, Any?> =
+            Gson().fromJson(
+                    """{"optionalIntentArguments": $json}""",
+                    StartActivityParams::class.java
+            ).optionalIntentArguments!!
+
+    @Test
+    fun `should create intent with numeric extras parsed from JSON`() {
+        val intent = makeIntent(null, optionsFromJson("""{
+            "action": "io.appium.espresso",
+            "ei": {"int1": 2, "int2": -2147483648},
+            "el": {"long1": 1, "long2": 1700000000000},
+            "ef": {"float1": 1, "float2": 1.5}
+        }"""))
+        val extras = intent.extras!!
+        assertEquals(2, extras.getInt("int1", -1))
+        assertEquals(Int.MIN_VALUE, extras.getInt("int2", -1))
+        assertEquals(1L, extras.getLong("long1", -1L))
+        assertEquals(1700000000000L, extras.getLong("long2", -1L))
+        assertEquals(1f, extras.getFloat("float1", -1f))
+        assertEquals(1.5f, extras.getFloat("float2", -1f))
+    }
+
+    @Test
+    fun `should reject integer extras that are not whole numbers or out of range`() {
+        for (json in listOf(
+                """{"action": "a", "ei": {"int1": 2.5}}""",
+                """{"action": "a", "ei": {"int1": 2147483648}}""",
+                """{"action": "a", "el": {"long1": 0.5}}""",
+                """{"action": "a", "ei": {"int1": "2"}}"""
+        )) {
+            assertFailsWith<IllegalArgumentException>(json) { makeIntent(null, optionsFromJson(json)) }
+        }
     }
 }

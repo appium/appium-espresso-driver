@@ -20,6 +20,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import java.math.BigDecimal
 import kotlin.reflect.KClass
 import kotlin.reflect.full.cast
 
@@ -80,18 +81,32 @@ private fun Intent.addFlags(flags: String) {
 }
 
 private fun <T : Any> requireType(expectedType: KClass<T>, key: String, value: Any?): T {
-    var v = value
-    // It might be that GSON serializer converts all ints to long/floats to double by default
-    if (expectedType == Int::class && v is Long) {
-        v = v.toInt()
-    }
-    if (expectedType == Float::class && v is Double) {
-        v = v.toFloat()
+    // Gson parses every number of a map of `Any` as a Double, so a JSON number reaches
+    // this point as a Double, whatever type the extra has
+    val v = when {
+        value !is Number -> value
+        expectedType == Int::class -> value.toExactBigDecimal()?.let { toExactOrNull { it.intValueExact() } }
+        expectedType == Long::class -> value.toExactBigDecimal()?.let { toExactOrNull { it.longValueExact() } }
+        expectedType == Float::class -> value.toFloat()
+        else -> value
     }
     require(expectedType.isInstance(v)) {
         "The value of '$key' must be of type '${expectedType.simpleName}'. '$value' is given instead"
     }
     return expectedType.cast(v)
+}
+
+private fun Number.toExactBigDecimal(): BigDecimal? = when (this) {
+    is Double -> if (isFinite()) BigDecimal(this) else null
+    is Float -> if (isFinite()) BigDecimal(toDouble()) else null
+    else -> toString().toBigDecimalOrNull()
+}
+
+/** The result of [convert], or null if the value has a fraction or does not fit into the type. */
+private inline fun <T> toExactOrNull(convert: () -> T): T? = try {
+    convert()
+} catch (e: ArithmeticException) {
+    null
 }
 
 private fun requireString(key: String, value: Any?): String = requireType(String::class, key, value)
