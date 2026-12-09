@@ -21,6 +21,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import java.math.BigDecimal
+import kotlin.math.abs
 import kotlin.reflect.KClass
 import kotlin.reflect.full.cast
 
@@ -80,9 +81,17 @@ private fun Intent.addFlags(flags: String) {
     }
 }
 
+/** 2^53 - 1: up to this magnitude, every integer can be held exactly by a Double. */
+private const val MAX_SAFE_INTEGER = (1L shl 53) - 1
+
 private fun <T : Any> requireType(expectedType: KClass<T>, key: String, value: Any?): T {
     // Gson parses every number of a map of `Any` as a Double, so a JSON number reaches
     // this point as a Double, whatever type the extra has
+    require(expectedType != Long::class || value !is Double || abs(value) <= MAX_SAFE_INTEGER) {
+        // past 2^53 - 1 the Double may already be another number: 9007199254740993 arrives as 9007199254740992.0
+        "The value of '$key' must be of type 'Long' and between -$MAX_SAFE_INTEGER and $MAX_SAFE_INTEGER, " +
+                "because larger integers cannot be passed exactly as a JSON number. '$value' is given instead"
+    }
     val v = when {
         value !is Number -> value
         expectedType == Int::class -> value.toExactBigDecimal()?.let { toExactOrNull { it.intValueExact() } }

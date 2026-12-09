@@ -151,4 +151,22 @@ class `Intent Creation Tests` {
             assertFailsWith<IllegalArgumentException>(json) { makeIntent(null, optionsFromJson(json)) }
         }
     }
+
+    @Test
+    fun `should reject long extras that a JSON number cannot hold exactly`() {
+        // Gson turns 9007199254740993 into 9007199254740992.0, which must not reach the app as another number
+        for (json in listOf(
+                """{"action": "a", "el": {"long1": 9007199254740993}}""",
+                """{"action": "a", "el": {"long1": 9007199254740992}}""",
+                """{"action": "a", "el": {"long1": -9007199254740993}}"""
+        )) {
+            val e = assertFailsWith<IllegalArgumentException>(json) { makeIntent(null, optionsFromJson(json)) }
+            assertTrue(e.message!!.contains("between -9007199254740991 and 9007199254740991"), e.message)
+        }
+        val extras = makeIntent(null, optionsFromJson(
+                """{"action": "a", "el": {"long1": 9007199254740991, "long2": -9007199254740991}}"""
+        )).extras!!
+        assertEquals(9007199254740991L, extras.getLong("long1", -1L))
+        assertEquals(-9007199254740991L, extras.getLong("long2", -1L))
+    }
 }
