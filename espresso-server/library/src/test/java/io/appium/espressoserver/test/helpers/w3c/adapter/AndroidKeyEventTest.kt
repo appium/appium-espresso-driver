@@ -13,6 +13,8 @@ import io.appium.espressoserver.lib.helpers.w3c.dispatcher.W3CKeyEvent
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys.ARROW_DOWN
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys.ARROW_UP
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys.BACKSPACE
+import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys.CANCEL
+import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys.ENTER
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.getKeyEvent
 import org.junit.Assert
 import org.junit.Test
@@ -127,6 +129,29 @@ class AndroidKeyEventTest {
         Assert.assertEquals(keyCodeToEvent("A", 0).toLong(), -1)
         Assert.assertEquals(keyCodeToEvent(ARROW_UP, 0).toLong(), KeyEvent.KEYCODE_DPAD_UP.toLong())
         Assert.assertEquals(keyCodeToEvent(ARROW_DOWN, 0).toLong(), KeyEvent.KEYCODE_DPAD_DOWN.toLong())
+        Assert.assertEquals(KeyEvent.KEYCODE_ENTER, keyCodeToEvent(ENTER, 1))
+        Assert.assertEquals(KeyEvent.KEYCODE_BREAK, keyCodeToEvent(CANCEL, 0))
+    }
+
+    @Test
+    @Throws(AppiumException::class)
+    fun enterAndCancelArePressedAsKeys() {
+        // \uE007 is the Enter key of the WebDriver clients (Keys.ENTER), \uE006 is Return
+        for ((rawKey, expected) in listOf(
+                "\uE007" to KeyEvent.KEYCODE_ENTER,
+                "\uE006" to KeyEvent.KEYCODE_ENTER,
+                "\uE001" to KeyEvent.KEYCODE_BREAK
+        )) {
+            val mockUiController = MockUiController()
+            val androidKeyEvent = AndroidKeyEvent(mockUiController)
+            val w3CKeyEvent = getKeyEvent(EspressoW3CActionAdapter(mockUiController), rawKey)
+            androidKeyEvent.keyDown(w3CKeyEvent)
+            androidKeyEvent.keyUp(w3CKeyEvent)
+
+            Assert.assertEquals(rawKey, listOf(expected, expected), mockUiController.keyEvents.map { it.keyCode })
+            Assert.assertEquals(rawKey, listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP),
+                    mockUiController.keyEvents.map { it.action })
+        }
     }
 
     @Test

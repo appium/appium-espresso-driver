@@ -16,12 +16,14 @@ import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedK
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys.ARROW_UP
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys.ASTERISK
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys.BACKSPACE
+import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys.CANCEL
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys.CLEAR
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys.COMMA
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys.CONTROL
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys.DELETE
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys.EIGHT
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys.END
+import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys.ENTER
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys.EQUALS
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys.ESCAPE
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys.F1
@@ -75,11 +77,14 @@ import java.util.*
 fun keyCodeToEvent(keyValue: String?, @Suppress("UNUSED_PARAMETER") location: Int): Int {
     return when (keyValue) {
         UNIDENTIFIED -> KeyEvent.KEYCODE_UNKNOWN
+        // A key without a key code is typed as text, so these two used to type their own names
+        CANCEL -> KeyEvent.KEYCODE_BREAK
         HELP -> KeyEvent.KEYCODE_HELP
         BACKSPACE -> KeyEvent.KEYCODE_DEL
         TAB -> KeyEvent.KEYCODE_TAB
         CLEAR -> KeyEvent.KEYCODE_CLEAR
         RETURN -> KeyEvent.KEYCODE_ENTER
+        ENTER -> KeyEvent.KEYCODE_ENTER
         PAUSE -> KeyEvent.KEYCODE_BREAK
         ESCAPE -> KeyEvent.KEYCODE_ESCAPE
         WHITESPACE -> KeyEvent.KEYCODE_SPACE
