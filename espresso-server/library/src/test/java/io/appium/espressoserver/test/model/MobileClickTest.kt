@@ -5,12 +5,17 @@ import androidx.test.espresso.action.GeneralLocation.VISIBLE_CENTER
 import androidx.test.espresso.action.Press.FINGER
 import androidx.test.espresso.action.Press.PINPOINT
 import androidx.test.espresso.action.Tap.DOUBLE
+import androidx.test.espresso.action.Tap.LONG
 import androidx.test.espresso.action.Tap.SINGLE
+import com.google.gson.Gson
 import com.google.gson.JsonObject
+import com.google.gson.JsonParseException
 import com.google.gson.JsonPrimitive
 import io.appium.espressoserver.lib.model.MobileClickActionParams
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class `mobile clickAction test` {
 
@@ -42,5 +47,28 @@ class `mobile clickAction test` {
         assertEquals(clickActionParams.coordinatesProvider, TOP_RIGHT)
         assertEquals(clickActionParams.precisionDescriber, PINPOINT)
 
+    }
+
+    @Test
+    fun `should parse the enum values without respect to the case` () {
+        val clickActionParams = Gson().fromJson(
+                """{"tapper": "long", "coordinatesProvider": "top_right", "precisionDescriber": "pinpoint"}""",
+                MobileClickActionParams::class.java)
+        assertEquals(LONG, clickActionParams.tapper)
+        assertEquals(TOP_RIGHT, clickActionParams.coordinatesProvider)
+        assertEquals(PINPOINT, clickActionParams.precisionDescriber)
+    }
+
+    @Test
+    fun `should reject an unknown enum value` () {
+        for (property in listOf("tapper", "coordinatesProvider", "precisionDescriber")) {
+            val jsonElement = JsonObject()
+            jsonElement.add(property, JsonPrimitive("triple"))
+            val e = assertFailsWith<JsonParseException> {
+                MobileClickActionParams.MobileClickActionParamsDeserializer()
+                        .deserialize(jsonElement, null, null)
+            }
+            assertTrue(e.message!!.contains("'TRIPLE' is not a valid '$property' type"), e.message)
+        }
     }
 }
