@@ -86,7 +86,7 @@
   },
   "dependencies": {
     "appium-adb": "^17.0.3",
-    "appium-android-driver": "^16.2.0",
+    "appium-android-driver": "^16.4.0",
     "asyncbox": "^7.0.0",
     "axios": "^1.18.0",
     "io.appium.settings": "^9.2.0",
@@ -98,7 +98,7 @@
     "@appium/oxc-config": "^2.0.0-beta.3",
     "@appium/semantic-release-config": "^2.0.0-beta.1",
     "@appium/tsconfig": "^2.0.0-beta.2",
-    "@appium/types": "^3.0.0",
+    "@appium/types": "^3.1.0",
     "@types/node": "^26.0.0",
     "@types/semver": "^7.7.1",
     "@types/sinon": "^22.0.0",

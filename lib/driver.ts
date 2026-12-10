@@ -5,6 +5,7 @@ import {errors, isErrorType, DeviceSettings} from 'appium/driver.js';
 import {net} from 'appium/support.js';
 import {retryInterval} from 'asyncbox';
 
+import {bidiEventMap} from './bidi-event-map.js';
 import * as actionsCmds from './commands/actions.js';
 import * as appInstallCmds from './commands/app-install.js';
 import * as appManagementCmds from './commands/app-management.js';
@@ -155,6 +156,7 @@ export class EspressoDriver
   implements ExternalDriver<EspressoConstraints, string, StringRecord>
 {
   static override newMethodMap = newMethodMap;
+  static override newBidiEvents = bidiEventMap;
   static override executeMethodMap = executeMethodMap as unknown as typeof AndroidDriver.executeMethodMap;
 
   _originalIme: string | null;
