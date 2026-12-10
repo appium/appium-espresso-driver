@@ -343,6 +343,18 @@ describe('server startup commands', function () {
       assert.strictEqual(command.firstCall.thisValue, driver.espresso.jwproxy);
     });
 
+    it('should route proxyReqRes through the jwproxy of the new runner', async function () {
+      const proxyReqRes = sandbox.stub(WebDriverProxy.prototype, 'proxyReqRes').resolves();
+      const driver = createDriver({});
+      driver.initEspressoServer();
+      assert.ok(driver.proxyReqRes);
+      const req = {} as any;
+      const res = {} as any;
+      await driver.proxyReqRes(req, res);
+      sinon.assert.calledOnceWithExactly(proxyReqRes, req, res);
+      assert.strictEqual(proxyReqRes.firstCall.thisValue, driver.espresso.jwproxy);
+    });
+
     for (const option of ['systemPort', 'tmpDir', 'appPackage']) {
       it(`should throw "${option} is required" when ${option} is missing`, function () {
         const driver = createDriver({[option]: undefined});
