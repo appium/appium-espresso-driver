@@ -26,6 +26,15 @@ class ScrollToPageParamsTest {
     }
 
     @Test
+    fun `should leave an unknown 'scrollTo' value unset`() {
+        // Gson maps a name that no constant has to null, so the request only fails later, in
+        // ScrollToPage, which asks for either 'scrollTo' or 'scrollToPage'
+        val params = gson.fromJson("""{"scrollTo": "up"}""", ScrollToPageParams::class.java)
+        assertNull(params.scrollTo)
+        assertNull(params.scrollToPage)
+    }
+
+    @Test
     fun `should parse a page index and smooth scrolling`() {
         val params = gson.fromJson("""{"scrollToPage": 2, "smoothScroll": true}""", ScrollToPageParams::class.java)
         assertNull(params.scrollTo)

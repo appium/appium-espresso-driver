@@ -62,11 +62,9 @@ class `mobile clickAction test` {
     @Test
     fun `should reject an unknown enum value` () {
         for (property in listOf("tapper", "coordinatesProvider", "precisionDescriber")) {
-            val jsonElement = JsonObject()
-            jsonElement.add(property, JsonPrimitive("triple"))
+            // Through Gson, as the router parses the parameters, so the @JsonAdapter wiring is covered too
             val e = assertFailsWith<JsonParseException> {
-                MobileClickActionParams.MobileClickActionParamsDeserializer()
-                        .deserialize(jsonElement, null, null)
+                Gson().fromJson("""{"$property": "triple"}""", MobileClickActionParams::class.java)
             }
             assertTrue(e.message!!.contains("'TRIPLE' is not a valid '$property' type"), e.message)
         }
