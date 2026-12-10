@@ -11,7 +11,7 @@ import {EspressoDriver} from '../../../lib/driver.js';
 const sandbox = sinon.createSandbox();
 
 const UDID = 'emulator-5554';
-// not the first port of SYSTEM_PORT_RANGE (8300), so a port taken from the range default would not match
+// a port allocated from SYSTEM_PORT_RANGE; the Espresso server listens on DEVICE_PORT on the device
 const SYSTEM_PORT = 8301;
 const DEVICE_PORT = 6791;
 const APP_PACKAGE = 'io.appium.android.apis';
