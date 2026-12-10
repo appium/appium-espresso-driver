@@ -153,6 +153,18 @@ class `Intent Creation Tests` {
     }
 
     @Test
+    fun `should print rejected numbers as they are written in JSON`() {
+        val e = assertFailsWith<IllegalArgumentException> {
+            makeIntent(null, optionsFromJson("""{"action": "a", "ei": {"int1": 2147483648}}"""))
+        }
+        assertTrue(e.message!!.contains("'2147483648' is given instead"), e.message)
+        val e2 = assertFailsWith<IllegalArgumentException> {
+            makeIntent(null, optionsFromJson("""{"action": "a", "el": {"long1": 9007199254740992}}"""))
+        }
+        assertTrue(e2.message!!.contains("'9007199254740992' is given instead"), e2.message)
+    }
+
+    @Test
     fun `should reject long extras that a JSON number cannot hold exactly`() {
         // Gson turns 9007199254740993 into 9007199254740992.0, which must not reach the app as another number
         for (json in listOf(

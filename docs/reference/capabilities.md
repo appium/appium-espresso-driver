@@ -730,7 +730,7 @@ more details. The mapping supports the following options, all of which are optio
 | `esn` | `Array<string>` | Array of null parameters to apply to the intent |
 | `ez` | `Record<string, boolean>` | Map of boolean parameters to apply to the intent |
 | `ei` | `Record<string, number>` | Map of integer parameters to apply to the intent |
-| `el` | `Record<string, number>` | Map of long integer parameters to apply to the intent |
+| `el` | `Record<string, number>` | Map of long integer parameters to apply to the intent. Available range: -9007199254740991..9007199254740991 |
 | `ef` | `Record<string, number>` | Map of float parameters to apply to the intent |
 | `eu` | `Record<string, string>` | Map of URI-data parameters to apply to the intent |
 | `ecn` | `Record<string, string>` | Map of component name parameters to apply to the intent |
