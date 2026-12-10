@@ -1,3 +1,9 @@
+## [11.3.0](https://github.com/appium/appium-espresso-driver/compare/v11.2.2...v11.3.0) (2026-12-10)
+
+### Features
+
+* declare the BiDi events of the driver ([#1284](https://github.com/appium/appium-espresso-driver/issues/1284)) ([4460565](https://github.com/appium/appium-espresso-driver/commit/44605655db8002dbdf9cd3f8b60a884dd7e77ce3))
+
 ## [11.2.2](https://github.com/appium/appium-espresso-driver/compare/v11.2.1...v11.2.2) (2026-12-09)
 
 ### Bug Fixes
