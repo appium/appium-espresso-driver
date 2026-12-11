@@ -1,3 +1,9 @@
+## [11.4.0](https://github.com/appium/appium-espresso-driver/compare/v11.3.0...v11.4.0) (2026-12-11)
+
+### Features
+
+* stop requiring bundletool.jar for .aab files ([#1285](https://github.com/appium/appium-espresso-driver/issues/1285)) ([b580b27](https://github.com/appium/appium-espresso-driver/commit/b580b2791bd18a6d6a2429c457c4e2da7367db5a))
+
 ## [11.3.0](https://github.com/appium/appium-espresso-driver/compare/v11.2.2...v11.3.0) (2026-12-10)
 
 ### Features
