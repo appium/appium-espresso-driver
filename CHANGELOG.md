@@ -1,3 +1,9 @@
+## [11.4.1](https://github.com/appium/appium-espresso-driver/compare/v11.4.0...v11.4.1) (2026-12-11)
+
+### Miscellaneous Chores
+
+* add an architecture model and baseline checked by archward ([#1286](https://github.com/appium/appium-espresso-driver/issues/1286)) ([35f5e30](https://github.com/appium/appium-espresso-driver/commit/35f5e3006734e52ffde7e6e77659f412f2e300c1))
+
 ## [11.4.0](https://github.com/appium/appium-espresso-driver/compare/v11.3.0...v11.4.0) (2026-12-11)
 
 ### Features
