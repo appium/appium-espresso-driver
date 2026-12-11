@@ -7,7 +7,7 @@ import {describe, it, beforeEach, afterEach} from 'node:test';
 import {ADB} from 'appium-adb';
 import sinon from 'sinon';
 
-import {initAUT} from '../../../lib/commands/app-install.js';
+import {initAUT, onPostConfigureApp} from '../../../lib/commands/app-install.js';
 import {EspressoDriver} from '../../../lib/driver.js';
 
 const sandbox = sinon.createSandbox();
@@ -27,6 +27,23 @@ describe('app-install', function () {
   afterEach(async function () {
     sandbox.restore();
     await fs.rm(tmpDir, {recursive: true, force: true});
+  });
+
+  describe('onPostConfigureApp', function () {
+    it('should convert .aab to a universal .apk and sign it', async function () {
+      const aabPath = path.join(tmpDir, 'app.aab');
+      await fs.writeFile(aabPath, 'aab-bytes');
+      const apkPath = path.join(tmpDir, 'app.apk');
+      const extractStub = sandbox.stub(driver.adb, 'extractUniversalApk').resolves(apkPath);
+      sandbox.stub(driver.adb, 'checkApkCert').resolves(false);
+      const signStub = sandbox.stub(driver.adb, 'sign').resolves();
+
+      const result = await onPostConfigureApp.call(driver, {appPath: aabPath, isUrl: false} as any);
+
+      assert.deepEqual(result, {appPath: apkPath});
+      assert.strictEqual(extractStub.calledOnceWithExactly(aabPath), true);
+      assert.strictEqual(signStub.calledOnceWithExactly(apkPath), true);
+    });
   });
 
   describe('initAUT otherApps', function () {

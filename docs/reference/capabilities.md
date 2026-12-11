@@ -647,9 +647,9 @@ under test. Required unless [`appium:appPackage`](#apppackage) is specified.
 
 The app file must have either the `.apk` or `.aab` extension. Files with the `.aab` extension are
 only supported since driver version 2.1.0. They are converted to a universal `.apk` natively, so
-neither `bundletool.jar` nor Java is needed for that, only `aapt2` of the Android SDK build tools.
-Bundles that cannot be converted, such as multi-module ones with `minSdkVersion` below 21, are
-rejected with an error explaining why.
+`bundletool.jar` is not needed for that, only `aapt2` of the Android SDK build tools. Bundles that
+cannot be converted, such as multi-module ones with `minSdkVersion` below 21, are rejected with an
+error explaining why.
 
 ### appPackage
 
