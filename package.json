@@ -85,7 +85,7 @@
     "e2e-test": "node --test --test-concurrency=1 --test-timeout=300000 \"build/test/functional/**/*-specs.js\""
   },
   "dependencies": {
-    "appium-adb": "^17.0.3",
+    "appium-adb": "^17.3.0",
     "appium-android-driver": "^16.4.0",
     "asyncbox": "^7.0.0",
     "axios": "^1.18.0",
