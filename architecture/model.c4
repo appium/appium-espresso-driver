@@ -1,0 +1,59 @@
+// Architecture of appium-espresso-driver.
+// Each component owns the files in `metadata.paths`; each `a -> b` below ALLOWS a to import b.
+model {
+  appium-espresso-driver = container 'appium-espresso-driver' {
+    driver = component 'driver.ts' {
+      description 'The EspressoDriver class: session lifecycle and capabilities, with the commands mixed in.'
+      metadata { paths 'lib/driver.ts' }
+    }
+    commands = component 'commands' {
+      description 'The driver commands (elements, contexts, app management, server startup and build, ...), written as functions bound to the driver instance.'
+      metadata { paths 'lib/commands/**' }
+    }
+    utils = component 'utils' {
+      description 'Generic helpers (package info, activity names, predicates). Knows nothing about the driver class.'
+      metadata { paths 'lib/utils/**' }
+    }
+    doctor = component 'doctor' {
+      description 'Appium Doctor checks for the environment. Independent of the driver.'
+      metadata { paths 'lib/doctor/**' }
+    }
+    bidi-event-map = component 'bidi-event-map.ts' {
+      description 'The BiDi events the driver can emit, declared for the Appium server.'
+      metadata { paths 'lib/bidi-event-map.ts' }
+    }
+    constraints = component 'constraints.ts' {
+      description 'Capability constraints of the driver and the types derived from them.'
+      metadata { paths 'lib/constraints.ts' }
+    }
+    method-map = component 'method-map.ts' {
+      description 'The WebDriver routes the driver adds on top of the base protocol.'
+      metadata { paths 'lib/method-map.ts' }
+    }
+    execute-method-map = component 'execute-method-map.ts' {
+      description 'The mobile: execute methods and their parameters.'
+      metadata { paths 'lib/execute-method-map.ts' }
+    }
+    types = component 'types.ts' {
+      description 'Shared driver types (capabilities, options).'
+      metadata { paths 'lib/types.ts' }
+    }
+    index = component 'index.ts' {
+      description 'The public entry point: exports the driver class.'
+      metadata { paths 'lib/index.ts' }
+    }
+  }
+
+  appium-espresso-driver.commands -> appium-espresso-driver.driver
+  appium-espresso-driver.commands -> appium-espresso-driver.types
+  appium-espresso-driver.commands -> appium-espresso-driver.utils
+  appium-espresso-driver.driver -> appium-espresso-driver.bidi-event-map
+  appium-espresso-driver.driver -> appium-espresso-driver.commands
+  appium-espresso-driver.driver -> appium-espresso-driver.constraints
+  appium-espresso-driver.driver -> appium-espresso-driver.execute-method-map
+  appium-espresso-driver.driver -> appium-espresso-driver.method-map
+  appium-espresso-driver.driver -> appium-espresso-driver.types
+  appium-espresso-driver.driver -> appium-espresso-driver.utils
+  appium-espresso-driver.index -> appium-espresso-driver.driver
+  appium-espresso-driver.types -> appium-espresso-driver.constraints
+}

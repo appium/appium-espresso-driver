@@ -1,0 +1,56 @@
+{
+  "boundaries": [],
+  "cycles": {
+    "runtime": [],
+    "typeOnly": [
+      {
+        "cycle": ["lib/commands/actions.ts", "lib/driver.ts"],
+        "reason": "Command functions take EspressoDriver as the type of this and augment it via declare module"
+      },
+      {
+        "cycle": ["lib/commands/app-install.ts", "lib/driver.ts"],
+        "reason": "Command functions take EspressoDriver as the type of this and augment it via declare module"
+      },
+      {
+        "cycle": ["lib/commands/app-management.ts", "lib/driver.ts"],
+        "reason": "Command functions take EspressoDriver as the type of this and augment it via declare module"
+      },
+      {
+        "cycle": ["lib/commands/clipboard.ts", "lib/driver.ts"],
+        "reason": "Command functions take EspressoDriver as the type of this and augment it via declare module"
+      },
+      {
+        "cycle": ["lib/commands/context.ts", "lib/driver.ts"],
+        "reason": "Command functions take EspressoDriver as the type of this and augment it via declare module"
+      },
+      {
+        "cycle": ["lib/commands/element.ts", "lib/driver.ts"],
+        "reason": "Command functions take EspressoDriver as the type of this and augment it via declare module"
+      },
+      {
+        "cycle": ["lib/commands/idling-resources.ts", "lib/driver.ts"],
+        "reason": "Command functions take EspressoDriver as the type of this and augment it via declare module"
+      },
+      {
+        "cycle": ["lib/commands/misc.ts", "lib/driver.ts"],
+        "reason": "Command functions take EspressoDriver as the type of this and augment it via declare module"
+      },
+      {
+        "cycle": ["lib/commands/orientation.ts", "lib/driver.ts"],
+        "reason": "Command functions take EspressoDriver as the type of this and augment it via declare module"
+      },
+      {
+        "cycle": ["lib/commands/screenshot.ts", "lib/driver.ts"],
+        "reason": "Command functions take EspressoDriver as the type of this and augment it via declare module"
+      },
+      {
+        "cycle": ["lib/commands/server/startup.ts", "lib/driver.ts"],
+        "reason": "Command functions take EspressoDriver as the type of this and augment it via declare module"
+      },
+      {
+        "cycle": ["lib/commands/services.ts", "lib/driver.ts"],
+        "reason": "Command functions take EspressoDriver as the type of this and augment it via declare module"
+      }
+    ]
+  }
+}

@@ -54,6 +54,9 @@
     "./package.json": "./package.json"
   },
   "scripts": {
+    "arch:baseline": "archward . --update-baseline",
+    "arch:check": "archward .",
+    "arch:preview": "likec4 start architecture",
     "build": "npm run build:node && npm run build:server",
     "rebuild": "npm run rebuild:node && npm run rebuild:server",
     "build:node": "tsc -b",
@@ -94,6 +97,7 @@
     "teen_process": "^5.0.0"
   },
   "devDependencies": {
+    "@appium/archward": "^1.2.0",
     "@appium/docutils": "^4.0.0-beta.7",
     "@appium/oxc-config": "^2.0.0-beta.3",
     "@appium/semantic-release-config": "^2.0.0-beta.1",

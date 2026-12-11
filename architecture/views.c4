@@ -1,0 +1,6 @@
+views {
+  view components of appium-espresso-driver {
+    title 'Components of appium-espresso-driver'
+    include appium-espresso-driver.*
+  }
+}

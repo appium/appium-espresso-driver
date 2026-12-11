@@ -4,11 +4,12 @@ import path from 'node:path';
 import {describe, it, afterEach} from 'node:test';
 
 import {ADB} from 'appium-adb';
-import {fs} from 'appium/support.js';
+import {fs, logger} from 'appium/support.js';
 import sinon from 'sinon';
 
 import {EspressoRunner, ServerBuilder} from '../../lib/commands/server/index.js';
-import {log} from '../../lib/logger.js';
+
+const log = logger.getLogger('Espresso');
 
 const REQUIRED_PARAMS = [
   'adb',
