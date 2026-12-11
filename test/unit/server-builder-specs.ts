@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
 
-import {system} from 'appium/support.js';
+import {logger, system} from 'appium/support.js';
 
 import {GRADLE_URL_TEMPLATE, VERSION_KEYS, updateDependencyLines} from '../../lib/commands/server/builder.js';
 import {ServerBuilder} from '../../lib/commands/server/index.js';
-import {log} from '../../lib/logger.js';
+
+const log = logger.getLogger('Espresso');
 
 describe('server-builder', function () {
   describe('getCommand', function () {

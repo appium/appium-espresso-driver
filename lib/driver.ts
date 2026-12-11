@@ -16,8 +16,9 @@ import * as idlingResourcesCmds from './commands/idling-resources.js';
 import * as miscCmds from './commands/misc.js';
 import * as orientationCmds from './commands/orientation.js';
 import * as screenshotCmds from './commands/screenshot.js';
-import * as serverCmds from './commands/server/index.js';
-import type {EspressoRunner} from './commands/server/index.js';
+import {SYSTEM_PORT_RANGE} from './commands/server/constants.js';
+import type {EspressoRunner} from './commands/server/runner.js';
+import * as serverCmds from './commands/server/startup.js';
 import * as servicesCmds from './commands/services.js';
 import type {EspressoConstraints} from './constraints.js';
 import {ESPRESSO_CONSTRAINTS} from './constraints.js';
@@ -239,7 +240,7 @@ export class EspressoDriver
         }
       }
 
-      this.opts.systemPort = this.opts.systemPort || (await net.getFreePort({port: serverCmds.SYSTEM_PORT_RANGE}));
+      this.opts.systemPort = this.opts.systemPort || (await net.getFreePort({port: SYSTEM_PORT_RANGE}));
       this.opts.adbPort = this.opts.adbPort || DEFAULT_ADB_PORT;
       // get device udid for this session
       const {udid, emPort} = await this.getDeviceInfoFromCaps();

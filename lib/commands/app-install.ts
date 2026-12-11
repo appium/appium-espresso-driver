@@ -8,7 +8,7 @@ import {SETTINGS_HELPER_ID} from 'io.appium.settings';
 
 import type {EspressoDriver} from '../driver.js';
 import {isPlainObject} from '../utils/index.js';
-import {TEST_APK_PKG} from './server/index.js';
+import {TEST_APK_PKG} from './server/constants.js';
 
 declare module '../driver.js' {
   interface EspressoDriver {
