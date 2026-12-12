@@ -1,3 +1,9 @@
+## [11.4.3](https://github.com/appium/appium-espresso-driver/compare/v11.4.2...v11.4.3) (2026-12-12)
+
+### Bug Fixes
+
+* accept JSON numbers for integer and long intent extras ([#1279](https://github.com/appium/appium-espresso-driver/issues/1279)) ([662b2a1](https://github.com/appium/appium-espresso-driver/commit/662b2a1ea27d334f794f9715bca5b870a5d0c66b))
+
 ## [11.4.2](https://github.com/appium/appium-espresso-driver/compare/v11.4.1...v11.4.2) (2026-12-12)
 
 ### Bug Fixes
