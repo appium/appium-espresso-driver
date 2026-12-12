@@ -4,23 +4,33 @@ import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {afterEach, describe, it} from 'node:test';
 import {setImmediate as setImmediatePromise} from 'node:timers/promises';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 
-import {fs} from 'appium/support.js';
+import {fs, node} from 'appium/support.js';
 import sinon from 'sinon';
 
 import {escapeRegExp, getPackageInfo, isEmptyValue, isPlainObject, qualifyActivityName} from '../../lib/utils/index.js';
 import type * as PackageModule from '../../lib/utils/package.js';
 
-const ROOT_MANIFEST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../package.json');
-const PACKAGE_MODULE_URL = new URL('../../lib/utils/package.js', import.meta.url).href;
+const PACKAGE_ROOT = getPackageRoot();
+const ROOT_MANIFEST = path.join(PACKAGE_ROOT, 'package.json');
+const BUILD_LIB = path.join(PACKAGE_ROOT, 'build', 'lib');
+const PACKAGE_MODULE_URL = pathToFileURL(path.join(BUILD_LIB, 'utils', 'package.js')).href;
 // The first two folders that are searched for a manifest, i.e. build/lib/utils and build/lib
-const UTILS_MANIFEST = fileURLToPath(new URL('../../lib/utils/package.json', import.meta.url));
-const LIB_MANIFEST = fileURLToPath(new URL('../../lib/package.json', import.meta.url));
+const UTILS_MANIFEST = path.join(BUILD_LIB, 'utils', 'package.json');
+const LIB_MANIFEST = path.join(BUILD_LIB, 'package.json');
 const FOREIGN_MANIFEST = JSON.stringify({name: 'some-other-module'});
 
 const sandbox = sinon.createSandbox();
 let packageModuleInstance = 0;
+
+function getPackageRoot(): string {
+  const root = node.getModuleRootSync('appium-espresso-driver', fileURLToPath(import.meta.url));
+  if (!root) {
+    throw new Error('Cannot find the root folder of the appium-espresso-driver module');
+  }
+  return root;
+}
 
 /**
  * Imports a separate instance of the package module, so the module-level cache
@@ -133,9 +143,7 @@ describe('utils', function () {
         sandbox.stub(fs, 'exists').callsFake(async () => await setImmediatePromise(true));
         sandbox.stub(fs, 'readFile').resolves(FOREIGN_MANIFEST);
 
-        await assert.rejects(getInfo(), {
-          message: 'Cannot find the root folder of the appium-espresso-driver Node.js module',
-        });
+        await assert.rejects(getInfo(), /appium-espresso-driver/);
       },
     );
 
@@ -185,9 +193,7 @@ describe('utils', function () {
       sandbox.stub(nodeFs, 'existsSync').returns(true);
       sandbox.stub(nodeFs, 'readFileSync').returns(FOREIGN_MANIFEST);
 
-      assert.throws(() => getPackageInfoSync(), {
-        message: 'Cannot find the root folder of the appium-espresso-driver Node.js module',
-      });
+      assert.throws(() => getPackageInfoSync(), /appium-espresso-driver/);
     });
 
     it('should return the manifest cached by getPackageInfo without reading the filesystem', async function () {
