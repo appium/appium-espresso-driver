@@ -20,6 +20,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import java.math.BigDecimal
+import kotlin.math.abs
 import kotlin.reflect.KClass
 import kotlin.reflect.full.cast
 
@@ -79,19 +81,50 @@ private fun Intent.addFlags(flags: String) {
     }
 }
 
+/** 2^53 - 1: up to this magnitude, every integer can be held exactly by a Double. */
+private const val MAX_SAFE_INTEGER = (1L shl 53) - 1
+
 private fun <T : Any> requireType(expectedType: KClass<T>, key: String, value: Any?): T {
-    var v = value
-    // It might be that GSON serializer converts all ints to long/floats to double by default
-    if (expectedType == Int::class && v is Long) {
-        v = v.toInt()
+    // Gson parses every number of a map of `Any` as a Double, so a JSON number reaches
+    // this point as a Double, whatever type the extra has
+    require(expectedType != Long::class || value !is Double || abs(value) <= MAX_SAFE_INTEGER) {
+        // past 2^53 - 1 the Double may already be another number: 9007199254740993 arrives as 9007199254740992.0
+        "The value of '$key' must be of type 'Long' and between -$MAX_SAFE_INTEGER and $MAX_SAFE_INTEGER, " +
+                "because larger integers cannot be passed exactly as a JSON number. '${value.toPlainNumberString()}' is given instead"
     }
-    if (expectedType == Float::class && v is Double) {
-        v = v.toFloat()
+    val v = when {
+        value !is Number -> value
+        expectedType == Int::class -> value.toExactBigDecimal()?.toExactOrNull { it.intValueExact() }
+        expectedType == Long::class -> value.toExactBigDecimal()?.toExactOrNull { it.longValueExact() }
+        expectedType == Float::class -> value.toFloat()
+        else -> value
     }
     require(expectedType.isInstance(v)) {
-        "The value of '$key' must be of type '${expectedType.simpleName}'. '$value' is given instead"
+        "The value of '$key' must be of type '${expectedType.simpleName}'. '${value.toPlainNumberString()}' is given instead"
     }
     return expectedType.cast(v)
+}
+
+private fun Number.toExactBigDecimal(): BigDecimal? = when (this) {
+    is Double -> if (isFinite()) BigDecimal(this) else null
+    is Float -> if (isFinite()) BigDecimal(toDouble()) else null
+    else -> toString().toBigDecimalOrNull()
+}
+
+/** The result of [convert], or null if the value has a fraction or does not fit into the type. */
+private inline fun <T> BigDecimal.toExactOrNull(convert: (BigDecimal) -> T): T? = try {
+    convert(this)
+} catch (e: ArithmeticException) {
+    null
+}
+
+/**
+ * The value as it is written in JSON: Gson parses every number as a Double, which would print
+ * 2147483648 as 2.147483648E9.
+ */
+private fun Any?.toPlainNumberString(): String = when (this) {
+    is Double -> if (isFinite()) BigDecimal.valueOf(this).stripTrailingZeros().toPlainString() else toString()
+    else -> toString()
 }
 
 private fun requireString(key: String, value: Any?): String = requireType(String::class, key, value)
@@ -135,7 +168,8 @@ private fun String.toComponentName(): ComponentName = ComponentName.unflattenFro
  * - `ei`: Integer data as key-value pairs stored in a map with
  * keys and values of type string->integer, such as {'foo': 1, 'bar': 2}
  * - `el`: Long integer data as key-value pairs stored in a map with
- * keys and values of type string->long, such as {'foo': 1L, 'bar': 2L}
+ * keys and values of type string->long, such as {'foo': 1L, 'bar': 2L}.
+ * Available range: -9007199254740991..9007199254740991, the integers a JSON number holds exactly
  * - `ef`: Float data as key-value pairs stored in a map with
  * keys and values of type string->float, such as {'foo': 1.ff, 'bar': 2.2f}
  * - `eu`: URI data as key-value pairs stored in a map with
