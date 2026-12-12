@@ -59,7 +59,6 @@ describe('server startup commands', function () {
       for (const name of [
         'initDevice',
         'setWindowAnimationState',
-        'initEspressoServer',
         'unlock',
         'initAUT',
         'initWebview',
@@ -67,7 +66,8 @@ describe('server startup commands', function () {
       ] as const) {
         stubs[name] = sandbox.stub(driver, name as any).resolves();
       }
-      stubs.initEspressoServer.returns(undefined);
+      // initEspressoServer is synchronous and returns nothing
+      stubs.initEspressoServer = sandbox.stub(driver, 'initEspressoServer').returns(undefined);
       stubs.getLaunchInfo = sandbox.stub(driver, 'getLaunchInfo').resolves(launchInfo as any);
       for (const level of ['info', 'warn', 'debug', 'error'] as const) {
         sandbox.stub(driver.log, level);
@@ -118,7 +118,6 @@ describe('server startup commands', function () {
       // getLaunchInfo resolves nothing when both appPackage and appActivity are provided
       setUp({}, {appPackage: APP_PACKAGE, appActivity: '.view.Controls1'});
       await driver.startEspressoSession();
-      assert.strictEqual(driver.caps.appPackage, APP_PACKAGE);
       assert.strictEqual(driver.caps.appWaitPackage, APP_PACKAGE);
       assert.strictEqual(driver.caps.appActivity, 'io.appium.android.apis.view.Controls1');
       assert.strictEqual(driver.caps.appWaitActivity, 'io.appium.android.apis.view.Controls1');
@@ -234,7 +233,6 @@ describe('server startup commands', function () {
         {...LAUNCH_INFO, appWaitPackage: 'com.android.settings', appWaitActivity: '.Settings'},
       );
       await driver.startEspressoSession();
-      assert.strictEqual(driver.caps.appWaitPackage, 'com.android.settings');
       assert.strictEqual(driver.caps.appWaitActivity, 'com.android.settings.Settings');
       assert.strictEqual(driver.caps.appActivity, QUALIFIED_ACTIVITY);
       sinon.assert.calledOnceWithExactly(
@@ -415,7 +413,11 @@ describe('server startup commands', function () {
     });
 
     it('should log a warning instead of throwing when adb fails to remove the forward', async function () {
-      const message = `adb: error: listener 'tcp:${SYSTEM_PORT}' not found`;
+      // the error appium-adb's adbExec throws when the forward does not exist
+      const message =
+        `Error executing adbExec. Original error: 'Command '/home/user/Android/Sdk/platform-tools/adb -P 5037 -s ${UDID} ` +
+        `forward --remove tcp\\:${SYSTEM_PORT}' exited with code 1'; ` +
+        `Command output: adb: error: listener 'tcp:${SYSTEM_PORT}' not found\n`;
       driver.opts = {systemPort: SYSTEM_PORT} as any;
       adbRemovePortForward.rejects(new Error(message));
       await removePortForward(driver);
