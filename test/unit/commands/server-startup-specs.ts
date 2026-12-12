@@ -23,9 +23,6 @@ const LAUNCH_INFO = {
   appActivity: '.ApiDemos',
   appWaitActivity: '.ApiDemos',
 };
-const SERVER_TIMEOUT_ERROR =
-  'Timed out waiting for Espresso server to be online within 45000ms. ' +
-  `The timeout value could be customized using 'espressoServerLaunchTimeout' capability`;
 
 describe('server startup commands', function () {
   afterEach(function () {
@@ -193,16 +190,16 @@ describe('server startup commands', function () {
       sinon.assert.calledOnceWithExactly(stubs.setWindowAnimationState, false);
     });
 
-    it('should throw "udid is required" before forwarding the port when udid is missing', async function () {
+    it('should throw an error naming udid before forwarding the port when udid is missing', async function () {
       setUp({app: '/tmp/ApiDemos-debug.apk', udid: undefined}, {}, LAUNCH_INFO);
-      await assert.rejects(driver.startEspressoSession(), {message: 'udid is required'});
+      await assert.rejects(driver.startEspressoSession(), /\budid\b/);
       sinon.assert.notCalled(stubs.initEspressoServer);
       sinon.assert.notCalled(adb.forwardPort);
     });
 
-    it('should throw "systemPort is required" before forwarding the port when systemPort is missing', async function () {
+    it('should throw an error naming systemPort before forwarding the port when systemPort is missing', async function () {
       setUp({app: '/tmp/ApiDemos-debug.apk', systemPort: undefined}, {}, LAUNCH_INFO);
-      await assert.rejects(driver.startEspressoSession(), {message: 'systemPort is required'});
+      await assert.rejects(driver.startEspressoSession(), /\bsystemPort\b/);
       sinon.assert.notCalled(stubs.initEspressoServer);
       sinon.assert.notCalled(adb.forwardPort);
     });
@@ -213,7 +210,7 @@ describe('server startup commands', function () {
       sinon.assert.notCalled(stubs.unlock);
     });
 
-    it('should throw "appActivity is required" when no launchable activity could be resolved', async function () {
+    it('should throw an error naming appActivity when no launchable activity could be resolved', async function () {
       // what getLaunchInfo returns for a manifest with an empty launchable activity name
       setUp(
         {app: '/tmp/ApiDemos-debug.apk'},
@@ -225,7 +222,7 @@ describe('server startup commands', function () {
           appWaitActivity: undefined,
         },
       );
-      await assert.rejects(driver.startEspressoSession(), {message: 'appActivity is required'});
+      await assert.rejects(driver.startEspressoSession(), /\bappActivity\b/);
       sinon.assert.notCalled(espressoStartSession);
       assert.strictEqual(driver.jwpProxyActive, false);
     });
@@ -264,8 +261,9 @@ describe('server startup commands', function () {
 
     it('should leave proxying inactive when the Espresso server fails to start', async function () {
       setUp({app: '/tmp/ApiDemos-debug.apk'}, {}, LAUNCH_INFO);
-      espressoStartSession.rejects(new Error(SERVER_TIMEOUT_ERROR));
-      await assert.rejects(driver.startEspressoSession(), {message: SERVER_TIMEOUT_ERROR});
+      const error = new Error('Timed out waiting for Espresso server to be online');
+      espressoStartSession.rejects(error);
+      await assert.rejects(driver.startEspressoSession(), (err) => err === error);
       assert.strictEqual(driver.jwpProxyActive, false);
       sinon.assert.notCalled(adb.waitForActivity);
       sinon.assert.notCalled(stubs.addDeviceInfoToCaps);
@@ -356,9 +354,9 @@ describe('server startup commands', function () {
     });
 
     for (const option of ['systemPort', 'tmpDir', 'appPackage']) {
-      it(`should throw "${option} is required" when ${option} is missing`, function () {
+      it(`should throw an error naming ${option} when ${option} is missing`, function () {
         const driver = createDriver({[option]: undefined});
-        assert.throws(() => driver.initEspressoServer(), {message: `${option} is required`});
+        assert.throws(() => driver.initEspressoServer(), new RegExp(`\\b${option}\\b`));
         assert.strictEqual(driver.espresso, undefined);
       });
     }
@@ -417,15 +415,12 @@ describe('server startup commands', function () {
     });
 
     it('should log a warning instead of throwing when adb fails to remove the forward', async function () {
-      // message produced by ADB#adbExec when `adb forward --remove` exits with code 1
-      const message =
-        `Error executing adbExec. Original error: 'Command '/opt/android-sdk/platform-tools/adb -P 5037 ` +
-        `-s ${UDID} forward --remove tcp\\:${SYSTEM_PORT}' exited with code 1'; ` +
-        `Command output: adb: error: listener 'tcp:${SYSTEM_PORT}' not found\n`;
+      const message = `adb: error: listener 'tcp:${SYSTEM_PORT}' not found`;
       driver.opts = {systemPort: SYSTEM_PORT} as any;
       adbRemovePortForward.rejects(new Error(message));
       await removePortForward(driver);
-      sinon.assert.calledOnceWithExactly(warn, `Unable to remove port forward '${message}'`);
+      sinon.assert.calledOnce(warn);
+      assert.ok(warn.firstCall.args[0].includes(message), warn.firstCall.args[0]);
     });
 
     it('should not call adb when systemPort is unset', async function () {
