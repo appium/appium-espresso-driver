@@ -1564,7 +1564,6 @@ under the hood.
 |<div style="width:7em">Name</div>|Type|Description|
 |--|--|--|
 |`intent`|`string`|Name of the service intent to start. Only services belonging to the app under test are supported.|
-|`user?`|`integer` or `string`|ID of the user to use for starting the intent. The `current` user is used by default.|
 |`foreground?`|`boolean`|Whether to start the service in the foreground. Set to `false` by default.|
 
 #### Response
@@ -1581,7 +1580,6 @@ under the hood.
 |Name|Type|Description|
 |--|--|--|
 |`intent`|`string`|Name of the service intent to stop. Only services belonging to the app under test are supported.|
-|`user?`|`integer` or `string`|ID of the user to use for starting the intent. The `current` user is used by default.|
 
 #### Response
 
