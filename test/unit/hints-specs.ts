@@ -4,12 +4,31 @@ import path from 'node:path';
 import {describe, it} from 'node:test';
 import {fileURLToPath} from 'node:url';
 
+import type {Constraints} from '@appium/types';
+import {validateCaps} from 'appium/driver.js';
+
 import {HINTS, findHints, withHints} from '../../lib/commands/server/hints.js';
+import {ESPRESSO_CONSTRAINTS} from '../../lib/constraints.js';
 
 const DOCS_PAGE = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '../../../docs/troubleshooting/class-conflicts.md',
 );
+
+// The suggested value is the rest of the line: the end of a hint or of a line in the docs
+const BUILD_CONFIG_CAP = /"appium:espressoBuildConfig": (.+)$/m;
+
+/**
+ * Validates the `appium:espressoBuildConfig` capability suggested in the given text
+ * against the driver constraints and returns the parsed build configuration.
+ */
+function parseSuggestedBuildConfig(text: string): unknown {
+  const match = BUILD_CONFIG_CAP.exec(text);
+  assert.ok(match, `No appium:espressoBuildConfig capability found in: ${text}`);
+  const espressoBuildConfig = JSON.parse(match[1]);
+  validateCaps<Constraints>({platformName: 'Android', espressoBuildConfig}, ESPRESSO_CONSTRAINTS);
+  return JSON.parse(espressoBuildConfig);
+}
 
 describe('hints', function () {
   it('should recognize the relocation failures', function () {
@@ -62,6 +81,17 @@ describe('hints', function () {
     const result = withHints('message', 'Exception handler was not found via a ServiceLoader');
     assert.ok(result.startsWith('message\nHint: '));
     assert.ok(result.includes('/troubleshooting/class-conflicts/#service-loader'));
+  });
+
+  for (const {anchor, hint} of HINTS.filter(({hint}) => hint.includes('appium:espressoBuildConfig'))) {
+    it(`should suggest a stringified espressoBuildConfig that disables shadeServer in the ${anchor} hint`, function () {
+      assert.deepEqual(parseSuggestedBuildConfig(hint), {shadeServer: false});
+    });
+  }
+
+  it('should show a stringified espressoBuildConfig that disables shadeServer in the docs', async function () {
+    const docs = await readFile(DOCS_PAGE, 'utf8');
+    assert.deepEqual(parseSuggestedBuildConfig(docs), {shadeServer: false});
   });
 
   it('should have a row in the docs for every hint', async function () {

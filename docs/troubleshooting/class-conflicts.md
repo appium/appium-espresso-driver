@@ -85,7 +85,7 @@ capability, and add `appium:forceEspressoRebuild` for the first session after th
 ```json
 {
   "appium:forceEspressoRebuild": true,
-  "appium:espressoBuildConfig": {"shadeServer": false}
+  "appium:espressoBuildConfig": "{\"shadeServer\": false}"
 }
 ```
 

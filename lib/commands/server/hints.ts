@@ -1,6 +1,7 @@
 const DOCS_URL = 'https://appium.github.io/appium-espresso-driver/latest/troubleshooting/class-conflicts/';
 const REPORT = 'Please report this as a bug, and attach the logcat crash buffer and your espressoBuildConfig';
-const SHADE_OFF = '"appium:espressoBuildConfig": {"shadeServer": false}';
+// The capability only accepts a string: a stringified JSON object or a path to a JSON file
+const SHADE_OFF = '"appium:espressoBuildConfig": "{\\"shadeServer\\": false}"';
 
 export interface Hint {
   /** Matches the failure text (instrumentation output, logcat crash buffer, server error) */
