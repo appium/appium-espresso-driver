@@ -1,3 +1,9 @@
+## [11.4.2](https://github.com/appium/appium-espresso-driver/compare/v11.4.1...v11.4.2) (2026-12-12)
+
+### Bug Fixes
+
+* suggest espressoBuildConfig as a JSON string in the shadeServer hints ([#1287](https://github.com/appium/appium-espresso-driver/issues/1287)) ([89795cd](https://github.com/appium/appium-espresso-driver/commit/89795cd24617cea9dd3afc68eb7773663d559b0a))
+
 ## [11.4.1](https://github.com/appium/appium-espresso-driver/compare/v11.4.0...v11.4.1) (2026-12-11)
 
 ### Miscellaneous Chores
