@@ -455,6 +455,31 @@ describe('espresso-runner', function () {
       sinon.assert.calledWithExactly(adb.shell, [`echo "io.appium.example" > "${TARGET_PACKAGE_CONTAINER}"`]);
     });
 
+    it('should poll the status again after a failed status request and create the session', async function () {
+      // Only the poll interval sleep is faked, so the retry does not wait for real
+      const clock = sandbox.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+      const {runner, adb, command} = createRunner(status(DRIVER_VERSION));
+      // The proxy rejects while the server is not listening yet
+      command
+        .onFirstCall()
+        .rejects(
+          new Error(
+            'Could not proxy command to the remote server. Original error: connect ECONNREFUSED 127.0.0.1:4724',
+          ),
+        );
+
+      const session = runner.startSession(CAPS);
+      await clock.runAllAsync();
+      await session;
+
+      assert.deepEqual(
+        command.getCalls().map((call) => call.args[0]),
+        ['/status', '/status', '/session'],
+      );
+      sinon.assert.calledWith(command, '/session', 'POST');
+      sinon.assert.calledWithExactly(adb.shell, [`echo "io.appium.example" > "${TARGET_PACKAGE_CONTAINER}"`]);
+    });
+
     it('should create the session and record appPackage when the server reports no packageName', async function () {
       const warn = sandbox.stub(log, 'warn');
       const {runner, adb, command} = createRunner({
