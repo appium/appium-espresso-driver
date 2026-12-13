@@ -20,6 +20,9 @@ const PACKAGE_MODULE_DIR = path.dirname(fileURLToPath(PACKAGE_MODULE_URL));
 const UTILS_MANIFEST = path.join(PACKAGE_MODULE_DIR, 'package.json');
 const LIB_MANIFEST = path.join(path.dirname(PACKAGE_MODULE_DIR), 'package.json');
 const FOREIGN_MANIFEST = JSON.stringify({name: 'some-other-module'});
+const OWN_MANIFEST = JSON.stringify({name: 'appium-espresso-driver'});
+// More folders than any real path has, so a walk that does not stop at the root fails fast
+const MAX_WALK_STEPS = 100;
 
 const sandbox = sinon.createSandbox();
 let packageModuleInstance = 0;
@@ -105,6 +108,7 @@ describe('utils', function () {
 
     it('should find the manifest of this module', async function () {
       const {manifestPath, manifestPayload} = await getPackageInfo();
+      assert.equal(manifestPayload.name, 'appium-espresso-driver');
       assert.equal(path.resolve(manifestPath), ROOT_MANIFEST);
       assert.deepEqual(manifestPayload, JSON.parse(await readFile(ROOT_MANIFEST, 'utf8')));
     });
@@ -159,6 +163,7 @@ describe('utils', function () {
 
       const {manifestPath, manifestPayload} = getPackageInfoSync();
 
+      assert.equal(manifestPayload.name, 'appium-espresso-driver');
       assert.equal(path.resolve(manifestPath), ROOT_MANIFEST);
       assert.deepEqual(manifestPayload, JSON.parse(await readFile(ROOT_MANIFEST, 'utf8')));
     });
@@ -168,24 +173,33 @@ describe('utils', function () {
       const existsSync = sandbox.stub(nodeFs, 'existsSync').callThrough();
       existsSync.withArgs(UTILS_MANIFEST).returns(true);
       existsSync.withArgs(LIB_MANIFEST).returns(true);
-      const readFileSync = sandbox.stub(nodeFs, 'readFileSync').callThrough();
-      readFileSync.withArgs(UTILS_MANIFEST, sinon.match.same('utf8')).returns(FOREIGN_MANIFEST);
-      readFileSync.withArgs(LIB_MANIFEST, sinon.match.same('utf8')).returns('{not json');
+      // Typed loosely: sinon types the arguments by the last overload of readFileSync, which does not take an encoding string
+      const readFileSync: sinon.SinonStub = sandbox.stub(nodeFs, 'readFileSync').callThrough();
+      readFileSync.withArgs(UTILS_MANIFEST, 'utf8').returns(FOREIGN_MANIFEST);
+      readFileSync.withArgs(LIB_MANIFEST, 'utf8').returns('{not json');
 
       const {manifestPath, manifestPayload} = getPackageInfoSync();
 
       assert.equal(path.resolve(manifestPath), ROOT_MANIFEST);
       assert.deepEqual(manifestPayload, JSON.parse(await readFile(ROOT_MANIFEST, 'utf8')));
-      assert.ok(readFileSync.calledWith(UTILS_MANIFEST, sinon.match.same('utf8')));
-      assert.ok(readFileSync.calledWith(LIB_MANIFEST, sinon.match.same('utf8')));
+      assert.ok(readFileSync.calledWith(UTILS_MANIFEST, 'utf8'));
+      assert.ok(readFileSync.calledWith(LIB_MANIFEST, 'utf8'));
     });
 
     it('should throw when only manifests of other modules are found up to the filesystem root', async function () {
       const {getPackageInfoSync} = await importPackageModule();
-      sandbox.stub(nodeFs, 'existsSync').returns(true);
-      sandbox.stub(nodeFs, 'readFileSync').returns(FOREIGN_MANIFEST);
+      const existsSync = sandbox.stub(nodeFs, 'existsSync').returns(true);
+      // The walk is synchronous, so no test timeout can stop it if it never reaches the root,
+      // and it swallows errors thrown by the stubs. End such a walk with a matching manifest instead.
+      sandbox
+        .stub(nodeFs, 'readFileSync')
+        .callsFake(() => (existsSync.callCount > MAX_WALK_STEPS ? OWN_MANIFEST : FOREIGN_MANIFEST));
 
-      assert.throws(() => getPackageInfoSync(), /appium-espresso-driver/);
+      assert.throws(
+        () => getPackageInfoSync(),
+        /appium-espresso-driver/,
+        'the walk did not stop at the filesystem root',
+      );
     });
 
     it('should return the manifest cached by getPackageInfo without reading the filesystem', async function () {
