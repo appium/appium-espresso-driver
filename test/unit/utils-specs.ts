@@ -4,33 +4,25 @@ import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {afterEach, describe, it} from 'node:test';
 import {setImmediate as setImmediatePromise} from 'node:timers/promises';
-import {fileURLToPath, pathToFileURL} from 'node:url';
+import {fileURLToPath} from 'node:url';
 
-import {fs, node} from 'appium/support.js';
+import {fs} from 'appium/support.js';
 import sinon from 'sinon';
 
 import {escapeRegExp, getPackageInfo, isEmptyValue, isPlainObject, qualifyActivityName} from '../../lib/utils/index.js';
 import type * as PackageModule from '../../lib/utils/package.js';
+import {getPackageRoot} from '../helpers.js';
 
-const PACKAGE_ROOT = getPackageRoot();
-const ROOT_MANIFEST = path.join(PACKAGE_ROOT, 'package.json');
-const BUILD_LIB = path.join(PACKAGE_ROOT, 'build', 'lib');
-const PACKAGE_MODULE_URL = pathToFileURL(path.join(BUILD_LIB, 'utils', 'package.js')).href;
-// The first two folders that are searched for a manifest, i.e. build/lib/utils and build/lib
-const UTILS_MANIFEST = path.join(BUILD_LIB, 'utils', 'package.json');
-const LIB_MANIFEST = path.join(BUILD_LIB, 'package.json');
+const ROOT_MANIFEST = path.join(getPackageRoot(), 'package.json');
+const PACKAGE_MODULE_URL = new URL('../../lib/utils/package.js', import.meta.url).href;
+// The first two folders that are searched for a manifest: the folder of the package module and its parent
+const PACKAGE_MODULE_DIR = path.dirname(fileURLToPath(PACKAGE_MODULE_URL));
+const UTILS_MANIFEST = path.join(PACKAGE_MODULE_DIR, 'package.json');
+const LIB_MANIFEST = path.join(path.dirname(PACKAGE_MODULE_DIR), 'package.json');
 const FOREIGN_MANIFEST = JSON.stringify({name: 'some-other-module'});
 
 const sandbox = sinon.createSandbox();
 let packageModuleInstance = 0;
-
-function getPackageRoot(): string {
-  const root = node.getModuleRootSync('appium-espresso-driver', fileURLToPath(import.meta.url));
-  if (!root) {
-    throw new Error('Cannot find the root folder of the appium-espresso-driver module');
-  }
-  return root;
-}
 
 /**
  * Imports a separate instance of the package module, so the module-level cache
