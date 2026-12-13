@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import {promises as nodeFs} from 'node:fs';
 import path from 'node:path';
-import {describe, it, afterEach} from 'node:test';
+import {describe, it, beforeEach, afterEach} from 'node:test';
 
 import {ADB} from 'appium-adb';
 import {fs, logger} from 'appium/support.js';
-import * as semver from 'semver';
 import sinon from 'sinon';
 
 import {TARGET_PACKAGE_CONTAINER, TEST_APK_PKG} from '../../lib/commands/server/constants.js';
@@ -247,7 +246,7 @@ describe('espresso-runner', function () {
     });
   });
 
-  function createTestRunner(adb: Record<string, unknown>, forceEspressoRebuild = false) {
+  function createTestRunner(adb: Record<string, unknown>, forceEspressoRebuild = false, serverLaunchTimeout?: number) {
     return new EspressoRunner(log, {
       adb: {curDeviceId: 'emulator-5554', ...adb} as unknown as ADB,
       tmpDir: 'tmp',
@@ -256,6 +255,7 @@ describe('espresso-runner', function () {
       devicePort: 6790,
       appPackage: 'io.appium.example',
       forceEspressoRebuild,
+      serverLaunchTimeout,
     });
   }
 
@@ -409,9 +409,15 @@ describe('espresso-runner', function () {
   });
 
   describe('startSession', function () {
-    const DRIVER_VERSION = getPackageInfoSync().manifestPayload.version;
-    const {major, minor, patch} = semver.parse(DRIVER_VERSION)!;
+    // A fixed driver version that differs from package.json, so the version checks
+    // do not depend on the current release number (e.g. a minor of 0)
+    const DRIVER_VERSION = '7.3.2';
     const CAPS = {platformName: 'Android', 'appium:automationName': 'Espresso'};
+
+    beforeEach(function () {
+      // The runner reads the driver version from the cached package info
+      sandbox.stub(getPackageInfoSync().manifestPayload, 'version').value(DRIVER_VERSION);
+    });
 
     function status(version: string, packageName = 'io.appium.example'): unknown {
       return {
@@ -427,7 +433,8 @@ describe('espresso-runner', function () {
         shell: sandbox.stub().resolves(''),
         createSubProcess: sandbox.stub().returns(instProcess),
       };
-      const runner = createTestRunner(adb);
+      // A short launch timeout makes a status check regression fail fast instead of waiting 45s
+      const runner = createTestRunner(adb, false, 1000);
       const cleanup = runner as unknown as {cleanupSessionLeftovers: () => Promise<void>};
       sandbox.stub(cleanup, 'cleanupSessionLeftovers').resolves();
       const command = sandbox
@@ -448,34 +455,44 @@ describe('espresso-runner', function () {
       sinon.assert.calledWithExactly(adb.shell, [`echo "io.appium.example" > "${TARGET_PACKAGE_CONTAINER}"`]);
     });
 
+    it('should create the session and record appPackage when the server reports no packageName', async function () {
+      const warn = sandbox.stub(log, 'warn');
+      const {runner, adb, command} = createRunner({
+        ready: true,
+        message: 'The server is ready to accept new connections',
+        build: {version: DRIVER_VERSION},
+      });
+
+      await runner.startSession(CAPS);
+      sinon.assert.notCalled(warn);
+      sinon.assert.calledWith(command, '/session', 'POST');
+      sinon.assert.calledWithExactly(adb.shell, [`echo "io.appium.example" > "${TARGET_PACKAGE_CONTAINER}"`]);
+    });
+
     it('should accept a server with a newer minor version without warnings', async function () {
       const warn = sandbox.stub(log, 'warn');
-      const {runner, command} = createRunner(status(`${major}.${minor + 1}.0`));
+      const {runner, command} = createRunner(status('7.4.0'));
 
       await runner.startSession(CAPS);
       sinon.assert.notCalled(warn);
       sinon.assert.calledWith(command, '/session', 'POST');
     });
 
-    it(
-      'should accept a server with an older minor version and warn with both versions',
-      {skip: minor === 0},
-      async function () {
-        const olderVersion = `${major}.${minor - 1}.${patch}`;
-        const warn = sandbox.stub(log, 'warn');
-        const {runner, command} = createRunner(status(olderVersion));
+    it('should accept a server with an older minor version and warn with both versions', async function () {
+      const olderVersion = '7.2.2';
+      const warn = sandbox.stub(log, 'warn');
+      const {runner, command} = createRunner(status(olderVersion));
 
-        await runner.startSession(CAPS);
-        sinon.assert.calledOnce(warn);
-        const message: string = warn.firstCall.args[0];
-        assert.ok(message.includes(olderVersion));
-        assert.ok(message.includes(DRIVER_VERSION));
-        sinon.assert.calledWith(command, '/session', 'POST');
-      },
-    );
+      await runner.startSession(CAPS);
+      sinon.assert.calledOnce(warn);
+      const message: string = warn.firstCall.args[0];
+      assert.ok(message.includes(olderVersion));
+      assert.ok(message.includes(DRIVER_VERSION));
+      sinon.assert.calledWith(command, '/session', 'POST');
+    });
 
     it('should reject a server with a different major version without creating a session', async function () {
-      const otherVersion = `${major - 1}.${minor}.${patch}`;
+      const otherVersion = '6.3.2';
       const {runner, adb, command} = createRunner(status(otherVersion));
 
       await assert.rejects(runner.startSession(CAPS), (err: Error) => {
