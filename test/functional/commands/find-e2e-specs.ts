@@ -123,6 +123,8 @@ describe('find elements', {timeout: E2E_TEST_TIMEOUT}, function () {
         await driver.back();
       });
       it('should find an offscreen element using a data matcher', async function () {
+        // 'Views' is clipped on small screens until the list is scrolled
+        await scrollListToEnd(driver);
         const viewsEl = await driver.$('~Views');
         await viewsEl.click();
         const el = await driver.$(
