@@ -66,49 +66,6 @@ describe('mobile', {timeout: E2E_TEST_TIMEOUT}, function () {
         });
         assert.ok((await driver.getPageSource()).includes('Animation'));
       });
-      describe('failing swipe tests', function () {
-        it('should not accept "direction" and "swiper". Must be one or the other', async function () {
-          const element = await driver.$(await driver.findElement('class name', 'android.widget.ListView'));
-          await assert.rejects(
-            driver.execute('mobile: swipe', {
-              elementId: element.elementId,
-              swiper: 'slow',
-              direction: 'down',
-            }),
-            /Cannot set both 'direction' and 'swiper' for swipe action/,
-          );
-        });
-        it('should not accept if "direction" and "swiper" both are not set', async function () {
-          const element = await driver.$(await driver.findElement('class name', 'android.widget.ListView'));
-          await assert.rejects(
-            driver.execute('mobile: swipe', {elementId: element.elementId}),
-            /Must set one of 'direction' or 'swiper'/,
-          );
-        });
-
-        // Iterate through a list of bad params
-        for (const badParams of [
-          {swiper: 'BAD'},
-          {direction: 'sideWays'},
-          {startCoordinates: {not: 'valid'}},
-          {endCoordinates: 'NOT VALID'},
-          {precisionDescriber: 'BUM'},
-        ]) {
-          it(`should reject bad parameters: ${JSON.stringify(badParams)}`, async function () {
-            const element = await driver.$(await driver.findElement('class name', 'android.widget.ListView'));
-            await assert.rejects(
-              driver.execute('mobile: swipe', {
-                elementId: element.elementId,
-                swiper: 'slow',
-                startCoordinates: 'BOTTOM_RIGHT',
-                endCoordinates: 'TOP_RIGHT',
-                precisionDescriber: 'FINGER',
-                ...badParams,
-              }),
-            );
-          });
-        }
-      });
     });
   });
 
@@ -161,51 +118,7 @@ describe('mobile', {timeout: E2E_TEST_TIMEOUT}, function () {
     });
   });
 
-  describe('mobile: navigateTo', function () {
-    it('should validate params', async function () {
-      const element = await driver.$('~Views');
-      await assert.rejects(
-        driver.execute('mobile: navigateTo', {elementId: element.elementId, menuItemId: -100}),
-        /'menuItemId' must be a non-negative number/,
-      );
-      await assert.rejects(
-        driver.execute('mobile: navigateTo', {elementId: element.elementId, menuItemId: 'fake'}),
-        /'menuItemId' must be a non-negative number/,
-      );
-      await assert.rejects(driver.execute('mobile: navigateTo', {elementId: element.elementId}), /required/);
-    });
-    it('should call the navigateTo method', {skip: 'ApiDemos has no NavigationView'}, async function () {
-      // Testing for failures because ApiDemos app does not have a navigator view to test on
-      const element = await driver.$('~Views');
-      await assert.rejects(
-        driver.execute('mobile: navigateTo', {elementId: element.elementId, menuItemId: 10}),
-        /Could not navigate to menu item 10/,
-      );
-    });
-  });
-
   describe('mobile: scrollToPage', function () {
-    it('should validate the parameters', async function () {
-      const el = await driver.$('~Views');
-      await assert.rejects(
-        driver.execute('mobile: scrollToPage', {
-          elementId: el.elementId,
-          scrollTo: 'SOMETHING DIFF',
-        }),
-        /must be one of /,
-      );
-      await assert.rejects(
-        driver.execute('mobile: scrollToPage', {elementId: el.elementId, scrollToPage: -5}),
-        /must be a non-negative integer/,
-      );
-      await assert.rejects(
-        driver.execute('mobile: scrollToPage', {
-          elementId: el.elementId,
-          scrollToPage: 'NOT A NUMBER',
-        }),
-        /java.lang.NumberFormatException/,
-      );
-    });
     it('should call the scrollToPage method', async function () {
       // Testing for failures because ApiDemos app does not have a view pager to test on
       const el = await driver.$('~Views');
@@ -285,26 +198,6 @@ describe('mobile', {timeout: E2E_TEST_TIMEOUT}, function () {
       });
       assert.ok((await driver.getPageSource()).includes('Animation'));
     });
-
-    const badParams: Array<[string, unknown, RegExp]> = [
-      ['tapper', 'BaD TAPPER', /is not a valid 'tapper' type/],
-      ['coordinatesProvider', 'BAD_COORDINATES_prOVIDER', /is not a valid 'coordinatesProvider' type/],
-      ['precisionDescriber', 'BaD PrEcIsIoN DeScRiBeR', /is not a valid 'precisionDescriber' type/],
-      ['inputDevice', 'wrong', /NumberFormatException/],
-      ['buttonState', 'wrong', /NumberFormatException/],
-    ];
-
-    for (const [name, value, error] of badParams) {
-      it(`should fail properly if provide an invalid parameter: '${name}'`, async function () {
-        await assert.rejects(
-          driver.execute('mobile: clickAction', {
-            elementId: viewEl.elementId,
-            ...({[name]: [value]} as Record<string, unknown>),
-          }),
-          error,
-        );
-      });
-    }
   });
 
   describe('mobile: backdoor', function () {

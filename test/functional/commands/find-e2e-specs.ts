@@ -1,24 +1,27 @@
 import assert from 'node:assert/strict';
-import {describe, it, before, after} from 'node:test';
+import {describe, it, before, after, beforeEach} from 'node:test';
 
 import {APIDEMO_CAPS} from '../desired.js';
-import {scrollListToEnd} from '../helpers/device.js';
+import {goToHome, scrollListToEnd} from '../helpers/device.js';
 import {isApiBelow} from '../helpers/env.js';
 import {initSession, deleteSession, E2E_TEST_TIMEOUT} from '../helpers/session.js';
 
 describe('find elements', {timeout: E2E_TEST_TIMEOUT}, function () {
   let driver: any;
 
+  before(async function () {
+    driver = await initSession(APIDEMO_CAPS);
+  });
+  after(async function () {
+    await deleteSession();
+  });
+  // The session is shared, so every test starts from the ApiDemos root screen
+  beforeEach(async function () {
+    await goToHome(driver);
+  });
+
   describe('element by xpath', function () {
     describe('element by xpath - Dependent Test - Set 1', function () {
-      before(async function () {
-        driver = await initSession(APIDEMO_CAPS);
-      });
-
-      after(async function () {
-        await deleteSession();
-      });
-
       it(`should find an element by it's xpath`, async function () {
         const el = await driver.$("//*[@text='Animation']");
         assert.ok(el);
@@ -37,12 +40,6 @@ describe('find elements', {timeout: E2E_TEST_TIMEOUT}, function () {
         const els = await driver.$$('//android.widget.TextView');
         assert.ok(els.length > 1);
         await els[0].click();
-        await driver.back();
-      });
-      it('should get the first element of an xpath that matches more than one element', async function () {
-        const el = await driver.$('//android.widget.TextView');
-        assert.ok(el);
-        await el.click();
         await driver.back();
       });
       it('should throw a stale element exception if clicking on element that does not exist', async function () {
@@ -65,14 +62,6 @@ describe('find elements', {timeout: E2E_TEST_TIMEOUT}, function () {
     });
 
     describe('ElementsByXpath - Dependent Test - Set 2', function () {
-      before(async function () {
-        driver = await initSession(APIDEMO_CAPS);
-      });
-
-      after(async function () {
-        await deleteSession();
-      });
-
       // The clipped list items cannot be clicked on the small API 26 emulator screen, even after scrolling
       const skipOffScreen = isApiBelow(29) && 'the API 26 emulator screen is too small';
       it(
@@ -97,13 +86,6 @@ describe('find elements', {timeout: E2E_TEST_TIMEOUT}, function () {
   });
   describe('by data matcher', function () {
     describe('Data Matcher - dependent tests - Set 1', function () {
-      before(async function () {
-        driver = await initSession(APIDEMO_CAPS);
-      });
-
-      after(async function () {
-        await deleteSession();
-      });
       it('should fail to find elements with helpful error messages', async function () {
         const err = (await driver.findElement(
           '-android datamatcher',
@@ -121,19 +103,6 @@ describe('find elements', {timeout: E2E_TEST_TIMEOUT}, function () {
             JSON.stringify({
               name: 'notARealHamcrestMatcherStrategy',
               args: ['title', 'A Fake Item'],
-            }),
-          ),
-          /Not a valid selector/,
-        );
-      });
-      it('should allow "class" property with fully qualified className', async function () {
-        await assert.rejects(
-          driver.findElement(
-            '-android datamatcher',
-            JSON.stringify({
-              name: 'notARealHamcrestMatcherStrategy',
-              args: ['title', 'A Fake Item'],
-              class: 'org.hamcrest.Matchers',
             }),
           ),
           /Not a valid selector/,
@@ -172,16 +141,11 @@ describe('find elements', {timeout: E2E_TEST_TIMEOUT}, function () {
       });
     });
     describe('Data Matcher - dependent tests - Set 2', function () {
-      before(async function () {
-        driver = await initSession(APIDEMO_CAPS);
+      beforeEach(async function () {
         await driver.execute('mobile:startActivity', {
           appPackage: 'io.appium.android.apis',
           appActivity: '.view.SplitTouchView',
         });
-      });
-
-      after(async function () {
-        await deleteSession();
       });
 
       it('should be able to set a specific AdapterView as a root element when activity has multiple AdapterViews', async function () {
@@ -221,14 +185,6 @@ describe('find elements', {timeout: E2E_TEST_TIMEOUT}, function () {
   });
   describe('by view matcher', function () {
     describe('View Matcher - dependent tests - Set 1', function () {
-      before(async function () {
-        driver = await initSession(APIDEMO_CAPS);
-      });
-
-      after(async function () {
-        await deleteSession();
-      });
-
       it('should fail to find elements with helpful error messages', async function () {
         const err = (await driver.findElement(
           '-android viewmatcher',
@@ -251,32 +207,14 @@ describe('find elements', {timeout: E2E_TEST_TIMEOUT}, function () {
           ),
         );
       });
-
-      it('should allow "class" property with fully qualified className', async function () {
-        await assert.rejects(
-          driver.findElement(
-            '-android viewmatcher',
-            JSON.stringify({
-              name: 'notARealHamcrestMatcherStrategy',
-              args: ['title', 'A Fake Item'],
-              class: 'org.hamcrest.Matchers',
-            }),
-          ),
-        );
-      });
     });
 
     describe('View Matcher - dependent tests - Set 2', function () {
-      before(async function () {
-        driver = await initSession(APIDEMO_CAPS);
+      beforeEach(async function () {
         await driver.execute('mobile:startActivity', {
           appPackage: 'io.appium.android.apis',
           appActivity: '.content.ExternalStorage',
         });
-      });
-
-      after(async function () {
-        await deleteSession();
       });
 
       it('should find an element using view matcher', async function () {
@@ -312,16 +250,11 @@ describe('find elements', {timeout: E2E_TEST_TIMEOUT}, function () {
     });
 
     describe('View Matcher - Dependent Tests - Set 3', function () {
-      before(async function () {
-        driver = await initSession(APIDEMO_CAPS);
+      beforeEach(async function () {
         await driver.execute('mobile:startActivity', {
           appPackage: 'io.appium.android.apis',
           appActivity: '.content.ClipboardSample',
         });
-      });
-
-      after(async function () {
-        await deleteSession();
       });
 
       it('should be able to set a specific View as a root element when activity has multiple Views', async function () {
@@ -362,14 +295,6 @@ describe('find elements', {timeout: E2E_TEST_TIMEOUT}, function () {
   });
 
   describe('Move element outside of screen into visible area', function () {
-    before(async function () {
-      driver = await initSession(APIDEMO_CAPS);
-    });
-
-    after(async function () {
-      await deleteSession();
-    });
-
     it('should move an element outside. the screen into the screen with find element', async function () {
       await scrollListToEnd(driver);
       // Espresso specific behavior.

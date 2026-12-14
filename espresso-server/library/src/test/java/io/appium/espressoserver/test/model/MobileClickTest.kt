@@ -69,4 +69,15 @@ class `mobile clickAction test` {
             assertTrue(e.message!!.contains("'TRIPLE' is not a valid '$property' type"), e.message)
         }
     }
+
+    @Test
+    fun `should reject a non-numeric inputDevice or buttonState` () {
+        for (property in listOf("inputDevice", "buttonState")) {
+            val jsonElement = JsonObject()
+            jsonElement.add(property, JsonPrimitive("wrong"))
+            assertFailsWith<NumberFormatException>(property) {
+                MobileClickActionParams.MobileClickActionParamsDeserializer().deserialize(jsonElement, null, null)
+            }
+        }
+    }
 }

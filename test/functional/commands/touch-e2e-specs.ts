@@ -144,18 +144,6 @@ describe('touch actions -', {timeout: E2E_TEST_TIMEOUT}, function () {
     describe('single', function () {
       beforeEach(startListActivity);
 
-      it('should scroll up menu', async function () {
-        const {startX, startY, endX, endY} = await getScrollData();
-
-        const actions = [
-          {type: 'pointerMove', duration: 0, x: startX + 5, y: startY + 5},
-          {type: 'pointerDown', button: 0},
-          {type: 'pointerMove', duration: 200, x: endX + 5, y: endY + 5},
-          {type: 'pointerUp', button: 0},
-        ];
-        await performTouchAction(actions as any);
-      });
-
       it('should swipe up menu', async function () {
         const {startX, startY, endX, endY} = await getScrollData();
 
