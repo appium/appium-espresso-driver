@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import {promises as nodeFs} from 'node:fs';
 import path from 'node:path';
-import {describe, it, afterEach} from 'node:test';
+import {describe, it, beforeEach, afterEach} from 'node:test';
 
 import {ADB} from 'appium-adb';
 import {fs, logger} from 'appium/support.js';
 import sinon from 'sinon';
 
+import {TARGET_PACKAGE_CONTAINER, TEST_APK_PKG} from '../../lib/commands/server/constants.js';
 import {EspressoRunner, ServerBuilder} from '../../lib/commands/server/index.js';
+import {getPackageInfoSync} from '../../lib/utils/index.js';
 
 const log = logger.getLogger('Espresso');
 
@@ -241,6 +243,312 @@ describe('espresso-runner', function () {
 
       await assert.rejects(espresso.installServer(), /error happened/i);
       assert.strictEqual((espresso.adb as any).uninstallApk(), 0);
+    });
+  });
+
+  function createTestRunner(adb: Record<string, unknown>, forceEspressoRebuild = false, serverLaunchTimeout?: number) {
+    return new EspressoRunner(log, {
+      adb: {curDeviceId: 'emulator-5554', ...adb} as unknown as ADB,
+      tmpDir: 'tmp',
+      host: 'localhost',
+      systemPort: 4724,
+      devicePort: 6790,
+      appPackage: 'io.appium.example',
+      forceEspressoRebuild,
+      serverLaunchTimeout,
+    });
+  }
+
+  describe('isAppPackageChanged', function () {
+    it('should return true without reading the record when no package was recorded', async function () {
+      const fileExists = sandbox.stub().resolves(false);
+      const shell = sandbox.stub().resolves('io.appium.example\n');
+
+      assert.equal(await createTestRunner({fileExists, shell}).isAppPackageChanged(), true);
+      sinon.assert.calledOnceWithExactly(fileExists, TARGET_PACKAGE_CONTAINER);
+      sinon.assert.notCalled(shell);
+    });
+
+    it('should return false when the recorded package matches appPackage', async function () {
+      const fileExists = sandbox.stub().resolves(true);
+      const shell = sandbox.stub().resolves('io.appium.example\n');
+
+      assert.equal(await createTestRunner({fileExists, shell}).isAppPackageChanged(), false);
+      sinon.assert.calledOnceWithExactly(shell, ['cat', TARGET_PACKAGE_CONTAINER]);
+    });
+
+    it('should return true when the recorded package differs from appPackage', async function () {
+      const fileExists = sandbox.stub().resolves(true);
+      const shell = sandbox.stub().resolves('io.appium.other\n');
+
+      assert.equal(await createTestRunner({fileExists, shell}).isAppPackageChanged(), true);
+    });
+  });
+
+  describe('installTestApk', function () {
+    interface DeviceState {
+      forceEspressoRebuild: boolean;
+      recordedPackage?: string;
+      apkCached: boolean;
+      signed: boolean;
+    }
+
+    function createRunner(state: DeviceState) {
+      let apkExists = state.apkCached;
+      const adb = {
+        fileExists: sandbox.stub().resolves(state.recordedPackage !== undefined),
+        shell: sandbox.stub().resolves(state.recordedPackage === undefined ? '' : `${state.recordedPackage}\n`),
+        checkApkCert: sandbox.stub().resolves(state.signed),
+        sign: sandbox.stub().resolves(),
+        uninstallApk: sandbox.stub().resolves(true),
+      };
+      const runner = createTestRunner(adb, state.forceEspressoRebuild);
+      sandbox.stub(fs, 'exists').callsFake(async (p) => p === runner.modServerPath && apkExists);
+      const unlink = sandbox.stub(fs, 'unlink').callsFake(async () => {
+        apkExists = false;
+      });
+      const build = sandbox.stub(runner, 'buildNewModServer').callsFake(async () => {
+        apkExists = true;
+      });
+      const installServer = sandbox.stub(runner, 'installServer').resolves();
+      return {runner, adb, unlink, build, installServer};
+    }
+
+    it('should delete, rebuild and reinstall the server when forceEspressoRebuild is set', async function () {
+      const {runner, adb, unlink, build, installServer} = createRunner({
+        forceEspressoRebuild: true,
+        recordedPackage: 'io.appium.example',
+        apkCached: true,
+        signed: true,
+      });
+
+      await runner.installTestApk();
+      sinon.assert.notCalled(adb.fileExists);
+      sinon.assert.calledOnceWithExactly(unlink, runner.modServerPath);
+      sinon.assert.calledOnce(build);
+      sinon.assert.calledOnceWithExactly(adb.uninstallApk, TEST_APK_PKG);
+      sinon.assert.callOrder(unlink, build, adb.checkApkCert, adb.uninstallApk, installServer);
+    });
+
+    it('should reuse the cached signed server when the app package is unchanged', async function () {
+      const {runner, adb, unlink, build, installServer} = createRunner({
+        forceEspressoRebuild: false,
+        recordedPackage: 'io.appium.example',
+        apkCached: true,
+        signed: true,
+      });
+
+      await runner.installTestApk();
+      sinon.assert.notCalled(unlink);
+      sinon.assert.notCalled(build);
+      sinon.assert.calledOnceWithExactly(adb.checkApkCert, runner.modServerPath);
+      sinon.assert.notCalled(adb.sign);
+      sinon.assert.notCalled(adb.uninstallApk);
+      sinon.assert.calledOnce(installServer);
+    });
+
+    it('should delete, rebuild and reinstall the server when the app package has changed', async function () {
+      const {runner, adb, unlink, build, installServer} = createRunner({
+        forceEspressoRebuild: false,
+        recordedPackage: 'io.appium.other',
+        apkCached: true,
+        signed: true,
+      });
+
+      await runner.installTestApk();
+      sinon.assert.calledOnceWithExactly(unlink, runner.modServerPath);
+      sinon.assert.calledOnce(build);
+      sinon.assert.calledOnceWithExactly(adb.uninstallApk, TEST_APK_PKG);
+      sinon.assert.calledOnce(installServer);
+    });
+
+    it('should delete, rebuild and reinstall the server when no app package was recorded on the device', async function () {
+      const {runner, adb, unlink, build, installServer} = createRunner({
+        forceEspressoRebuild: false,
+        apkCached: true,
+        signed: true,
+      });
+
+      await runner.installTestApk();
+      sinon.assert.calledOnceWithExactly(unlink, runner.modServerPath);
+      sinon.assert.calledOnce(build);
+      sinon.assert.calledOnceWithExactly(adb.uninstallApk, TEST_APK_PKG);
+      sinon.assert.calledOnce(installServer);
+    });
+
+    it('should build the server without deleting or uninstalling anything when the cached apk is missing', async function () {
+      const {runner, adb, unlink, build, installServer} = createRunner({
+        forceEspressoRebuild: false,
+        recordedPackage: 'io.appium.example',
+        apkCached: false,
+        signed: true,
+      });
+
+      await runner.installTestApk();
+      sinon.assert.notCalled(unlink);
+      sinon.assert.calledOnce(build);
+      sinon.assert.notCalled(adb.uninstallApk);
+      sinon.assert.calledOnce(installServer);
+    });
+
+    it('should sign the unsigned cached server and uninstall the old one from the device', async function () {
+      const {runner, adb, unlink, build, installServer} = createRunner({
+        forceEspressoRebuild: false,
+        recordedPackage: 'io.appium.example',
+        apkCached: true,
+        signed: false,
+      });
+
+      await runner.installTestApk();
+      sinon.assert.notCalled(unlink);
+      sinon.assert.notCalled(build);
+      sinon.assert.calledOnceWithExactly(adb.sign, runner.modServerPath);
+      sinon.assert.calledOnceWithExactly(adb.uninstallApk, TEST_APK_PKG);
+      sinon.assert.callOrder(adb.sign, adb.uninstallApk, installServer);
+    });
+  });
+
+  describe('startSession', function () {
+    // A fixed driver version that differs from package.json, so the version checks
+    // do not depend on the current release number (e.g. a minor of 0)
+    const DRIVER_VERSION = '7.3.2';
+    const CAPS = {platformName: 'Android', 'appium:automationName': 'Espresso'};
+
+    beforeEach(function () {
+      // The runner reads the driver version from the cached package info
+      sandbox.stub(getPackageInfoSync().manifestPayload, 'version').value(DRIVER_VERSION);
+    });
+
+    function status(version: string, packageName = 'io.appium.example'): unknown {
+      return {
+        ready: true,
+        message: 'The server is ready to accept new connections',
+        build: {version, packageName},
+      };
+    }
+
+    function createRunner(serverStatus: unknown) {
+      const instProcess = {on: sandbox.stub(), start: sandbox.stub().resolves(), isRunning: true};
+      const adb = {
+        shell: sandbox.stub().resolves(''),
+        createSubProcess: sandbox.stub().returns(instProcess),
+      };
+      // A short launch timeout makes a status check regression fail fast instead of waiting 45s
+      const runner = createTestRunner(adb, false, 1000);
+      const cleanup = runner as unknown as {cleanupSessionLeftovers: () => Promise<void>};
+      sandbox.stub(cleanup, 'cleanupSessionLeftovers').resolves();
+      const command = sandbox
+        .stub(runner.jwproxy, 'command')
+        .callsFake(async (url: string) => (url === '/status' ? serverStatus : {}));
+      return {runner, adb, command};
+    }
+
+    it('should create the session and record appPackage when the server has the driver version', async function () {
+      const warn = sandbox.stub(log, 'warn');
+      const {runner, adb, command} = createRunner(status(DRIVER_VERSION));
+
+      await runner.startSession(CAPS);
+      sinon.assert.notCalled(warn);
+      sinon.assert.calledWithExactly(command, '/session', 'POST', {
+        capabilities: {firstMatch: [CAPS], alwaysMatch: {}},
+      });
+      sinon.assert.calledWithExactly(adb.shell, [`echo "io.appium.example" > "${TARGET_PACKAGE_CONTAINER}"`]);
+    });
+
+    it('should poll the status again after a failed status request and create the session', async function () {
+      // Only the poll interval sleep is faked, so the retry does not wait for real
+      const clock = sandbox.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+      const {runner, adb, command} = createRunner(status(DRIVER_VERSION));
+      // The proxy rejects while the server is not listening yet
+      command
+        .onFirstCall()
+        .rejects(
+          new Error(
+            'Could not proxy command to the remote server. Original error: connect ECONNREFUSED 127.0.0.1:4724',
+          ),
+        );
+
+      const session = runner.startSession(CAPS);
+      await clock.runAllAsync();
+      await session;
+
+      assert.deepEqual(
+        command.getCalls().map((call) => call.args[0]),
+        ['/status', '/status', '/session'],
+      );
+      sinon.assert.calledWith(command, '/session', 'POST');
+      sinon.assert.calledWithExactly(adb.shell, [`echo "io.appium.example" > "${TARGET_PACKAGE_CONTAINER}"`]);
+    });
+
+    it('should create the session and record appPackage when the server reports no packageName', async function () {
+      const warn = sandbox.stub(log, 'warn');
+      const {runner, adb, command} = createRunner({
+        ready: true,
+        message: 'The server is ready to accept new connections',
+        build: {version: DRIVER_VERSION},
+      });
+
+      await runner.startSession(CAPS);
+      sinon.assert.notCalled(warn);
+      sinon.assert.calledWith(command, '/session', 'POST');
+      sinon.assert.calledWithExactly(adb.shell, [`echo "io.appium.example" > "${TARGET_PACKAGE_CONTAINER}"`]);
+    });
+
+    it('should accept a server with a newer minor version without warnings', async function () {
+      const warn = sandbox.stub(log, 'warn');
+      const {runner, command} = createRunner(status('7.4.0'));
+
+      await runner.startSession(CAPS);
+      sinon.assert.notCalled(warn);
+      sinon.assert.calledWith(command, '/session', 'POST');
+    });
+
+    it('should accept a server with an older minor version and warn with both versions', async function () {
+      const olderVersion = '7.2.2';
+      const warn = sandbox.stub(log, 'warn');
+      const {runner, command} = createRunner(status(olderVersion));
+
+      await runner.startSession(CAPS);
+      sinon.assert.calledOnce(warn);
+      const message: string = warn.firstCall.args[0];
+      assert.ok(message.includes(olderVersion));
+      assert.ok(message.includes(DRIVER_VERSION));
+      sinon.assert.calledWith(command, '/session', 'POST');
+    });
+
+    it('should reject a server with a different major version without creating a session', async function () {
+      const otherVersion = '6.3.2';
+      const {runner, adb, command} = createRunner(status(otherVersion));
+
+      await assert.rejects(runner.startSession(CAPS), (err: Error) => {
+        assert.ok(err.message.includes(otherVersion));
+        assert.ok(err.message.includes(DRIVER_VERSION));
+        return true;
+      });
+      sinon.assert.neverCalledWith(command, '/session', 'POST');
+      sinon.assert.neverCalledWithMatch(adb.shell, [sinon.match(TARGET_PACKAGE_CONTAINER)]);
+    });
+
+    it('should reject a server built for another application package without creating a session', async function () {
+      const {runner, adb, command} = createRunner(status(DRIVER_VERSION, 'io.appium.other'));
+
+      await assert.rejects(runner.startSession(CAPS), (err: Error) => {
+        assert.ok(err.message.includes('io.appium.other'));
+        assert.ok(err.message.includes('io.appium.example'));
+        return true;
+      });
+      sinon.assert.neverCalledWith(command, '/session', 'POST');
+      sinon.assert.neverCalledWithMatch(adb.shell, [sinon.match(TARGET_PACKAGE_CONTAINER)]);
+    });
+
+    it('should reject a server built before the status reported build info', async function () {
+      const {runner, command} = createRunner({ready: true, message: 'The server is ready to accept new connections'});
+
+      await assert.rejects(runner.startSession(CAPS), (err: Error) => {
+        assert.ok(err.message.includes(DRIVER_VERSION));
+        return true;
+      });
+      sinon.assert.neverCalledWith(command, '/session', 'POST');
     });
   });
 });
