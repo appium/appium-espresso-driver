@@ -1,10 +1,12 @@
 package io.appium.espressoserver.test.model
 
 import com.google.gson.Gson
+import com.google.gson.JsonSyntaxException
 import io.appium.espressoserver.lib.model.ScrollToPageParams
 import io.appium.espressoserver.lib.model.ScrollToPageParams.ScrollTo
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 class ScrollToPageParamsTest {
@@ -40,5 +42,12 @@ class ScrollToPageParamsTest {
         assertNull(params.scrollTo)
         assertEquals(2, params.scrollToPage)
         assertEquals(true, params.smoothScroll)
+    }
+
+    @Test
+    fun `should reject a page index that is not a number`() {
+        assertFailsWith<JsonSyntaxException> {
+            gson.fromJson("""{"scrollToPage": "NOT A NUMBER"}""", ScrollToPageParams::class.java)
+        }
     }
 }

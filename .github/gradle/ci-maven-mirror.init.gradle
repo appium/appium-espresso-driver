@@ -1,0 +1,35 @@
+// CI only: use Google's Maven Central mirror, as the shared runner IPs get HTTP 429 from Central itself.
+def central = 'https://repo.maven.apache.org/maven2'
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+def redirect = { repos ->
+    repos.configureEach { repo ->
+        if (repo instanceof MavenArtifactRepository && repo.url.toString().startsWith(central)) {
+            repo.url = mirror
+        }
+    }
+}
+
+// The Gradle plugin portal redirects to Central, so also try the mirror first; a miss falls through to the portal.
+def mirrorFirst = { repos ->
+    def portal = repos.find { it instanceof MavenArtifactRepository && it.url.host == 'plugins.gradle.org' }
+    if (portal) {
+        def repo = repos.maven { url = mirror }
+        repos.remove(repo)
+        repos.add(0, repo)
+    }
+}
+
+beforeSettings { settings ->
+    redirect(settings.pluginManagement.repositories)
+    redirect(settings.dependencyResolutionManagement.repositories)
+}
+
+settingsEvaluated { settings ->
+    mirrorFirst(settings.pluginManagement.repositories)
+}
+
+allprojects {
+    redirect(buildscript.repositories)
+    redirect(repositories)
+}

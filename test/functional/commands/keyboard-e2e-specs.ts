@@ -44,16 +44,11 @@ describe('keyboard', {timeout: E2E_TEST_TIMEOUT}, function () {
     await deleteSession();
   });
 
-  it('should send keys to the correct element', async function () {
+  it('should send ASCII and non-ASCII keys to the correct element', async function () {
     const el = await driver.$('//android.widget.AutoCompleteTextView');
     await el.click();
     await driver.elementSendKeys(el.elementId, 'hello');
     await driver.elementClear(el.elementId);
-  });
-
-  it('should send keys to the correct element as replace text', async function () {
-    const el = await driver.$('//android.widget.AutoCompleteTextView');
-    await el.click();
     await driver.elementSendKeys(el.elementId, 'ハロー');
     await driver.elementClear(el.elementId);
   });
@@ -104,20 +99,12 @@ describe('keyboard', {timeout: E2E_TEST_TIMEOUT}, function () {
       await el.click();
     });
 
-    it('should type non-ASCII characters', async function () {
-      await performActions(typeEach('Привіт'));
-      assert.strictEqual(await el.getText(), 'Привіт');
-    });
-
-    it('should type characters from different scripts', async function () {
-      await performActions(typeEach('日本語'));
-      assert.strictEqual(await el.getText(), '日本語');
-    });
-
-    it('should type mixed ASCII and non-ASCII characters with per-key down/up', async function () {
-      await performActions(typeEach('aжb'));
-      assert.strictEqual(await el.getText(), 'aжb');
-    });
+    for (const text of ['Привіт', '日本語', 'aжb']) {
+      it(`should type per-key down/up: ${text}`, async function () {
+        await performActions(typeEach(text));
+        assert.strictEqual(await el.getText(), text);
+      });
+    }
 
     it('should type all keys down first and then all keys up', async function () {
       const chars = Array.from('aжbі');
@@ -172,63 +159,43 @@ describe('keyboard', {timeout: E2E_TEST_TIMEOUT}, function () {
       await send([keyUp(SHIFT)]);
     });
   });
-});
 
-describe('keyboard non-ASCII in a password field', {timeout: E2E_TEST_TIMEOUT}, function () {
-  let driver: any;
+  describe('other text fields', function () {
+    const typeViaActions = async (text: string) =>
+      await axios.post(`http://${HOST}:${PORT}/session/${await driver.sessionId}/actions`, {
+        actions: [
+          {
+            type: 'key',
+            id: 'kbd',
+            actions: Array.from(text).flatMap((value) => [
+              {type: 'keyDown', value},
+              {type: 'keyUp', value},
+            ]),
+          },
+        ],
+      });
 
-  before(async function () {
-    driver = await initSession(
-      amendCapabilities(APIDEMO_CAPS, {
-        'appium:autoGrantPermissions': true,
-        'appium:appActivity': 'io.appium.android.apis.view.TextFields',
-      }),
-    );
-  });
-  after(async function () {
-    await deleteSession();
-  });
-
-  it('should type into a password field', async function () {
-    const pwd = await driver.$('id=io.appium.android.apis:id/edit1');
-    await pwd.click();
-    const actions = Array.from('пароль').flatMap((value) => [
-      {type: 'keyDown', value},
-      {type: 'keyUp', value},
-    ]);
-    await axios.post(`http://${HOST}:${PORT}/session/${await driver.sessionId}/actions`, {
-      actions: [{type: 'key', id: 'kbd', actions}],
+    it('should type into a password field', async function () {
+      await driver.execute('mobile:startActivity', {
+        appPackage: 'io.appium.android.apis',
+        appActivity: '.view.TextFields',
+      });
+      const pwd = await driver.$('id=io.appium.android.apis:id/edit1');
+      await pwd.click();
+      await typeViaActions('пароль');
+      assert.strictEqual(await pwd.getText(), 'пароль');
     });
-    assert.strictEqual(await pwd.getText(), 'пароль');
-  });
-});
 
-describe('keyboard non-ASCII in a dialog', {timeout: E2E_TEST_TIMEOUT}, function () {
-  let driver: any;
-
-  before(async function () {
-    driver = await initSession(
-      amendCapabilities(APIDEMO_CAPS, {
-        'appium:autoGrantPermissions': true,
-        'appium:appActivity': 'io.appium.android.apis.app.AlertDialogSamples',
-      }),
-    );
-  });
-  after(async function () {
-    await deleteSession();
-  });
-
-  it('should type into a text field of a dialog', async function () {
-    await (await driver.$('id=io.appium.android.apis:id/text_entry_button')).click();
-    const field = await driver.$('id=io.appium.android.apis:id/username_edit');
-    await field.click();
-    const actions = Array.from('Привіт').flatMap((value) => [
-      {type: 'keyDown', value},
-      {type: 'keyUp', value},
-    ]);
-    await axios.post(`http://${HOST}:${PORT}/session/${await driver.sessionId}/actions`, {
-      actions: [{type: 'key', id: 'kbd', actions}],
+    it('should type into a text field of a dialog', async function () {
+      await driver.execute('mobile:startActivity', {
+        appPackage: 'io.appium.android.apis',
+        appActivity: '.app.AlertDialogSamples',
+      });
+      await (await driver.$('id=io.appium.android.apis:id/text_entry_button')).click();
+      const field = await driver.$('id=io.appium.android.apis:id/username_edit');
+      await field.click();
+      await typeViaActions('Привіт');
+      assert.strictEqual(await field.getText(), 'Привіт');
     });
-    assert.strictEqual(await field.getText(), 'Привіт');
   });
 });
