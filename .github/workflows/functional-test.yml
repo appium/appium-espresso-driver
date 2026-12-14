@@ -115,6 +115,11 @@ jobs:
           ~/.gradle/wrapper
         key: gradle-${{ runner.os }}-${{ hashFiles('espresso-server/**/*.gradle*', 'espresso-server/gradle/libs.versions.toml', 'espresso-server/gradle/wrapper/gradle-wrapper.properties') }}
         restore-keys: gradle-${{ runner.os }}-
+    - name: Use the Maven Central mirror
+      # Central rate-limits (HTTP 429) the shared runner IPs; applies to the prebuild and the builds of the driver
+      run: |
+        mkdir -p "$HOME/.gradle/init.d"
+        cp .github/gradle/ci-maven-mirror.init.gradle "$HOME/.gradle/init.d/"
     - run: |
         pushd "$(pwd)/espresso-server"
         nohup ./gradlew -PappiumTargetPackage=io.appium.android.apis app:assembleAndroidTest
