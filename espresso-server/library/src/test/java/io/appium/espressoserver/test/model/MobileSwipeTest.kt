@@ -11,6 +11,7 @@ import io.appium.espressoserver.lib.model.MobileSwipeParams.Direction.DOWN
 import io.appium.espressoserver.lib.model.MobileSwipeParams.MobileSwipeActionParamsDeserializer
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
@@ -81,6 +82,17 @@ class `mobile swipe test` {
                 MobileSwipeActionParamsDeserializer().deserialize(jsonElement, null, null)
             }
             assertTrue(e.message!!.contains("'BAD' is not a valid '$property' type"), e.message)
+        }
+    }
+
+    @Test
+    fun `should reject an object as an enum value`() {
+        // parseEnum reads the property as a string, which fails before the enum lookup
+        val jsonElement = JsonObject()
+        jsonElement.add("swiper", JsonPrimitive("SLOW"))
+        jsonElement.add("startCoordinates", JsonObject().apply { add("not", JsonPrimitive("valid")) })
+        assertFails {
+            MobileSwipeActionParamsDeserializer().deserialize(jsonElement, null, null)
         }
     }
 }

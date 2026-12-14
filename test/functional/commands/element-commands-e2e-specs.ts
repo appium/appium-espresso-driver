@@ -67,8 +67,8 @@ describe('basic commands', {timeout: E2E_TEST_TIMEOUT}, function () {
       contentType: 'plaintext',
     } as any);
     const text = String(await driver.execute('mobile: getClipboard'));
-    // Old emulators append a new line
-    assert.strictEqual(Buffer.from(text, 'base64').toString().trim(), 'Hello');
+    // Buffer.from() ignores the new line that old emulators append to the base64 string
+    assert.strictEqual(Buffer.from(text, 'base64').toString(), 'Hello');
   });
 
   it('should set and get orientation', async function () {
