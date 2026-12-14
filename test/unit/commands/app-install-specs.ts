@@ -127,10 +127,20 @@ describe('app-install', function () {
       const zipPath = path.join(tmpDir, 'downloaded.zip');
       await makeZip(zipPath, {'bundle.apks': 'apks-bytes', 'README.txt': 'readme'});
       driver.opts = {app: 'https://example.com/builds/ApiDemos.zip'} as any;
-
-      await assert.rejects(unzipApp.call(driver, zipPath), (err: Error) =>
-        err.message.includes('https://example.com/builds/ApiDemos.zip'),
-      );
+      // unzipApp leaves its extraction folder behind when it throws, so create it under tmpDir
+      const appiumTmpDir = process.env.APPIUM_TMP_DIR;
+      process.env.APPIUM_TMP_DIR = tmpDir;
+      try {
+        await assert.rejects(unzipApp.call(driver, zipPath), (err: Error) =>
+          err.message.includes('https://example.com/builds/ApiDemos.zip'),
+        );
+      } finally {
+        if (appiumTmpDir === undefined) {
+          delete process.env.APPIUM_TMP_DIR;
+        } else {
+          process.env.APPIUM_TMP_DIR = appiumTmpDir;
+        }
+      }
     });
   });
 
