@@ -16,21 +16,6 @@ const sandbox = sinon.createSandbox();
 
 const APP_PACKAGE = 'io.appium.android.apis';
 
-async function exists(p: string): Promise<boolean> {
-  try {
-    await fs.access(p);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function sha1(p: string): Promise<string> {
-  return createHash('sha1')
-    .update(await fs.readFile(p))
-    .digest('hex');
-}
-
 /** Creates a real .zip archive at zipPath with the given relative file paths and contents. */
 async function makeZip(zipPath: string, entries: Record<string, string>): Promise<void> {
   const srcDir = await fs.mkdtemp(path.join(os.tmpdir(), 'espresso-zip-src-'));
@@ -49,7 +34,7 @@ async function makeZip(zipPath: string, entries: Record<string, string>): Promis
 async function cacheEntry(packageHash: string, fullPath: string) {
   return {
     packageHash,
-    integrity: {file: await sha1(fullPath)},
+    integrity: {file: await supportFs.hash(fullPath)},
     timestamp: 1765700000000,
     fullPath,
   };
@@ -174,7 +159,7 @@ describe('app-install', function () {
       assert.strictEqual(checkApkCertStub.calledOnceWithExactly(apkPath), true);
       assert.strictEqual(signStub.calledOnceWithExactly(apkPath), true);
       assert.strictEqual(extractStub.called, false);
-      assert.strictEqual(await exists(apkPath), true);
+      assert.strictEqual(await supportFs.exists(apkPath), true);
     });
 
     it('should not sign a local .apk whose certificate is already correct', async function () {
@@ -231,7 +216,7 @@ describe('app-install', function () {
       assert.deepEqual(result, {appPath: apkPath});
       assert.strictEqual(extractStub.called, false);
       assert.strictEqual(signStub.calledOnceWithExactly(apkPath), true);
-      assert.strictEqual(await exists(apkPath), true);
+      assert.strictEqual(await supportFs.exists(apkPath), true);
     });
 
     it('should convert .aab to a universal .apk and sign it', async function () {
@@ -243,7 +228,7 @@ describe('app-install', function () {
       assert.deepEqual(result, {appPath: extractedApkPath});
       assert.strictEqual(extractStub.calledOnceWithExactly(aabPath), true);
       assert.strictEqual(signStub.calledOnceWithExactly(extractedApkPath), true);
-      assert.strictEqual(await exists(aabPath), true);
+      assert.strictEqual(await supportFs.exists(aabPath), true);
     });
 
     it('should delete a downloaded .aab after converting it', async function () {
@@ -254,7 +239,7 @@ describe('app-install', function () {
 
       assert.deepEqual(result, {appPath: extractedApkPath});
       assert.strictEqual(extractStub.calledOnceWithExactly(aabPath), true);
-      assert.strictEqual(await exists(aabPath), false);
+      assert.strictEqual(await supportFs.exists(aabPath), false);
       assert.strictEqual(signStub.calledOnceWithExactly(extractedApkPath), true);
     });
 
@@ -269,7 +254,7 @@ describe('app-install', function () {
       assert.strictEqual(await fs.readFile(result!.appPath, 'utf8'), 'zipped-apk-bytes');
       assert.strictEqual(extractStub.called, false);
       assert.strictEqual(signStub.calledOnceWithExactly(result!.appPath), true);
-      assert.strictEqual(await exists(zipPath), true);
+      assert.strictEqual(await supportFs.exists(zipPath), true);
     });
 
     it('should delete a downloaded .zip after unzipping it', async function () {
@@ -280,7 +265,7 @@ describe('app-install', function () {
       unzipRoots.push(path.dirname(result!.appPath));
 
       assert.strictEqual(path.basename(result!.appPath), 'ApiDemos-debug.apk');
-      assert.strictEqual(await exists(zipPath), false);
+      assert.strictEqual(await supportFs.exists(zipPath), false);
     });
 
     it('should convert the .aab unzipped from a .zip and delete the unzipped .aab', async function () {
@@ -294,9 +279,9 @@ describe('app-install', function () {
       const unzippedAabPath: string = extractStub.firstCall.args[0];
       unzipRoots.push(path.dirname(unzippedAabPath));
       assert.strictEqual(path.basename(unzippedAabPath), 'app-release.aab');
-      assert.strictEqual(await exists(unzippedAabPath), false);
+      assert.strictEqual(await supportFs.exists(unzippedAabPath), false);
       assert.strictEqual(signStub.calledOnceWithExactly(extractedApkPath), true);
-      assert.strictEqual(await exists(zipPath), true);
+      assert.strictEqual(await supportFs.exists(zipPath), true);
     });
 
     describe('cachedAppInfo', function () {
@@ -311,7 +296,7 @@ describe('app-install', function () {
       });
 
       it('should reuse the cached .apk when the package hash matches and the file exists', async function () {
-        const cachedAppInfo = await cacheEntry(await sha1(aabPath), cachedApkPath);
+        const cachedAppInfo = await cacheEntry(await supportFs.hash(aabPath), cachedApkPath);
 
         const result = await onPostConfigureApp.call(driver, {appPath: aabPath, isUrl: false, cachedAppInfo} as any);
 
@@ -332,7 +317,7 @@ describe('app-install', function () {
       });
 
       it('should convert the package again when the cached file does not exist anymore', async function () {
-        const cachedAppInfo = await cacheEntry(await sha1(aabPath), cachedApkPath);
+        const cachedAppInfo = await cacheEntry(await supportFs.hash(aabPath), cachedApkPath);
         await fs.rm(cachedApkPath);
 
         const result = await onPostConfigureApp.call(driver, {appPath: aabPath, isUrl: false, cachedAppInfo} as any);
