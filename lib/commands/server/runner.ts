@@ -481,7 +481,8 @@ export class EspressoRunner {
   }
 
   private async recordTargetAppPackage(): Promise<void> {
-    await this.adb.shell([`echo "${this.appPackage}" > "${TARGET_PACKAGE_CONTAINER}"`]);
+    // The values are positional parameters of a constant script, so they stay literal
+    await this.adb.shell(['sh', '-c', 'echo "$1" > "$2"', 'sh', this.appPackage, TARGET_PACKAGE_CONTAINER]);
     this.log.info(`Recorded the target application package '${this.appPackage}' to ${TARGET_PACKAGE_CONTAINER}`);
   }
 
