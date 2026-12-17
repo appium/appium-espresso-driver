@@ -452,7 +452,14 @@ describe('espresso-runner', function () {
       sinon.assert.calledWithExactly(command, '/session', 'POST', {
         capabilities: {firstMatch: [CAPS], alwaysMatch: {}},
       });
-      sinon.assert.calledWithExactly(adb.shell, [`echo "io.appium.example" > "${TARGET_PACKAGE_CONTAINER}"`]);
+      sinon.assert.calledWithExactly(adb.shell, [
+        'sh',
+        '-c',
+        'echo "$1" > "$2"',
+        'sh',
+        'io.appium.example',
+        TARGET_PACKAGE_CONTAINER,
+      ]);
     });
 
     it('should poll the status again after a failed status request and create the session', async function () {
@@ -477,7 +484,14 @@ describe('espresso-runner', function () {
         ['/status', '/status', '/session'],
       );
       sinon.assert.calledWith(command, '/session', 'POST');
-      sinon.assert.calledWithExactly(adb.shell, [`echo "io.appium.example" > "${TARGET_PACKAGE_CONTAINER}"`]);
+      sinon.assert.calledWithExactly(adb.shell, [
+        'sh',
+        '-c',
+        'echo "$1" > "$2"',
+        'sh',
+        'io.appium.example',
+        TARGET_PACKAGE_CONTAINER,
+      ]);
     });
 
     it('should create the session and record appPackage when the server reports no packageName', async function () {
@@ -491,7 +505,14 @@ describe('espresso-runner', function () {
       await runner.startSession(CAPS);
       sinon.assert.notCalled(warn);
       sinon.assert.calledWith(command, '/session', 'POST');
-      sinon.assert.calledWithExactly(adb.shell, [`echo "io.appium.example" > "${TARGET_PACKAGE_CONTAINER}"`]);
+      sinon.assert.calledWithExactly(adb.shell, [
+        'sh',
+        '-c',
+        'echo "$1" > "$2"',
+        'sh',
+        'io.appium.example',
+        TARGET_PACKAGE_CONTAINER,
+      ]);
     });
 
     it('should accept a server with a newer minor version without warnings', async function () {
