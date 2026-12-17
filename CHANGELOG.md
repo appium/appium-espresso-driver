@@ -1,3 +1,9 @@
+## [11.4.4](https://github.com/appium/appium-espresso-driver/compare/v11.4.3...v11.4.4) (2026-12-17)
+
+### Bug Fixes
+
+* **deps:** bump appium-adb to v18 and appium-android-driver to v17 ([#1293](https://github.com/appium/appium-espresso-driver/issues/1293)) ([0c999e9](https://github.com/appium/appium-espresso-driver/commit/0c999e9b52195ed401ad288589ae0a4ffaa72701))
+
 ## [11.4.3](https://github.com/appium/appium-espresso-driver/compare/v11.4.2...v11.4.3) (2026-12-12)
 
 ### Bug Fixes
