@@ -20,8 +20,6 @@ For other insecure feature names recognized by the Appium server, see
 Allows enabling the underlying `adb` instance to listen on all network interfaces using the
 [`appium:adbListenAllNetwork`](./capabilities.md#adblistenallnetwork) capability.
 
-Available since driver version 6.2.0.
-
 ## `adb_screen_streaming`
 
 Enables broadcasting the device screen over MJPEG using the [`mobile: startScreenStreaming`](./execute-methods.md#mobile-startscreenstreaming)
@@ -46,8 +44,7 @@ of its SHA-256 checksum. By default, only the builds distributed by Google or Mi
 downloaded by the driver itself if [`chromedriver_autodownload`](#chromedriver_autodownload) is
 enabled) are allowed to run. Only relevant in a webview context.
 
-Available since driver version 11.0.0. Refer to the [Hybrid Mode guide](../guides/hybrid.md#executable-verification)
-for more details.
+Refer to the [Hybrid Mode guide](../guides/hybrid.md#executable-verification) for more details.
 
 ## `chromedriver_autodownload`
 
@@ -71,5 +68,3 @@ endpoint and the [`log.entryAdded`](./bidi.md#logentryadded) BiDi event.
 
 Enables toggling the Android stylus handwriting feature using the [`mobile: setStylusHandwriting`](./execute-methods.md#mobile-setstylushandwriting)
 execute method.
-
-Available since driver version 7.1.0.

@@ -61,28 +61,6 @@ Event emission of all of these log types is supported for both real devices and 
     * Events are only emitted if the [`get_server_logs`](./insecure-features.md#get_server_logs)
       insecure feature is enabled
 
-#### Usage
-
-Start the session with the `webSocketUrl` capability set to `true` and subscribe to the `log.entryAdded` event
-(or to the whole `log` module). The driver only emits the event while a client is subscribed to it. The events
-arrive over the BiDi connection of the session, so there is no need for direct access to the host and port of
-the Appium server.
-
-=== "Java"
-
-    ```java
-    // Requires the java-client-selenium-bridge artifact, see
-    // https://github.com/appium/java-client/blob/master/docs/selenium-bridge.md
-    var driver = new AndroidDriver(serverUrl, options.enableBiDi());
-    var selenium = SeleniumBridge.asRemoteWebDriver(driver);
-    try (var logInspector = new LogInspector(selenium)) {
-        logInspector.onLog(entry -> System.out.println(entry.getText()));
-        // ... run the test
-    } finally {
-        selenium.closeBiDi();
-    }
-    ```
-
 ### `appium:mediaStream.started`
 
 Indicates that a stream started by [`mobile: startMediaStream`](./execute-methods.md#mobile-startmediastream)
@@ -93,7 +71,7 @@ fails to start.
 A video stream sends this event when the encoder reports its configuration, just before the execute
 method returns. A JPEG stream sends it right after it starts.
 
-Available since driver version 9.2.0.
+#### Event Type (CDDL)
 
 ```cddl
 appium:mediaStream.started = (
@@ -116,7 +94,7 @@ appium:mediaStream.started = (
 
 Carries the media data of a stream.
 
-Available since driver version 9.2.0.
+#### Event Type (CDDL)
 
 ```cddl
 appium:mediaStream.units = (
@@ -157,10 +135,9 @@ units until the next keyframe and delivers audio units reliably.
 
 Indicates that the frame size of a stream has changed. For a video stream this happens after the device
 rotates, and the events with the units of the previous size are always delivered before it. A JPEG stream
-sends it with the first frame and whenever the size changes. The `width` and `height` are omitted if the size
-is not known.
+sends it with the first frame and whenever the size changes.
 
-Available since driver version 9.2.0.
+#### Event Type (CDDL)
 
 ```cddl
 appium:mediaStream.formatChanged = (
@@ -174,11 +151,13 @@ appium:mediaStream.formatChanged = (
 )
 ```
 
+The `width` and `height` properties are omitted if the stream size is not known.
+
 ### `appium:mediaStream.ended`
 
 Indicates that a stream has ended, for any reason.
 
-Available since driver version 9.2.0.
+#### Event Type (CDDL)
 
 ```cddl
 appium:mediaStream.ended = (
@@ -191,8 +170,9 @@ appium:mediaStream.ended = (
 )
 ```
 
-The `reason` is `stopped` if the stream was stopped by [`mobile: stopMediaStream`](./execute-methods.md#mobile-stopmediastream),
-`session ended` if the session was deleted, `ended` if the device ended the stream, or `error: <message>`.
+The `reason` property is set to `stopped` if the stream was stopped by [`mobile: stopMediaStream`](./execute-methods.md#mobile-stopmediastream),
+`session ended` if the session was deleted, `ended` if the device ended the stream, or
+`error: <message>` otherwise.
 
 ### `appium:espresso.contextUpdated`
 
@@ -201,8 +181,6 @@ Indicates a change in the current Appium context.
 This event is emitted upon context change, either explicit or implicit.
 
 See the [GitHub feature ticket](https://github.com/appium/appium/issues/20741) for more details.
-
-Available since driver version 3.5.3.
 
 #### Event Type (CDDL)
 

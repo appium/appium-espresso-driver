@@ -12,9 +12,11 @@ needs no extra host tools, and works on Android 10 (API level 29) and newer.
 
 1. Start a session with BiDi enabled (`webSocketUrl: true`) and subscribe to the `appium:mediaStream` module.
 2. Call `mobile: startMediaStream` with `kind` set to `jpeg` or `video`.
-3. Handle the `appium:mediaStream.units` events. JPEG units are complete images. Video units are Annex-B and
-   start with the codec configuration at every keyframe, so decoding can begin at any keyframe.
-4. Call `mobile: stopMediaStream` when done. Streams are also stopped when the session ends.
+3. Handle the [`appium:mediaStream.units`](../reference/bidi.md#appiummediastreamunits) events.
+   JPEG units are complete images. Video units are Annex-B and start with the codec configuration
+   at every keyframe, so decoding can begin at any keyframe.
+4. Call [`mobile: stopMediaStream`](../reference/execute-methods.md#mobile-stopmediastream) when
+   done. Streams are also stopped when the session ends.
 
 Since every frame is base64-encoded into a JSON message, this costs more CPU and bandwidth than a plain
 MJPEG server. Prefer `video` for long or high resolution streams. A client that needs an HTTP MJPEG URL

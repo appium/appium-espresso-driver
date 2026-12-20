@@ -4,36 +4,40 @@ title: Class Conflicts
 
 The Espresso server runs in the same process, and in the same class loader, as the application under
 test (AUT). Every library bundled with the server (AndroidX, Kotlin, Hamcrest, JUnit, ...) used to
-shadow the copy of the same library in the AUT, which caused version conflicts such as
+shadow the copy of the same library in the AUT, which commonly caused version conflicts such as
 `NoSuchMethodError` in the AUT code.
 
-## How it works
+In order to avoid this issue, the driver moves most of its libraries to a private package by
+default. This behavior can be controlled using the [`shadeServer`](../reference/capabilities.md#shadeserver)
+property of the [`appium:espressoBuildConfig`](../reference/capabilities.md#espressobuildconfig)
+capability.
 
-By default the server is built with [`shadeServer`](../reference/capabilities.md#shadeserver) enabled:
+## How Shading Works
 
 * the classes bundled with the server are moved to the `io.appium.espressoserver.shaded` package, so
-  they cannot clash with the ones of the AUT;
+  they cannot clash with the ones of the AUT
 * Jetpack Compose and its dependencies (`androidx.compose.*`, the Kotlin standard library,
   `kotlinx.*`, and everything they reference) are **not** moved, because Compose test code needs the
-  Compose classes of the AUT. Their versions must still match the AUT's ones,
-  see [Compose troubleshooting](./compose.md). Building the server with
-  [`composeSupport`](../reference/capabilities.md#composesupport) set to `false` moves them as well;
-* the classes of the libraries listed in `additionalAppDependencies` and
-  `additionalAndroidTestDependencies`, and the classes they reference, are not moved either. These
-  options keep working as before, but pinning the AUT's library versions is usually not needed
-  anymore: try removing the pins first. The remaining use cases are Compose version matching and
-  libraries with native code (declare them in `additionalAndroidTestDependencies`);
+  Compose classes of the AUT. Their versions must still match the AUT's ones (see
+  [Compose troubleshooting](./compose.md)). Building the server with
+  [`composeSupport`](../reference/capabilities.md#composesupport) set to `false` moves them as well
+* the classes of the libraries listed in [`additionalAppDependencies`](../reference/capabilities.md#additionalappdependencies)
+  and [`additionalAndroidTestDependencies`](../reference/capabilities.md#additionalandroidtestdependencies),
+  and the classes they reference, are not moved either. These options keep working as before, but
+  pinning the AUT's library versions is usually not needed anymore: try removing the pins first.
+  The remaining use cases are Compose version matching and libraries with native code (declare them
+  in `additionalAndroidTestDependencies`)
 * a few server classes keep their names because the platform or the AUT refers to them by name
-  (the instrumentation runner, `IdlingResource`).
+  (the instrumentation runner, `IdlingResource`)
 
 Classes of the moved libraries show up in stack traces with the `io.appium.espressoserver.shaded.`
 prefix. The prefix is removed from the messages the server returns to the client.
 
-## Symptoms and settings
+## Troubleshooting
 
-Even with `shadeServer` enabled some issues are still possible, such as the following ones.
-The driver adds a hint with a link to the matching one of the first four to the session startup error
-when it recognizes it in the instrumentation output or in the crash buffer of the device.
+Even with `shadeServer` enabled, some issues are still possible. The driver adds a hint with a link
+to the matching one of the first four to the session startup error when it recognizes it in the
+instrumentation output or in the crash buffer of the device.
 
 <a id="illegal-access-shaded"></a>
 
@@ -59,25 +63,26 @@ errors, mean that the classes shared with the AUT are not consistent. Report a b
 
 <a id="compose-version"></a>
 
-### Compose version mismatch
+### Compose Version Mismatch
 
 `NoSuchMethodError` or `NoClassDefFoundError` mentioning `androidx.compose` means that the Compose
-version of the AUT differs from the one of the server. Set `toolsVersions.composeVersion` to the AUT's
-version. If the AUT has no Compose, set `composeSupport` to `false`.
+version of the AUT differs from the one of the server. Set [`toolsVersions.composeVersion`](../reference/capabilities.md#toolsversions)
+to the AUT's version. If the AUT has no Compose, set [`composeSupport`](../reference/capabilities.md#composesupport)
+to `false`.
 
-### No compose hierarchies found
+### No Compose Hierarchies Found
 
 The current screen has no Compose content. Switch the [`driver`](../reference/settings.md#driver)
 setting back to `espresso`, or navigate to a Compose screen.
 
-## Shading disabled
+## Shading Disabled
 
 If the server is built with `shadeServer` disabled, conflicts like `NoSuchMethodError`,
 `NoClassDefFoundError`, `IncompatibleClassChangeError` or `Resources$NotFoundException` in the AUT
 code with the Espresso server classes in the stack trace are expected. Enable shading again
 (that is the default) and remove the library pins from `additionalAppDependencies`.
 
-## Changing the settings
+## Changing the Settings
 
 Use the [`appium:espressoBuildConfig`](../reference/capabilities.md#espressobuildconfig)
 capability, and add `appium:forceEspressoRebuild` for the first session after the change:
@@ -89,10 +94,10 @@ capability, and add `appium:forceEspressoRebuild` for the first session after th
 }
 ```
 
-## Reporting a bug
+## Reporting a Bug
 
 Please attach the following to the issue:
 
-* the crash buffer of the device (`adb logcat -d -b crash`);
-* the `appium:espressoBuildConfig` value;
-* the version of Compose the AUT uses, if it has any.
+* the crash buffer of the device (`adb logcat -d -b crash`)
+* the `appium:espressoBuildConfig` value
+* the version of Compose the AUT uses, if it has any

@@ -2,9 +2,9 @@
 title: Espresso Server as a Library
 ---
 
-Since driver version 3.0.0, it is possible to consume the Espresso server application as a library,
-apply dependency constraints to align dependency versions, and embed it either as an `androidTest`
-component of the app, or as a standalone test module under the same Gradle project.
+It is possible to consume the Espresso server application as a library, apply dependency
+constraints to align dependency versions, and embed it either as an `androidTest` component of the
+app, or as a standalone test module under the same Gradle project.
 
 The library only has to expose a single method for starting a server and a `TestRule` for Compose
 support. This way, the Espresso server APK could be automatically built with the correct versions

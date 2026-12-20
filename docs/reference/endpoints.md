@@ -9,8 +9,6 @@ Refer to the documentation of your Appium client for how to call specific endpoi
 The driver also defines several additional endpoints listed below. Please note that most of the
 driver-specific functionality is available using [Execute Methods](./execute-methods.md) instead.
 
-All endpoints listed below are supported since driver version 2.13.10, unless otherwise specified.
-
 ## JSON Wire Protocol
 
 ### availableIMEEngines
