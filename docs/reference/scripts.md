@@ -21,8 +21,6 @@ For more information about the `appium driver run` command, refer to [the Appium
 Builds the Espresso server application. This can help to speed up session creation, as the driver
 will be able to reuse the already-build server application.
 
-Available since driver version 2.18.0.
-
 ### Usage
 
 ```
@@ -62,8 +60,6 @@ The Espresso server moves its own libraries out of the way of the application's 
 version (and the Kotlin one, for Compose apps, as both stay shared with the application), and checks
 the manifest, code shrinking and `compileSdk` preconditions.
 
-Available since driver version 8.6.0.
-
 ### Usage
 
 ```
@@ -91,8 +87,6 @@ appium driver run espresso diagnose-app -- --app=<app>
 ## `print-espresso-path`
 
 Prints the path to the Espresso server directory.
-
-Available since driver version 2.15.2.
 
 ### Usage
 

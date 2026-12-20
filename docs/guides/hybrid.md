@@ -87,59 +87,23 @@ guide.
 For Chrome 72 / ChromeDriver 2.46 or earlier, supported Chrome versions can be found under each
 entry in the [ChromeDriver release notes](https://developer.chrome.com/docs/chromedriver/downloads).
 
-### Upon Driver Installation
-
-!!! warning
-
-    This approach is only applicable to Espresso driver versions 3.3.1 or earlier.
-
-ChromeDriver versions are managed by the [`appium-chromedriver`](https://github.com/appium/appium-android/tree/main/packages/chromedriver)
-package, which comes bundled with the Espresso driver. Upon installation, `appium-chromedriver`
-automatically tries to download the most recent version of ChromeDriver.
-
-If the target webview version of the application under test is known in advance, it is possible to
-specify the ChromeDriver version to be installed alongside the Espresso driver. This is done using the `CHROMEDRIVER_VERSION` environment variable:
-
-```sh
-CHROMEDRIVER_VERSION=2.20 appium install driver espresso
-```
-
-It is possible to instruct the driver to skip this automatic download, by setting the
-`APPIUM_SKIP_CHROMEDRIVER_INSTALL` environment variable:
-
-```bash
-APPIUM_SKIP_CHROMEDRIVER_INSTALL=1 appium driver install espresso
-```
-
-If ChromeDriver has already been automatically installed this way, it is also possible to skip its
-usage using the [`appium:chromedriverUseSystemExecutable`](../reference/capabilities.md#chromedriverusesystemexecutable)
-capability.
-
 ### Executable Verification
 
-Since version 11.0.0, the driver verifies the SHA-256 checksum of a ChromeDriver executable before
+By default, the driver verifies the SHA-256 checksum of a ChromeDriver executable before
 running it. The executable must be a build distributed by Google (or by Microsoft, in the case of
 Microsoft Edge WebDriver), which is checked against the checksums shipped with the
 [`appium-chromedriver`](https://github.com/appium/appium-android/tree/main/packages/chromedriver#executable-verification)
 package, or it must have been downloaded by the driver itself using the
 [`chromedriver_autodownload`](../reference/insecure-features.md#chromedriver_autodownload) feature.
-This applies to the executables set via the [`appium:chromedriverExecutable`](../reference/capabilities.md#chromedriverexecutable)
+
+This verification applies to the executables set via the [`appium:chromedriverExecutable`](../reference/capabilities.md#chromedriverexecutable)
 capability and to the ones found in the folder set via [`appium:chromedriverExecutableDir`](../reference/capabilities.md#chromedriverexecutabledir).
 Executables that fail the verification are not run.
 
 Custom or self-built ChromeDriver binaries, as well as older builds that are not covered by the
-checksums, can only be used if the server explicitly allows it using the
+checksums, can only be used by enabling the
 [`chromedriver_allow_any_executable`](../reference/insecure-features.md#chromedriver_allow_any_executable)
-feature:
-
-```sh
-appium server --allow-insecure espresso:chromedriver_allow_any_executable
-```
-
-!!! warning
-
-    With this feature enabled, any client that is able to create a session can make the server run an
-    arbitrary executable from the host file system. Only enable it if you trust all your clients.
+insecure feature.
 
 ## Troubleshooting
 

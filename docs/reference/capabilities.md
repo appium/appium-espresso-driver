@@ -89,8 +89,6 @@ completed.
 Whether to skip installation of the Appium Settings helper application (`io.appium.settings`) upon
 session start. Can be useful for environments where this application is provisioned separately.
 
-Available since driver version 9.0.2.
-
 ### skipLogcatCapture
 
 | Name | Type | Default |
@@ -156,8 +154,6 @@ Whether to disable window animations. [Google recommends disabling animations wh
 in order to avoid flakiness. The animation state is automatically restored after the session is
 stopped, unless the session is ended unexpectedly.
 
-Available since driver version 2.17.0.
-
 ### language
 
 | Name | Type | Default |
@@ -204,8 +200,6 @@ If specified, [`appium:language`](#language) and [`appium:locale`](#locale) must
 Value used to override the current timezone of the device. Persists until the next override. Must
 be [a valid TZ identifier](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones).
 
-Available since driver version 2.38.0.
-
 ### hideKeyboard
 
 | Name | Type | Default |
@@ -220,8 +214,6 @@ If explicitly set to `false`, `adb shell ime reset` is run on session startup, w
 currently selected/enabled IMEs to the default ones, as if the device was initially booted with the
 current locale.
 
-Available since driver version 2.28.0.
-
 ### gpsEnabled
 
 | Name | Type | Default |
@@ -230,8 +222,6 @@ Available since driver version 2.28.0.
 
 Whether to enable or disable location services (GPS) upon session start. This functionality only
 works reliably starting from Android 12 (S / API level 31).
-
-Available since driver version 9.1.0.
 
 ### mockLocationApp
 
@@ -394,8 +384,6 @@ optional, with the given defaults used for absent keys.
 | `position` | Offset coefficients for X/Y/Z axes, where 0 means centered | `{x: 0, y: 0, z: -1.5}` |
 | `rotation` | Degrees of rotation for X/Y/Z axes | `{x: 0, y: 0, z: 0}` |
 
-Available since driver version 2.42.1.
-
 ## ADB
 
 ### adbPort
@@ -413,18 +401,18 @@ Number of the port to use for starting ADB. Maps to the `-P` flag of `adb`.
 | `appium:adbHost` | `string` | `127.0.0.1` |
 
 Name of the ADB server host. Maps to the `-H` flag of `adb` and sets the host used to proxy
-commands to the Espresso server. When pointing to a remote host, the remote ADB server must be
-started with `-a` (see [`appium:adbListenAllNetwork`](#adblistenallnetwork)) so the forwarded
-Espresso server port is reachable from the Appium host. Takes precedence over the deprecated
-[`appium:remoteAdbHost`](#remoteadbhost) capability when both are given as session capabilities.
+commands to the Espresso server. Takes precedence over [`appium:remoteAdbHost`](#remoteadbhost)
+if both are provided.
 
-Available since driver version 11.1.1.
+When pointing to a remote host, the remote ADB server must be started with `-a` (see
+[`appium:adbListenAllNetwork`](#adblistenallnetwork)) so the forwarded Espresso server port is
+reachable from the Appium host. 
 
 ### remoteAdbHost
 
 !!! warning "Deprecated"
 
-    Use [`appium:adbHost`](#adbhost) instead.
+    Use [`appium:adbHost`](#adbhost) instead
 
 | Name | Type | Default |
 | -- | -- | -- |
@@ -477,8 +465,6 @@ Whether to listen on all network interfaces, not only `localhost`. Maps to the `
 The [`adb_listen_all_network` insecure feature](./insecure-features.md#adb_listen_all_network) must
 be enabled.
 
-Available since driver version 6.2.0.
-
 ## Espresso Server
 
 ### systemPort
@@ -517,13 +503,15 @@ to `compose`, will return an error. See also [`shadeServer`](#shadeserver).
 | -- | -- |
 | `boolean` | `true` |
 
-Whether to move the libraries bundled with the Espresso server to a private package, so they do not
-shadow the classes of the application under test (AUT) and cause version conflicts. Jetpack Compose
-and its dependencies are shared with the AUT, unless [`composeSupport`](#composesupport) is
-disabled, as are the libraries listed in `additionalAppDependencies` and
-`additionalAndroidTestDependencies`. Set it to `false` only if the symptoms described in
-[Class Conflicts](../troubleshooting/class-conflicts.md) point to it. Use
-`appium:forceEspressoRebuild` for the first session after changing it.
+Whether to move the libraries bundled with the Espresso server to a private package, in order to
+not shadow the classes of the application under test (AUT) and cause version conflicts.
+
+Jetpack Compose and its dependencies are shared with the AUT (unless [`composeSupport`](#composesupport)
+is disabled), as are the libraries listed in [`additionalAppDependencies`](#additionalappdependencies)
+and [`additionalAndroidTestDependencies`](#additionalandroidtestdependencies). Set this value to
+`false` only if encountering one of the symptoms described in [Class Conflicts](../troubleshooting/class-conflicts.md).
+Set [`appium:forceEspressoRebuild`](#forceespressorebuild) in the first session started after
+changing this value.
 
 #### `toolsVersions`
 
@@ -549,8 +537,8 @@ for that tool.
 | `androidGradlePlugin` | Android Gradle plugin version | See [`libs.versions.toml`](https://github.com/appium/appium-espresso-driver/blob/master/espresso-server/gradle/libs.versions.toml) |
 | `kotlin` | Kotlin version to compile the server for | See [`libs.versions.toml`](https://github.com/appium/appium-espresso-driver/blob/master/espresso-server/gradle/libs.versions.toml) |
 | `composeVersion` | Version of Jetpack Compose dependencies to compile the server for | See `composeUiTest` in [`libs.versions.toml`](https://github.com/appium/appium-espresso-driver/blob/master/espresso-server/gradle/libs.versions.toml) |
-| `espressoVersion` | Version of Espresso dependencies to compile the server for. Configurable since driver version 2.20.0. | See `espresso` in [`libs.versions.toml`](https://github.com/appium/appium-espresso-driver/blob/master/espresso-server/gradle/libs.versions.toml) |
-| `annotationVersion` | Version of the `androidx.annotation:annotation` package. Configurable since driver version 2.5.0. | See `annotation` in [`libs.versions.toml`](https://github.com/appium/appium-espresso-driver/blob/master/espresso-server/gradle/libs.versions.toml) |
+| `espressoVersion` | Version of Espresso dependencies to compile the server for. | See `espresso` in [`libs.versions.toml`](https://github.com/appium/appium-espresso-driver/blob/master/espresso-server/gradle/libs.versions.toml) |
+| `annotationVersion` | Version of the `androidx.annotation:annotation` package. | See `annotation` in [`libs.versions.toml`](https://github.com/appium/appium-espresso-driver/blob/master/espresso-server/gradle/libs.versions.toml) |
 
 #### `additionalAppDependencies`
 
@@ -574,6 +562,7 @@ List of one or more Gradle module names and their versions to include as
 ```json
 {
   "composeSupport": false,
+  "shadeServer": false,
   "toolsVersions": {
     "gradle": "9.5.0",
     "compileSdk": "32",
@@ -613,8 +602,8 @@ related checks. Useful for speeding up session startup if the device already has
 Espresso server app installed. Note that unexpected errors may occur if the Espresso server app is
 not compatible with the driver or the app under test.
 
-Since driver version 3.3.0, the installed server app is always subject to simple compatibility
-checks - however, minor mismatches are treated as warnings, so a session can still be started.
+Regardless of this value, he installed server app is always subject to simple compatibility checks
+- however, minor mismatches are treated as warnings, so a session can still be started.
 
 ### forceEspressoRebuild
 
@@ -646,10 +635,8 @@ Full path to a file on the host machine, or URL to a remote location, that conta
 under test. Required unless [`appium:appPackage`](#apppackage) is specified.
 
 The app file must have either the `.apk` or `.aab` extension. Files with the `.aab` extension are
-only supported since driver version 2.1.0. They are converted to a universal `.apk` natively, so
-`bundletool.jar` is not needed for that, only `aapt2` of the Android SDK build tools. Bundles that
-cannot be converted, such as multi-module ones with `minSdkVersion` below 21, are rejected with an
-error explaining why.
+converted to a universal `.apk` natively using `aapt2`. Bundles that cannot be converted, such as
+multi-module ones with `minSdkVersion` below 21, are rejected with an error explaining why.
 
 ### appPackage
 
@@ -732,11 +719,11 @@ more details. The mapping supports the following options, all of which are optio
 | `esn` | `Array<string>` | Array of null parameters to apply to the intent |
 | `ez` | `Record<string, boolean>` | Map of boolean parameters to apply to the intent |
 | `ei` | `Record<string, number>` | Map of integer parameters to apply to the intent |
-| `el` | `Record<string, number>` | Map of long integer parameters to apply to the intent. Available range: -9007199254740991..9007199254740991 |
+| `el` | `Record<string, number>` | Map of long integer parameters to apply to the intent. Must be between +/- 2^53. |
 | `ef` | `Record<string, number>` | Map of float parameters to apply to the intent |
 | `eu` | `Record<string, string>` | Map of URI-data parameters to apply to the intent |
 | `ecn` | `Record<string, string>` | Map of component name parameters to apply to the intent |
-| `esa` | `Record<string, Array<string>>` | Map of string array parameters to apply to the intent. Available since driver version 2.9.0. |
+| `esa` | `Record<string, Array<string>>` | Map of string array parameters to apply to the intent. |
 | `eia` | `Record<string, string>` | Map of integer array parameters (as comma-separated strings) to apply to the intent |
 | `ela` | `Record<string, string>` | Map of long integer array parameters (as comma-separated strings) to apply to the intent |
 | `efa` | `Record<string, string>` | Map of float array parameters (as comma-separated strings) to apply to the intent |
@@ -862,15 +849,9 @@ that should be installed on the device along with the application under test. Un
 test, these apps are not additionally signed, and only apps with the `.apk` or `.apks` extension are
 supported.
 
-Installing `.apks` files requires Java (since `bundletool.jar` is invoked via `java -jar`) and
-`bundletool.jar` (version above 1.6.0) to be present on the system `PATH`; see the
-[UiAutomator2 App Bundle guide](https://appium.github.io/appium-uiautomator2-driver/latest/guides/appbundle/)
-for bundletool setup only; `.apks` is supported only in `otherApps`. Because `appium-adb` detects
-`.apks` bundles with a case-sensitive `endsWith('.apks')` check, `.apks` file paths must use the
-lowercase `.apks` extension, and remote `.apks` URLs must end in lowercase `.apks` (or return an
-`attachment` `Content-Disposition` header with a lowercase `.apks` filename).
-
-Available since driver version 9.2.0 (`.apk` support) and 11.2.0 (`.apks` support).
+Installing `.apks` files requires Java and `bundletool.jar` 1.6.0+ to be present on the system `PATH`
+- see the [UiAutomator2 App Bundle guide](https://appium.github.io/appium-uiautomator2-driver/latest/guides/appbundle/)
+for the `bundletool` setup. Only `.apks` files with a lowercased extension are supported.
 
 ### uninstallOtherPackages
 
@@ -1012,8 +993,6 @@ the [`appium:autoWebviewName`](#autowebviewname) capability.
 Custom name of a webview context, used to replace the application package part of the initial
 webview name used by [`appium:autoWebview`](#autowebview).
 
-Available since driver version 2.13.2.
-
 ### autoWebviewTimeout
 
 | Name | Type | Default |
@@ -1092,7 +1071,7 @@ port is used.
 
 | Name | Type | Default |
 | -- | -- | -- |
-| `appium:chromedriverPort` | `Array<number | Array<number>>` | Not specified |
+| `appium:chromedriverPorts` | `Array<number | Array<number>>` | Not specified |
 
 List of possible ports and/or port ranges to use for ChromeDriver communication, for example,
 `[5600, 5610, [5650, 5660]]`. An error is thrown if all specified ports are busy. 
@@ -1146,7 +1125,7 @@ details.
 
 | Name | Type | Default |
 | -- | -- | -- |
-| `appium:chromedriverExecutableDir` | `string` | See below |
+| `appium:chromedriverChromeMappingFile` | `string` | See below |
 
 Custom path to a JSON file containing a mapping of webview/browser versions to the ChromeDriver
 versions that are capable of automating them, similarly to the following:
@@ -1197,8 +1176,6 @@ session context terminates this connection. Requires the BiDi protocol to be ena
 
 Note that older ChromeDriver versions may only have partial to no support for the BiDi protocol.
 
-Available since driver version 6.0.3.
-
 ### chromedriverGrantPermissions
 
 | Name | Type | Default |
@@ -1207,8 +1184,6 @@ Available since driver version 6.0.3.
 
 Whether to automatically grant all requested runtime permissions for the Chrome/webview package,
 so that the session is not interrupted by any native runtime permission dialogs.
-
-Available since driver version 9.0.2.
 
 ### recreateChromeDriverSessions
 
