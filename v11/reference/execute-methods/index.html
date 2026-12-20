@@ -9199,12 +9199,10 @@ included:</p>
 </table>
 <h3 id="mobile-getdisplaydensity"><code>mobile: getDisplayDensity</code><a class="headerlink" href="#mobile-getdisplaydensity" title="Permanent link">&para;</a></h3>
 <p>Retrieves the density of the current display in DPI.</p>
-<p>Available since driver version 2.23.0.</p>
 <h4 id="response_2">Response<a class="headerlink" href="#response_2" title="Permanent link">&para;</a></h4>
 <p><code>integer</code> - the display density in DPI</p>
 <h3 id="mobile-getsystembars"><code>mobile: getSystemBars</code><a class="headerlink" href="#mobile-getsystembars" title="Permanent link">&para;</a></h3>
 <p>Retrieves properties of various bars in the system UI.</p>
-<p>Available since driver version 2.23.0.</p>
 <h4 id="response_3">Response<a class="headerlink" href="#response_3" title="Permanent link">&para;</a></h4>
 <p><code>Record&lt;string, Record&lt;string, any&gt;&gt;</code> - mapping of system bar names to their properties. The
 following system bar names are included:</p>
@@ -9252,7 +9250,6 @@ following system bar names are included:</p>
 <h3 id="mobile-getperformancedata"><code>mobile: getPerformanceData</code><a class="headerlink" href="#mobile-getperformancedata" title="Permanent link">&para;</a></h3>
 <p>Retrieves performance data about the given Android subsystem. The data is parsed from the output of
 the <code>dumpsys</code> utility.</p>
-<p>Available since driver version 2.23.0.</p>
 <h4 id="parameters_1">Parameters<a class="headerlink" href="#parameters_1" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -9288,7 +9285,6 @@ and their data depend on the specified <code>dataType</code>.</p>
 <h3 id="mobile-getperformancedatatypes"><code>mobile: getPerformanceDataTypes</code><a class="headerlink" href="#mobile-getperformancedatatypes" title="Permanent link">&para;</a></h3>
 <p>Retrieves supported performance data types, which can be used as the <code>dataType</code> argument for the
 <a href="#mobile-getperformancedata"><code>mobile: getPerformanceData</code></a> method.</p>
-<p>Available since driver version 2.23.0.</p>
 <h4 id="response_5">Response<a class="headerlink" href="#response_5" title="Permanent link">&para;</a></h4>
 <p><code>Array&lt;string&gt;</code> - list of supported data types</p>
 <h3 id="mobile-startlogsbroadcast"><code>mobile: startLogsBroadcast</code><a class="headerlink" href="#mobile-startlogsbroadcast" title="Permanent link">&para;</a></h3>
@@ -9305,7 +9301,6 @@ be stopped using the <a href="#mobile-stoplogsbroadcast"><code>mobile: stopLogsB
 receive logcat log lines as soon as they are visible to Appium.</p>
 <p>Refer to <a href="https://www.headspin.io/blog/using-mobile-execution-commands-to-continuously-stream-device-logs-with-appium">Using Mobile Execution Commands to Continuously Stream Device Logs with Appium</a>
 for more details.</p>
-<p>Available since driver version 2.37.0.</p>
 <h4 id="response_6">Response<a class="headerlink" href="#response_6" title="Permanent link">&para;</a></h4>
 <p><code>null</code></p>
 <h3 id="mobile-stoplogsbroadcast"><code>mobile: stopLogsBroadcast</code><a class="headerlink" href="#mobile-stoplogsbroadcast" title="Permanent link">&para;</a></h3>
@@ -9318,7 +9313,6 @@ for more details.</p>
 The method will return immediately if no websocket server is running.</p>
 <p>Refer to <a href="https://www.headspin.io/blog/using-mobile-execution-commands-to-continuously-stream-device-logs-with-appium">Using Mobile Execution Commands to Continuously Stream Device Logs with Appium</a>
 for more details.</p>
-<p>Available since driver version 2.37.0.</p>
 <h4 id="response_7">Response<a class="headerlink" href="#response_7" title="Permanent link">&para;</a></h4>
 <p><code>null</code></p>
 <h3 id="mobile-uiautomatorpagesource"><code>mobile: uiautomatorPageSource</code><a class="headerlink" href="#mobile-uiautomatorpagesource" title="Permanent link">&para;</a></h3>
@@ -9330,7 +9324,6 @@ under the hood.</p>
 <h3 id="mobile-getuimode"><code>mobile: getUiMode</code><a class="headerlink" href="#mobile-getuimode" title="Permanent link">&para;</a></h3>
 <p>Retrieves the value for the specified device appearance mode. Only supported since Android 10 (Q /
 API level 29). Calls <code>adb shell cmd uimode</code> under the hood.</p>
-<p>Available since driver version 2.29.0.</p>
 <h4 id="parameters_2">Parameters<a class="headerlink" href="#parameters_2" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -9353,7 +9346,6 @@ API level 29). Calls <code>adb shell cmd uimode</code> under the hood.</p>
 <h3 id="mobile-setuimode"><code>mobile: setUiMode</code><a class="headerlink" href="#mobile-setuimode" title="Permanent link">&para;</a></h3>
 <p>Sets the device appearance mode. Only supported since Android 10 (Q / API level 29). Calls
 <code>adb shell cmd uimode</code> under the hood.</p>
-<p>Available since driver version 2.29.0.</p>
 <h4 id="parameters_3">Parameters<a class="headerlink" href="#parameters_3" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -9380,7 +9372,6 @@ API level 29). Calls <code>adb shell cmd uimode</code> under the hood.</p>
 <p><code>null</code></p>
 <h3 id="mobile-screenshots"><code>mobile: screenshots</code><a class="headerlink" href="#mobile-screenshots" title="Permanent link">&para;</a></h3>
 <p>Retrieves a screenshot of all device displays. Only supported since Android 10 (Q / API level 29).</p>
-<p>Available since driver version 9.3.0.</p>
 <h4 id="parameters_4">Parameters<a class="headerlink" href="#parameters_4" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -9524,14 +9515,13 @@ The method will return immediately if no streaming server is running.</p>
 <h3 id="mobile-startmediastream"><code>mobile: startMediaStream</code><a class="headerlink" href="#mobile-startmediastream" title="Permanent link">&para;</a></h3>
 <p>Streams the device screen as <a href="../bidi/#appiummediastreamstarted"><code>appium:mediaStream.*</code> BiDi events</a>:
 either H.264/HEVC video (optionally with AAC audio) or JPEG frames. Only supported since Android 10
-(Q / API level 29). Subscribe to the <code>appium:mediaStream</code> BiDi module before calling this method, since
-events are only emitted while a client is subscribed. See the <a href="../../guides/media-stream/">Media Streaming guide</a>
+(Q / API level 29). Subscribe to the <code>appium:mediaStream</code> BiDi module before calling this method,
+since events are only emitted while a client is subscribed. See the <a href="../../guides/media-stream/">Media Streaming guide</a>
 for an overview.</p>
-<p>Only one stream of each <code>kind</code> can run in a session, and the device only runs one stream of each kind at
-a time. The stream can be stopped using <a href="#mobile-stopmediastream"><code>mobile: stopMediaStream</code></a>, and is
-stopped automatically when the session ends. Use <a href="#mobile-getmediastreamcapabilities"><code>mobile: getMediaStreamCapabilities</code></a>
+<p>Only one stream of each <code>kind</code> can run in a session, and the device only runs one stream of each
+kind at a time. The stream can be stopped using <a href="#mobile-stopmediastream"><code>mobile: stopMediaStream</code></a>,
+and is stopped automatically when the session ends. Use <a href="#mobile-getmediastreamcapabilities"><code>mobile: getMediaStreamCapabilities</code></a>
 to check what the device supports.</p>
-<p>Available since driver version 10.1.0.</p>
 <h4 id="parameters_6">Parameters<a class="headerlink" href="#parameters_6" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -9631,9 +9621,14 @@ to check what the device supports.</p>
 <td>The BiDi module the events are sent in, <code>appium:mediaStream</code>.</td>
 </tr>
 <tr>
-<td><code>width?</code>, <code>height?</code></td>
+<td><code>width?</code></td>
 <td><code>integer</code></td>
-<td>Frame size. Always set for video, after any scaling to the encoder limits.</td>
+<td>Frame width. Always set for video, after any scaling to the encoder limits.</td>
+</tr>
+<tr>
+<td><code>height?</code></td>
+<td><code>integer</code></td>
+<td>Frame height. Always set for video, after any scaling to the encoder limits.</td>
 </tr>
 <tr>
 <td><code>audio?</code></td>
@@ -9642,18 +9637,17 @@ to check what the device supports.</p>
 </tr>
 </tbody>
 </table>
-<p>A video stream is only considered started once the encoder has produced its first output. The method fails
-if that does not happen in five seconds, for instance because the encoder does not support the requested
-configuration.</p>
+<p>A video stream is only considered started once the encoder has produced its first output. The
+method fails if this does not happen within 5 seconds, for exaxmple, if the encoder does not
+support the requested configuration.</p>
 <h3 id="mobile-stopmediastream"><code>mobile: stopMediaStream</code><a class="headerlink" href="#mobile-stopmediastream" title="Permanent link">&para;</a></h3>
-<p>Stops a stream started by <a href="#mobile-startmediastream"><code>mobile: startMediaStream</code></a>. Stopping a stream that
-has already ended is a no-op.</p>
-<p>Available since driver version 10.1.0.</p>
+<p>Stops a stream started by <a href="#mobile-startmediastream"><code>mobile: startMediaStream</code></a>. Stopping a stream
+that has already ended is a no-op.</p>
 <h4 id="parameters_7">Parameters<a class="headerlink" href="#parameters_7" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
 <tr>
-<th><div style="width:7em">Name</div></th>
+<th>Name</th>
 <th>Type</th>
 <th>Description</th>
 </tr>
@@ -9670,7 +9664,6 @@ has already ended is a no-op.</p>
 <p><code>null</code></p>
 <h3 id="mobile-getmediastreamcapabilities"><code>mobile: getMediaStreamCapabilities</code><a class="headerlink" href="#mobile-getmediastreamcapabilities" title="Permanent link">&para;</a></h3>
 <p>Reports whether media streaming works on the device and which video codecs it can encode.</p>
-<p>Available since driver version 10.1.0.</p>
 <h4 id="response_16">Response<a class="headerlink" href="#response_16" title="Permanent link">&para;</a></h4>
 <p>An object with the following properties:</p>
 <table>
@@ -9719,7 +9712,6 @@ has already ended is a no-op.</p>
 API. Only supported since Android 10 (Q / API level 29). Recording can be stopped using the
 <a href="#mobile-stopmediaprojectionrecording"><code>mobile: stopMediaProjectionRecording</code></a>
 execute method.</p>
-<p>Available since driver version 2.7.0.</p>
 <h4 id="parameters_8">Parameters<a class="headerlink" href="#parameters_8" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -9760,7 +9752,6 @@ either returning its payload or uploading it to a remote location. Only supporte
 (Q / API level 29).</p>
 <p>If the recording process is not running, but another recording has previously finished, its data is
 used instead. If no previous recording was found, an error is thrown.</p>
-<p>Available since driver version 2.7.0.</p>
 <h4 id="parameters_9">Parameters<a class="headerlink" href="#parameters_9" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -9809,7 +9800,7 @@ used instead. If no previous recording was found, an error is thrown.</p>
 <tr>
 <td><code>uploadTimeout?</code></td>
 <td><code>integer</code></td>
-<td>Maximum timeout for uploading the file. Set to <code>240000</code> (4 minutes) by default. Available since driver version 2.21.1.</td>
+<td>Maximum timeout for uploading the file. Set to <code>240000</code> (4 minutes) by default.</td>
 </tr>
 </tbody>
 </table>
@@ -9819,13 +9810,11 @@ set</p>
 <h3 id="mobile-ismediaprojectionrecordingrunning"><code>mobile: isMediaProjectionRecordingRunning</code><a class="headerlink" href="#mobile-ismediaprojectionrecordingrunning" title="Permanent link">&para;</a></h3>
 <p>Determines whether a Media Projection-based recording is currently active. Only supported since
 Android 10 (Q / API level 29).</p>
-<p>Available since driver version 2.7.0.</p>
 <h4 id="response_19">Response<a class="headerlink" href="#response_19" title="Permanent link">&para;</a></h4>
 <p><code>boolean</code> - <code>true</code> if recording is active, otherwise <code>false</code></p>
 <h3 id="mobile-lock"><code>mobile: lock</code><a class="headerlink" href="#mobile-lock" title="Permanent link">&para;</a></h3>
 <p>Locks the device and optionally unlocks it after a specified duration. Only simple (e.g. without a
 password) locks are supported.</p>
-<p>Available since driver version 2.23.4.</p>
 <h4 id="parameters_10">Parameters<a class="headerlink" href="#parameters_10" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -9884,7 +9873,6 @@ for more details.</p>
 <p><code>null</code></p>
 <h3 id="mobile-islocked"><code>mobile: isLocked</code><a class="headerlink" href="#mobile-islocked" title="Permanent link">&para;</a></h3>
 <p>Determines whether the device is locked.</p>
-<p>Available since driver version 2.23.0.</p>
 <h4 id="response_22">Response<a class="headerlink" href="#response_22" title="Permanent link">&para;</a></h4>
 <p><code>boolean</code> - <code>true</code> if the device is locked, otherwise <code>false</code></p>
 <h3 id="mobile-getdevicetime"><code>mobile: getDeviceTime</code><a class="headerlink" href="#mobile-getdevicetime" title="Permanent link">&para;</a></h3>
@@ -9977,7 +9965,6 @@ The <code>isRemoved</code> flag is set to <code>true</code> for dismissed notifi
 <h3 id="mobile-statusbar"><code>mobile: statusBar</code><a class="headerlink" href="#mobile-statusbar" title="Permanent link">&para;</a></h3>
 <p>Performs the specified command on the system status bar. Calls <code>adb shell cmd statusbar</code> under the
 hood. Only supported since Android 8 (Oreo / API level 26).</p>
-<p>Available since driver version 2.23.0.</p>
 <h4 id="parameters_14">Parameters<a class="headerlink" href="#parameters_14" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -10043,7 +10030,6 @@ hood. Only supported since Android 8 (Oreo / API level 26).</p>
 <p><code>string</code> - output of the requested status bar command. Could be empty</p>
 <h3 id="mobile-getconnectivity"><code>mobile: getConnectivity</code><a class="headerlink" href="#mobile-getconnectivity" title="Permanent link">&para;</a></h3>
 <p>Retrieves the state of one or more connectivity-related system services.</p>
-<p>Available since driver version 2.23.0.</p>
 <h4 id="parameters_15">Parameters<a class="headerlink" href="#parameters_15" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -10066,7 +10052,6 @@ hood. Only supported since Android 8 (Oreo / API level 26).</p>
 <h3 id="mobile-setconnectivity"><code>mobile: setConnectivity</code><a class="headerlink" href="#mobile-setconnectivity" title="Permanent link">&para;</a></h3>
 <p>Sets the state of one or more connectivity-related system services. On real devices, switching WiFi
 only works reliably since Android 11 (R / API level 30).</p>
-<p>Available since driver version 2.23.0.</p>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p>Using this method may result in Android terminating/disconnecting the Espresso server app on
@@ -10108,7 +10093,6 @@ of its service remains unchanged.</p>
 <h3 id="mobile-bluetooth"><code>mobile: bluetooth</code><a class="headerlink" href="#mobile-bluetooth" title="Permanent link">&para;</a></h3>
 <p>Performs the specified action on the Android system Bluetooth adapter. An error is thrown if the
 device under test does not have a Bluetooth adapter.</p>
-<p>Available since driver version 2.40.0.</p>
 <h4 id="parameters_17">Parameters<a class="headerlink" href="#parameters_17" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -10131,7 +10115,6 @@ device under test does not have a Bluetooth adapter.</p>
 <h3 id="mobile-nfc"><code>mobile: nfc</code><a class="headerlink" href="#mobile-nfc" title="Permanent link">&para;</a></h3>
 <p>Performs the specified action on the Android system NFC adapter. An error is thrown if the device
 under test does not have a NFC adapter.</p>
-<p>Available since driver version 2.40.0.</p>
 <h4 id="parameters_18">Parameters<a class="headerlink" href="#parameters_18" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -10154,13 +10137,11 @@ under test does not have a NFC adapter.</p>
 <h3 id="mobile-togglegps"><code>mobile: toggleGps</code><a class="headerlink" href="#mobile-togglegps" title="Permanent link">&para;</a></h3>
 <p>Toggles the state of location services (GPS). This functionality only works reliably starting from
 Android 12 (S / API level 31).</p>
-<p>Available since driver version 2.23.0.</p>
 <h4 id="response_31">Response<a class="headerlink" href="#response_31" title="Permanent link">&para;</a></h4>
 <p><code>null</code></p>
 <h3 id="mobile-isgpsenabled"><code>mobile: isGpsEnabled</code><a class="headerlink" href="#mobile-isgpsenabled" title="Permanent link">&para;</a></h3>
 <p>Determines whether location services (GPS) are enabled. This functionality only works reliably
 starting from Android 12 (S / API level 31).</p>
-<p>Available since driver version 2.23.0.</p>
 <h4 id="response_32">Response<a class="headerlink" href="#response_32" title="Permanent link">&para;</a></h4>
 <p><code>boolean</code> - <code>true</code> if GPS services are enabled, otherwise <code>false</code></p>
 <h3 id="mobile-refreshgpscache"><code>mobile: refreshGpsCache</code><a class="headerlink" href="#mobile-refreshgpscache" title="Permanent link">&para;</a></h3>
@@ -10190,7 +10171,6 @@ so this method can be useful if the device location frequently changes.</p>
 <p><code>null</code></p>
 <h3 id="mobile-getgeolocation"><code>mobile: getGeolocation</code><a class="headerlink" href="#mobile-getgeolocation" title="Permanent link">&para;</a></h3>
 <p>Retrieves the current location of the device under test.</p>
-<p>Available since driver version 3.5.0.</p>
 <h4 id="response_34">Response<a class="headerlink" href="#response_34" title="Permanent link">&para;</a></h4>
 <p><code>Location</code> - an object with the following properties:</p>
 <table>
@@ -10221,7 +10201,6 @@ so this method can be useful if the device location frequently changes.</p>
 </table>
 <h3 id="mobile-setgeolocation"><code>mobile: setGeolocation</code><a class="headerlink" href="#mobile-setgeolocation" title="Permanent link">&para;</a></h3>
 <p>Sets the current location of the device under test.</p>
-<p>Available since driver version 3.5.0.</p>
 <h4 id="parameters_20">Parameters<a class="headerlink" href="#parameters_20" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -10250,22 +10229,22 @@ so this method can be useful if the device location frequently changes.</p>
 <tr>
 <td><code>satellites?</code></td>
 <td><code>integer</code></td>
-<td>Number of satellites being tracked. Only supported on emulators. Must be in the range <code>[1, 12]</code>. Available since driver version 4.1.0.</td>
+<td>Number of satellites being tracked. Only supported on emulators. Must be in the range <code>[1, 12]</code>.</td>
 </tr>
 <tr>
 <td><code>speed?</code></td>
 <td><code>float</code></td>
-<td>Current speed in meters per second. Must not be negative. See <a href="https://developer.android.com/reference/android/location/Location#setSpeed(float)"><code>Location.setSpeed</code></a> for more details. Available since driver version 4.1.0.</td>
+<td>Current speed in meters per second. Must not be negative. See <a href="https://developer.android.com/reference/android/location/Location#setSpeed(float)"><code>Location.setSpeed</code></a> for more details.</td>
 </tr>
 <tr>
 <td><code>bearing?</code></td>
 <td><code>float</code></td>
-<td>Current bearing in degrees. Only supported on real devices. Must be in the range <code>[0, 360)</code>. See <a href="https://developer.android.com/reference/android/location/Location#setBearing(float)"><code>Location.setBearing</code></a> for more details. Available since driver version 4.1.0.</td>
+<td>Current bearing in degrees. Only supported on real devices. Must be in the range <code>[0, 360)</code>. See <a href="https://developer.android.com/reference/android/location/Location#setBearing(float)"><code>Location.setBearing</code></a> for more details.</td>
 </tr>
 <tr>
 <td><code>accuracy?</code></td>
 <td><code>float</code></td>
-<td>Current horizontal accuracy in meters. Only supported on real devices. Must not be negative. See <a href="https://developer.android.com/reference/android/location/Location#setAccuracy(float)"><code>Location.setAccuracy</code></a> for more details. Available since driver version 4.1.0.</td>
+<td>Current horizontal accuracy in meters. Only supported on real devices. Must not be negative. See <a href="https://developer.android.com/reference/android/location/Location#setAccuracy(float)"><code>Location.setAccuracy</code></a> for more details.</td>
 </tr>
 </tbody>
 </table>
@@ -10274,13 +10253,11 @@ so this method can be useful if the device location frequently changes.</p>
 <h3 id="mobile-resetgeolocation"><code>mobile: resetGeolocation</code><a class="headerlink" href="#mobile-resetgeolocation" title="Permanent link">&para;</a></h3>
 <p>Resets the current location of the device under test to the default/system one. Only supported on
 real devices.</p>
-<p>Available since driver version 3.5.0.</p>
 <h4 id="response_36">Response<a class="headerlink" href="#response_36" title="Permanent link">&para;</a></h4>
 <p><code>null</code></p>
 <h3 id="mobile-pushfile"><code>mobile: pushFile</code><a class="headerlink" href="#mobile-pushfile" title="Permanent link">&para;</a></h3>
 <p>Pushes data to a file on the device under test. If the target file already exists, its contents
 will be overwritten.</p>
-<p>Available since driver version 2.10.0.</p>
 <h4 id="parameters_21">Parameters<a class="headerlink" href="#parameters_21" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -10307,7 +10284,6 @@ will be overwritten.</p>
 <p><code>null</code></p>
 <h3 id="mobile-pullfile"><code>mobile: pullFile</code><a class="headerlink" href="#mobile-pullfile" title="Permanent link">&para;</a></h3>
 <p>Pulls the contents of a file from the device under test.</p>
-<p>Available since driver version 2.10.0.</p>
 <h4 id="parameters_22">Parameters<a class="headerlink" href="#parameters_22" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -10350,7 +10326,6 @@ will be overwritten.</p>
 <p><code>boolean</code> - <code>true</code> if the file was successfully deleted, <code>false</code> if it does not exist</p>
 <h3 id="mobile-pullfolder"><code>mobile: pullFolder</code><a class="headerlink" href="#mobile-pullfolder" title="Permanent link">&para;</a></h3>
 <p>Pulls the contents of a directory from the device under test.</p>
-<p>Available since driver version 2.10.0.</p>
 <h4 id="parameters_24">Parameters<a class="headerlink" href="#parameters_24" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -10425,12 +10400,10 @@ messages are always added to the start of the array.</p>
 </span></code></pre></div>
 <h3 id="mobile-hidekeyboard"><code>mobile: hideKeyboard</code><a class="headerlink" href="#mobile-hidekeyboard" title="Permanent link">&para;</a></h3>
 <p>Hides the on-screen keyboard. An error is thrown if the keyboard cannot be hidden.</p>
-<p>Available since driver version 2.21.0.</p>
 <h4 id="response_42">Response<a class="headerlink" href="#response_42" title="Permanent link">&para;</a></h4>
 <p><code>boolean</code> - <code>true</code> if the keyboard was successfully hidden, otherwise <code>false</code></p>
 <h3 id="mobile-iskeyboardshown"><code>mobile: isKeyboardShown</code><a class="headerlink" href="#mobile-iskeyboardshown" title="Permanent link">&para;</a></h3>
 <p>Determines whether the on-screen keyboard is shown.</p>
-<p>Available since driver version 2.21.0.</p>
 <h4 id="response_43">Response<a class="headerlink" href="#response_43" title="Permanent link">&para;</a></h4>
 <p><code>boolean</code> - <code>true</code> if the keyboard is shown, otherwise <code>false</code></p>
 <h3 id="mobile-setstylushandwriting"><code>mobile: setStylusHandwriting</code><a class="headerlink" href="#mobile-setstylushandwriting" title="Permanent link">&para;</a></h3>
@@ -10438,7 +10411,6 @@ messages are always added to the start of the array.</p>
 insecure feature must be enabled.</p>
 <p>This functionality can be used to hide a possible system popup titled 'Try out your stylus'. Refer
 to <a href="https://github.com/appium/appium-uiautomator2-driver/issues/909">this ticket</a> for more details.</p>
-<p>Available since driver version 7.1.0.</p>
 <h4 id="parameters_26">Parameters<a class="headerlink" href="#parameters_26" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -10460,14 +10432,12 @@ to <a href="https://github.com/appium/appium-uiautomator2-driver/issues/909">thi
 <p><code>null</code></p>
 <h3 id="mobile-getclipboard"><code>mobile: getClipboard</code><a class="headerlink" href="#mobile-getclipboard" title="Permanent link">&para;</a></h3>
 <p>Retrieves the content of the primary clipboard on the device under test.</p>
-<p>Available since driver version 2.44.0.</p>
 <h4 id="response_45">Response<a class="headerlink" href="#response_45" title="Permanent link">&para;</a></h4>
 <p><code>string</code> - the clipboard content as a Base64-encoded string. An empty string is returned if the
 clipboard contains no data.</p>
 <h3 id="mobile-setclipboard"><code>mobile: setClipboard</code><a class="headerlink" href="#mobile-setclipboard" title="Permanent link">&para;</a></h3>
 <p>Sets the contents of the primary device clipboard. Calls <a href="https://developer.android.com/reference/android/content/ClipboardManager#setPrimaryClip(android.content.ClipData)"><code>ClipboardManager.setPrimaryClip()</code></a>
 under the hood.</p>
-<p>Available since driver version 2.44.0.</p>
 <h4 id="parameters_27">Parameters<a class="headerlink" href="#parameters_27" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -10501,7 +10471,6 @@ under the hood.</p>
 <p>Emulates a single key press of the specified key. Creates a new <a href="https://developer.android.com/reference/android/view/KeyEvent#KeyEvent(long,%20long,%20int,%20int,%20int,%20int,%20int,%20int,%20int)"><code>KeyEvent</code></a>
 and passes it to <a href="https://developer.android.com/reference/androidx/test/espresso/UiController#injectKeyEvent(android.view.KeyEvent)"><code>UiController.injectKeyEvent()</code></a>
 under the hood.</p>
-<p>Available since driver version 2.23.3.</p>
 <h4 id="parameters_28">Parameters<a class="headerlink" href="#parameters_28" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -10557,12 +10526,11 @@ sensor with a 2g range) cannot be triggered.</p>
 <p>This command requires disabling Android's hidden API restrictions. The driver disables them by
 default, but any related errors are hidden if the <a href="../capabilities/#ignorehiddenapipolicyerror"><code>ignoreHiddenApiPolicyError</code></a>
 capability is set.</p>
-<p>Available since driver version 11.1.0.</p>
 <h4 id="parameters_29">Parameters<a class="headerlink" href="#parameters_29" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
 <tr>
-<th>Name</th>
+<th><div style="width:7em">Name</div></th>
 <th>Type</th>
 <th>Description</th>
 </tr>
@@ -10620,7 +10588,6 @@ Only supported on emulators.</p>
 <p>Sets the specified image as the output of the camera viewfinder. Only supported on emulators.</p>
 <p>This functionality can be useful, for example, when testing QR code scanning functionality in the
 application under test.</p>
-<p>Available since driver version 2.38.3.</p>
 <h4 id="preconditions">Preconditions<a class="headerlink" href="#preconditions" title="Permanent link">&para;</a></h4>
 <p>If this method is used on a newly created or resetted device, it is mandatory to provide a value
 (or an empty map to use its defaults) to the <a href="../capabilities/#injectedimageproperties"><code>appium:injectedImageProperties</code></a>
@@ -10662,7 +10629,6 @@ with the following text:</p>
 <p><code>null</code></p>
 <h3 id="mobile-sendsms"><code>mobile: sendSms</code><a class="headerlink" href="#mobile-sendsms" title="Permanent link">&para;</a></h3>
 <p>Emulates sending an SMS to the specified phone number. Only supported on emulators.</p>
-<p>Available since driver version 2.23.0.</p>
 <h4 id="parameters_32">Parameters<a class="headerlink" href="#parameters_32" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -10689,7 +10655,6 @@ with the following text:</p>
 <p><code>null</code></p>
 <h3 id="mobile-gsmcall"><code>mobile: gsmCall</code><a class="headerlink" href="#mobile-gsmcall" title="Permanent link">&para;</a></h3>
 <p>Emulates a GSM call action for the specified phone number. Only supported on emulators.</p>
-<p>Available since driver version 2.23.0.</p>
 <h4 id="parameters_33">Parameters<a class="headerlink" href="#parameters_33" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -10716,7 +10681,6 @@ with the following text:</p>
 <p><code>null</code></p>
 <h3 id="mobile-gsmsignal"><code>mobile: gsmSignal</code><a class="headerlink" href="#mobile-gsmsignal" title="Permanent link">&para;</a></h3>
 <p>Emulates a change of the GSM signal strength profile. Only supported on emulators.</p>
-<p>Available since driver version 2.23.0.</p>
 <h4 id="parameters_34">Parameters<a class="headerlink" href="#parameters_34" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -10738,7 +10702,6 @@ with the following text:</p>
 <p><code>null</code></p>
 <h3 id="mobile-gsmvoice"><code>mobile: gsmVoice</code><a class="headerlink" href="#mobile-gsmvoice" title="Permanent link">&para;</a></h3>
 <p>Emulates a change of the GSM voice state. Only supported on emulators.</p>
-<p>Available since driver version 2.23.0.</p>
 <h4 id="parameters_35">Parameters<a class="headerlink" href="#parameters_35" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -10760,7 +10723,6 @@ with the following text:</p>
 <p><code>null</code></p>
 <h3 id="mobile-powerac"><code>mobile: powerAc</code><a class="headerlink" href="#mobile-powerac" title="Permanent link">&para;</a></h3>
 <p>Emulates a power state change on the device. Only supported on emulators.</p>
-<p>Available since driver version 2.23.0.</p>
 <h4 id="parameters_36">Parameters<a class="headerlink" href="#parameters_36" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -10782,7 +10744,6 @@ with the following text:</p>
 <p><code>null</code></p>
 <h3 id="mobile-powercapacity"><code>mobile: powerCapacity</code><a class="headerlink" href="#mobile-powercapacity" title="Permanent link">&para;</a></h3>
 <p>Emulates a power capacity change on the device. Only supported on emulators.</p>
-<p>Available since driver version 2.23.0.</p>
 <h4 id="parameters_37">Parameters<a class="headerlink" href="#parameters_37" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -10804,7 +10765,6 @@ with the following text:</p>
 <p><code>null</code></p>
 <h3 id="mobile-networkspeed"><code>mobile: networkSpeed</code><a class="headerlink" href="#mobile-networkspeed" title="Permanent link">&para;</a></h3>
 <p>Emulates a network connection speed mode change. Only supported on emulators.</p>
-<p>Available since driver version 2.23.0.</p>
 <h4 id="parameters_38">Parameters<a class="headerlink" href="#parameters_38" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -10855,7 +10815,6 @@ guide for more details.</p>
 <h3 id="mobile-sensorget"><code>mobile: sensorGet</code><a class="headerlink" href="#mobile-sensorget" title="Permanent link">&para;</a></h3>
 <p>Gets the current value of a specific hardware sensor on the device under test, for example to check
 the result of <a href="#mobile-sensorset"><code>mobile: sensorSet</code></a>. Only supported on emulators.</p>
-<p>Available since driver version 11.0.4.</p>
 <h4 id="parameters_40">Parameters<a class="headerlink" href="#parameters_40" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -10874,15 +10833,14 @@ the result of <a href="#mobile-sensorset"><code>mobile: sensorSet</code></a>. On
 </tbody>
 </table>
 <h4 id="response_59">Response<a class="headerlink" href="#response_59" title="Permanent link">&para;</a></h4>
-<p><code>number[]</code> - the components of the sensor value, for example <code>[0, 9.77631, 0.812349]</code> for
-<code>acceleration</code> (x, y and z in m/s²) or <code>[1013.25]</code> for <code>pressure</code> (hPa)</p>
+<p><code>number[]</code> - the components of the sensor value, for example, <code>[0, 9.77631, 0.812349]</code> for
+<code>acceleration</code> (x, y and z in m/s²), or <code>[1013.25]</code> for <code>pressure</code> (hPa)</p>
 <h3 id="mobile-fingerprint"><code>mobile: fingerprint</code><a class="headerlink" href="#mobile-fingerprint" title="Permanent link">&para;</a></h3>
 <p>Emulates authentication using a virtual fingerprint with the specified ID. Only supported on
 emulators running Android 6 (Marshmallow / API level 23) or later.</p>
 <p>Virtual fingerprints should first be registered by opening the Android fingerprint registration
 settings and running this command with the ID that the fingerprint should be assigned to. Once
 registered, the command and ID can be used in fingerprint authentication prompts.</p>
-<p>Available since driver version 2.23.0.</p>
 <h4 id="parameters_41">Parameters<a class="headerlink" href="#parameters_41" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -10906,7 +10864,6 @@ registered, the command and ID can be used in fingerprint authentication prompts
 <h3 id="mobile-listapps"><code>mobile: listApps</code><a class="headerlink" href="#mobile-listapps" title="Permanent link">&para;</a></h3>
 <p>Retrieves information about installed applications on the device under test. Only supported since
 Android 8 (Oreo / API level 26).</p>
-<p>Available since driver version 6.4.0.</p>
 <h4 id="parameters_42">Parameters<a class="headerlink" href="#parameters_42" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -10928,12 +10885,9 @@ Android 8 (Oreo / API level 26).</p>
 <p><code>Record&lt;string, Record&lt;string, any&gt;&gt;</code> - mapping of package names to their details. The
 <code>versionCode</code> property is only populated for devices running Android 9 (Pie / API level 28) or
 later.</p>
-<p>In Espresso driver versions before 7.0.0, the response is <code>Array&lt;string&gt;</code> - a list of package
-names.</p>
 <h3 id="mobile-isappinstalled"><code>mobile: isAppInstalled</code><a class="headerlink" href="#mobile-isappinstalled" title="Permanent link">&para;</a></h3>
 <p>Determines whether the application with the specified package identifier is installed on the device
 under test.</p>
-<p>Available since driver version 2.10.0.</p>
 <h4 id="parameters_43">Parameters<a class="headerlink" href="#parameters_43" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -10952,7 +10906,7 @@ under test.</p>
 <tr>
 <td><code>user?</code></td>
 <td><code>integer</code> or <code>string</code></td>
-<td>ID of the user for which the app is installed. The <code>current</code> user is used by default. Available since driver version 2.39.0.</td>
+<td>ID of the user for which the app is installed. The <code>current</code> user is used by default.</td>
 </tr>
 </tbody>
 </table>
@@ -10961,7 +10915,6 @@ under test.</p>
 <h3 id="mobile-queryappstate"><code>mobile: queryAppState</code><a class="headerlink" href="#mobile-queryappstate" title="Permanent link">&para;</a></h3>
 <p>Retrieves the state of the application with the specified package identifier on the device under
 test.</p>
-<p>Available since driver version 2.10.0.</p>
 <h4 id="parameters_44">Parameters<a class="headerlink" href="#parameters_44" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -11010,7 +10963,6 @@ test.</p>
 <h3 id="mobile-activateapp"><code>mobile: activateApp</code><a class="headerlink" href="#mobile-activateapp" title="Permanent link">&para;</a></h3>
 <p>Activates the application with the specified package identifier or launches it if necessary, by
 simulating a tap on the app icon on the Android UI.</p>
-<p>Available since driver version 2.10.0.</p>
 <h4 id="parameters_45">Parameters<a class="headerlink" href="#parameters_45" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -11033,7 +10985,6 @@ simulating a tap on the app icon on the Android UI.</p>
 <h3 id="mobile-terminateapp"><code>mobile: terminateApp</code><a class="headerlink" href="#mobile-terminateapp" title="Permanent link">&para;</a></h3>
 <p>Terminates the application with the specified package identifier and waits until its app process
 has stopped.</p>
-<p>Available since driver version 2.10.0.</p>
 <h4 id="parameters_46">Parameters<a class="headerlink" href="#parameters_46" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -11052,7 +11003,7 @@ has stopped.</p>
 <tr>
 <td><code>timeout?</code></td>
 <td><code>integer</code></td>
-<td>Number of milliseconds to wait until the app is terminated. Set to <code>500</code> by default. Since driver version 2.13.0, setting this to <code>0</code> or a negative value skips the app state check.</td>
+<td>Number of milliseconds to wait until the app is terminated. Set to <code>500</code> by default. Setting this to <code>0</code> or a negative value skips the app state check.</td>
 </tr>
 </tbody>
 </table>
@@ -11061,7 +11012,6 @@ has stopped.</p>
 <h3 id="mobile-backgroundapp"><code>mobile: backgroundApp</code><a class="headerlink" href="#mobile-backgroundapp" title="Permanent link">&para;</a></h3>
 <p>Moves the active app to the background and optionally restores it into the foreground after a
 specified duration. The call is blocking.</p>
-<p>Available since driver version 2.23.5.</p>
 <h4 id="parameters_47">Parameters<a class="headerlink" href="#parameters_47" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -11085,7 +11035,6 @@ specified duration. The call is blocking.</p>
 <p>Installs the specified application on the device under test. </p>
 <p>If a newer version of the application was already installed, the <code>INSTALL_FAILED_VERSION_DOWNGRADE</code>
 error may be raised.</p>
-<p>Available since driver version 2.10.0.</p>
 <h4 id="parameters_48">Parameters<a class="headerlink" href="#parameters_48" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -11104,7 +11053,7 @@ error may be raised.</p>
 <tr>
 <td><code>checkVersion?</code></td>
 <td><code>boolean</code></td>
-<td>Whether to skip installation if an identical or newer app version is already installed. Unset by default. Applied before <code>replace</code>. Available since driver version 2.36.0.</td>
+<td>Whether to skip installation if an identical or newer app version is already installed. Unset by default. Applied before <code>replace</code>.</td>
 </tr>
 <tr>
 <td><code>timeout?</code></td>
@@ -11143,7 +11092,6 @@ error may be raised.</p>
 <h3 id="mobile-clearapp"><code>mobile: clearApp</code><a class="headerlink" href="#mobile-clearapp" title="Permanent link">&para;</a></h3>
 <p>Clears all data associated with the application with the specified package identifier: user data,
 cache, and settings. Calls <code>adb shell pm clear &lt;appId&gt;</code> under the hood.</p>
-<p>Available since driver version 2.10.0.</p>
 <h4 id="parameters_49">Parameters<a class="headerlink" href="#parameters_49" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -11165,7 +11113,6 @@ cache, and settings. Calls <code>adb shell pm clear &lt;appId&gt;</code> under t
 <p><code>null</code></p>
 <h3 id="mobile-removeapp"><code>mobile: removeApp</code><a class="headerlink" href="#mobile-removeapp" title="Permanent link">&para;</a></h3>
 <p>Uninstalls the application with the specified package identifier from the device under test.</p>
-<p>Available since driver version 2.10.0.</p>
 <h4 id="parameters_50">Parameters<a class="headerlink" href="#parameters_50" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -11203,7 +11150,6 @@ cache, and settings. Calls <code>adb shell pm clear &lt;appId&gt;</code> under t
 <h3 id="mobile-getappstrings"><code>mobile: getAppStrings</code><a class="headerlink" href="#mobile-getappstrings" title="Permanent link">&para;</a></h3>
 <p>Retrieves string resources for the specified app language. An error is thrown if strings cannot be
 fetched, or no strings exist for the specified language.</p>
-<p>Available since driver version 4.0.0.</p>
 <h4 id="parameters_51">Parameters<a class="headerlink" href="#parameters_51" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -11222,7 +11168,7 @@ fetched, or no strings exist for the specified language.</p>
 <tr>
 <td><code>stringFile?</code></td>
 <td><code>string</code></td>
-<td>Path to the app whose strings should be retrieved. If not specified, the app under test is used. Available since driver version 9.0.7.</td>
+<td>Path to the app whose strings should be retrieved. If not specified, the app under test is used.</td>
 </tr>
 </tbody>
 </table>
@@ -11257,8 +11203,8 @@ fetched, or no strings exist for the specified language.</p>
 <h3 id="mobile-changepermissions"><code>mobile: changePermissions</code><a class="headerlink" href="#mobile-changepermissions" title="Permanent link">&para;</a></h3>
 <p>Changes runtime permissions for a specified application package.</p>
 <p>This function supports two modes, <code>pm</code> and <code>appops</code>, which can be distinguished using the <code>target</code>
-parameter. Use of the <code>appops</code> mode requires driver version 2.13.7 or later, and the
-<a href="../insecure-features/#adb_shell"><code>adb_shell</code></a> insecure feature to be enabled.</p>
+parameter. Use of the <code>appops</code> mode requires the <a href="../insecure-features/#adb_shell"><code>adb_shell</code></a>
+insecure feature to be enabled.</p>
 <h4 id="parameters_53">Parameters<a class="headerlink" href="#parameters_53" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -11295,18 +11241,15 @@ parameter. Use of the <code>appops</code> mode requires driver version 2.13.7 or
 <p><code>null</code></p>
 <h3 id="mobile-getcurrentpackage"><code>mobile: getCurrentPackage</code><a class="headerlink" href="#mobile-getcurrentpackage" title="Permanent link">&para;</a></h3>
 <p>Retrieves the package name of the currently focused app.</p>
-<p>Available since driver version 2.23.0.</p>
 <h4 id="response_73">Response<a class="headerlink" href="#response_73" title="Permanent link">&para;</a></h4>
 <p><code>string</code> - name of the focused app package. Could be <code>null</code></p>
 <h3 id="mobile-getcurrentactivity"><code>mobile: getCurrentActivity</code><a class="headerlink" href="#mobile-getcurrentactivity" title="Permanent link">&para;</a></h3>
 <p>Retrieves the name of the currently focused app activity.</p>
-<p>Available since driver version 2.23.0.</p>
 <h4 id="response_74">Response<a class="headerlink" href="#response_74" title="Permanent link">&para;</a></h4>
 <p><code>string</code> - name of the focused app activity. Could be <code>null</code></p>
 <h3 id="mobile-startactivity"><code>mobile: startActivity</code><a class="headerlink" href="#mobile-startactivity" title="Permanent link">&para;</a></h3>
 <p>Starts the specified app activity. The activity can only be executed in scope of the current app
 package.</p>
-<p>Available since driver version 2.8.0.</p>
 <h4 id="parameters_54">Parameters<a class="headerlink" href="#parameters_54" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -11393,7 +11336,6 @@ under the hood.</p>
 <p><code>string</code> - equal to <code>'true'</code> if the service was successfully stopped</p>
 <h3 id="mobile-broadcast"><code>mobile: broadcast</code><a class="headerlink" href="#mobile-broadcast" title="Permanent link">&para;</a></h3>
 <p>Sends a broadcast Intent to the Android system. Invokes <code>adb shell am broadcast</code> under the hood.</p>
-<p>Available since driver version 2.10.0.</p>
 <h4 id="parameters_57">Parameters<a class="headerlink" href="#parameters_57" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -11588,7 +11530,6 @@ automatically put to sleep). Calls <code>adb shell dumpsys deviceidle</code> und
 since Android 6 (Marshmallow / API level 23).</p>
 <p>Refer to the <a href="https://www.protechtraining.com/blog/post/diving-into-android-m-doze-875">Diving Into Android 'M' Doze</a>
 guide for more details.</p>
-<p>Available since driver version 2.40.0.</p>
 <h4 id="parameters_59">Parameters<a class="headerlink" href="#parameters_59" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -11671,7 +11612,6 @@ Could be empty if no resources have been registered yet.</p>
 under the hood.</p>
 <p>This method can be useful on Compose and native combination screens, where the Espresso API may
 block the UI thread and freeze the app.</p>
-<p>Available since driver version 2.19.0.</p>
 <h4 id="response_84">Response<a class="headerlink" href="#response_84" title="Permanent link">&para;</a></h4>
 <p><code>null</code></p>
 <h3 id="mobile-sendtrimmemory"><code>mobile: sendTrimMemory</code><a class="headerlink" href="#mobile-sendtrimmemory" title="Permanent link">&para;</a></h3>
@@ -11680,7 +11620,6 @@ block the UI thread and freeze the app.</p>
 <p>This functionality can be useful to verify app functionality under different system memory usage
 levels. Refer to the Android <a href="https://developer.android.com/topic/performance/memory">Manage your app's memory</a>
 guide for more details.</p>
-<p>Available since driver version 2.40.0.</p>
 <h4 id="parameters_62">Parameters<a class="headerlink" href="#parameters_62" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -11722,7 +11661,7 @@ include non-webview (e.g. native) contexts.</p>
 <tr>
 <td><code>waitForWebviewMs?</code></td>
 <td><code>integer</code></td>
-<td>Number of milliseconds for how long to retry retrieval of webview data. Set to <code>0</code> by default. Higher values can help prevent ChromeDriver errors such as <code>failed to connect to socket 'localabstract:chrome_devtools_remote'</code>. Refer to <a href="https://github.com/appium/appium/issues/19251">this issue</a> for more details. Available since driver version 2.30.0.</td>
+<td>Number of milliseconds for how long to retry retrieval of webview data. Set to <code>0</code> by default. Higher values can help prevent ChromeDriver errors such as <code>failed to connect to socket 'localabstract:chrome_devtools_remote'</code>. Refer to <a href="https://github.com/appium/appium/issues/19251">this issue</a> for more details.</td>
 </tr>
 </tbody>
 </table>
@@ -11760,7 +11699,6 @@ include non-webview (e.g. native) contexts.</p>
 <p>Retrieves the current ChromeDriver session capabilities. Only supported in a webview context. Can
 be useful for debugging Chrome/webview automation issues and understanding what capabilities are
 being applied to the Chromedriver instance.</p>
-<p>Available since driver version 6.0.7.</p>
 <h4 id="response_87">Response<a class="headerlink" href="#response_87" title="Permanent link">&para;</a></h4>
 <p><code>Record&lt;string, any&gt;</code> - map of current ChromeDriver capabilities, typically consisting of standard
 W3C WebDriver capabilities. The exact structure may depend on the Chrome/ChromeDriver version and
@@ -11867,7 +11805,7 @@ supported in Compose mode (see the <a href="../../guides/compose/">Jetpack Compo
 </thead>
 <tbody>
 <tr>
-<td><code>elementId</code><sup id="fnref:elementid"><a class="footnote-ref" href="#fn:elementid">1</a></sup></td>
+<td><code>elementId</code></td>
 <td><code>string</code></td>
 <td>UDID of the element to perform the swipe on</td>
 </tr>
@@ -11889,7 +11827,7 @@ supported in Compose mode (see the <a href="../../guides/compose/">Jetpack Compo
 </thead>
 <tbody>
 <tr>
-<td><code>elementId</code><sup id="fnref2:elementid"><a class="footnote-ref" href="#fn:elementid">1</a></sup></td>
+<td><code>elementId</code></td>
 <td><code>string</code></td>
 <td>UDID of the element to perform the swipe on</td>
 </tr>
@@ -11931,7 +11869,7 @@ under the hood, depending on the parameters.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>elementId</code><sup id="fnref3:elementid"><a class="footnote-ref" href="#fn:elementid">1</a></sup></td>
+<td><code>elementId</code></td>
 <td><code>string</code></td>
 <td>UDID of the element to perform the action on</td>
 </tr>
@@ -11968,7 +11906,7 @@ under the hood.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>elementId</code><sup id="fnref4:elementid"><a class="footnote-ref" href="#fn:elementid">1</a></sup></td>
+<td><code>elementId</code></td>
 <td><code>string</code></td>
 <td>UDID of the navigation element</td>
 </tr>
@@ -11995,7 +11933,7 @@ under the hood.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>elementId</code><sup id="fnref5:elementid"><a class="footnote-ref" href="#fn:elementid">1</a></sup></td>
+<td><code>elementId</code></td>
 <td><code>string</code></td>
 <td>UDID of the element to tap on</td>
 </tr>
@@ -12042,7 +11980,7 @@ under the hood.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>elementId</code><sup id="fnref6:elementid"><a class="footnote-ref" href="#fn:elementid">1</a></sup></td>
+<td><code>elementId</code></td>
 <td><code>string</code></td>
 <td>UDID of the element to add the animation to</td>
 </tr>
@@ -12075,7 +12013,7 @@ under the hood. Blocks until the drawer is fully open. </p>
 </thead>
 <tbody>
 <tr>
-<td><code>elementId</code><sup id="fnref7:elementid"><a class="footnote-ref" href="#fn:elementid">1</a></sup></td>
+<td><code>elementId</code></td>
 <td><code>string</code></td>
 <td>UDID of the drawer element to open</td>
 </tr>
@@ -12103,7 +12041,7 @@ under the hood. Blocks until the drawer is fully closed. </p>
 </thead>
 <tbody>
 <tr>
-<td><code>elementId</code><sup id="fnref8:elementid"><a class="footnote-ref" href="#fn:elementid">1</a></sup></td>
+<td><code>elementId</code></td>
 <td><code>string</code></td>
 <td>UDID of the drawer element to close</td>
 </tr>
@@ -12130,7 +12068,7 @@ under the hood.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>elementId</code><sup id="fnref9:elementid"><a class="footnote-ref" href="#fn:elementid">1</a></sup></td>
+<td><code>elementId</code></td>
 <td><code>string</code></td>
 <td>UDID of the date picker element</td>
 </tr>
@@ -12167,7 +12105,7 @@ under the hood.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>elementId</code><sup id="fnref10:elementid"><a class="footnote-ref" href="#fn:elementid">1</a></sup></td>
+<td><code>elementId</code></td>
 <td><code>string</code></td>
 <td>UDID of the time picker element</td>
 </tr>
@@ -12224,7 +12162,7 @@ specified element if it is visible.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>elementId</code><sup id="fnref11:elementid"><a class="footnote-ref" href="#fn:elementid">1</a></sup></td>
+<td><code>elementId</code></td>
 <td><code>string</code></td>
 <td>UDID of the input element to dismiss autofill for</td>
 </tr>
@@ -12271,14 +12209,6 @@ application under test.</p>
 <h4 id="response_100">Response<a class="headerlink" href="#response_100" title="Permanent link">&para;</a></h4>
 <p><code>Array&lt;any&gt;</code> - the result of <code>action</code> applied to the found elements. If <code>index</code> is set, the array
 will contain only one entry.</p>
-<div class="footnote">
-<hr />
-<ol>
-<li id="fn:elementid">
-<p>Use <code>element</code> in driver versions earlier than 2.29.0.&#160;<a class="footnote-backref" href="#fnref:elementid" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:elementid" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:elementid" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:elementid" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:elementid" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:elementid" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:elementid" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:elementid" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:elementid" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:elementid" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:elementid" title="Jump back to footnote 1 in the text">&#8617;</a></p>
-</li>
-</ol>
-</div>
 
 
 
@@ -12299,7 +12229,7 @@ will contain only one entry.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 12, 2026 21:57:27 UTC"><span class="timeago" datetime="2026-12-12T21:57:27+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 12, 2026 21:57:27 UTC">2026-12-12</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 20, 2026 15:55:29 UTC"><span class="timeago" datetime="2026-12-20T15:55:29+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 20, 2026 15:55:29 UTC">2026-12-20</span>
   </span>
 
     
