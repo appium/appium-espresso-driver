@@ -602,7 +602,7 @@ related checks. Useful for speeding up session startup if the device already has
 Espresso server app installed. Note that unexpected errors may occur if the Espresso server app is
 not compatible with the driver or the app under test.
 
-Regardless of this value, he installed server app is always subject to simple compatibility checks
+Regardless of this value, the installed server app is always subject to simple compatibility checks
 - however, minor mismatches are treated as warnings, so a session can still be started.
 
 ### forceEspressoRebuild
