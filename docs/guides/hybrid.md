@@ -118,9 +118,8 @@ It may also be necessary to adjust network proxy and firewall settings for the a
 ### W3C Support
 
 Since ChromeDriver version 75, it defaults to using the W3C protocol, while older versions defaulted to
-the Mobile JSON Wire Protocol (MJSONWP).
+the Mobile JSON Wire Protocol (MJSONWP). The Espresso driver only supports W3C, so it enforces older
+ChromeDriver versions to also use W3C.
 
 If you encounter a proxy command error like in [this issue](https://github.com/appium/python-client/issues/234),
-please update your ChromeDriver version. For older Android devices that cannot use newer
-ChromeDrivers, it may also be possible to enforce MJSONWP usage by including `{'w3c': false}` in
-the [`appium:chromeOptions`](../reference/capabilities.md#chromeoptions) capability.
+please update your ChromeDriver version.
