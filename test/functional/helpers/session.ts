@@ -15,7 +15,14 @@ const COMMON_REMOTE_OPTIONS = {
 };
 
 // Known emulator startup flakes (mostly API 29); everything else must fail the test
-const RETRYABLE_STARTUP_ERROR = /Appium Settings app is not running|DeadSystemException/;
+export function isRetryableStartupError(message: string): boolean {
+  return (
+    message.includes('Appium Settings app is not running') ||
+    message.includes('DeadSystemException') ||
+    /Can't find service: settings(?:\s|$)/.test(message) ||
+    message.includes('Activity class {io.appium.settings/io.appium.settings.Settings} does not exist')
+  );
+}
 
 let driver: Browser | null = null;
 
@@ -24,7 +31,7 @@ async function createSession(options: Capabilities.WebdriverIOConfig): Promise<B
     return await remote(options);
   } catch (e) {
     const message = (e as Error).message ?? String(e);
-    if (!RETRYABLE_STARTUP_ERROR.test(message)) {
+    if (!isRetryableStartupError(message)) {
       throw e;
     }
     process.stderr.write(`Retrying the session creation once after an emulator startup error: ${message}\n`);
