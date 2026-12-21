@@ -29,5 +29,8 @@ fun <V : Any> LruCache<String, V>.putBatch(batch: Map<String, V>) {
                 "The other ids are not usable. Consider a narrower selector"
         )
     }
-    batch.entries.take(maxSize()).asReversed().forEach { put(it.key, it.value) }
+    // LruCache locks on itself, so this keeps other requests from interleaving with the batch
+    synchronized(this) {
+        batch.entries.take(maxSize()).asReversed().forEach { put(it.key, it.value) }
+    }
 }
