@@ -1,6 +1,8 @@
 import type {Capabilities} from '@wdio/types';
-import {AsyncLock} from 'asyncbox';
+import {AsyncLock, sleep} from 'asyncbox';
 import {remote, type Browser} from 'webdriverio';
+
+import {getStartupRetryDelay} from '../../session-retry.js';
 
 const SESSION_GUARD = new AsyncLock();
 const HOST = process.env.APPIUM_TEST_SERVER_HOST || '127.0.0.1';
@@ -14,16 +16,6 @@ const COMMON_REMOTE_OPTIONS = {
   strictSelectors: false,
 };
 
-// Known emulator startup flakes (mostly API 29); everything else must fail the test
-export function isRetryableStartupError(message: string): boolean {
-  return (
-    message.includes('Appium Settings app is not running') ||
-    message.includes('DeadSystemException') ||
-    /Can't find service: settings(?:\s|$)/.test(message) ||
-    message.includes('Activity class {io.appium.settings/io.appium.settings.Settings} does not exist')
-  );
-}
-
 let driver: Browser | null = null;
 
 async function createSession(options: Capabilities.WebdriverIOConfig): Promise<Browser> {
@@ -31,10 +23,16 @@ async function createSession(options: Capabilities.WebdriverIOConfig): Promise<B
     return await remote(options);
   } catch (e) {
     const message = (e as Error).message ?? String(e);
-    if (!isRetryableStartupError(message)) {
+    const delayMs = getStartupRetryDelay(message);
+    if (delayMs === null) {
       throw e;
     }
-    process.stderr.write(`Retrying the session creation once after an emulator startup error: ${message}\n`);
+    process.stderr.write(
+      `Retrying session creation once in ${delayMs} ms after an emulator startup error: ${message}\n`,
+    );
+    if (delayMs > 0) {
+      await sleep(delayMs);
+    }
     return await remote(options);
   }
 }
