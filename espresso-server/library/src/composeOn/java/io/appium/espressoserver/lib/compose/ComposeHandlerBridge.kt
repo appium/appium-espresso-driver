@@ -100,9 +100,9 @@ internal object ComposeHandlerBridge {
 
     fun findElements(params: Locator): List<BaseElement> {
         val nodeInteractions = toNodeInteractionsCollection(params)
-        return List(nodeInteractions.fetchSemanticsNodes(false).size) { index ->
-            ComposeElement(nodeInteractions[index])
-        }
+        return ComposeElement.listOf(
+            List(nodeInteractions.fetchSemanticsNodes(false).size) { nodeInteractions[it] },
+        )
     }
 
     fun click(params: AppiumParams) {

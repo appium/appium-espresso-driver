@@ -33,11 +33,13 @@ class FindElements : RequestHandler<Locator, List<BaseElement>> {
         }
 
         // Return as list of Elements
-        return ViewFinder.findAllBy(
-            parentView,
-            params.using ?: throw InvalidSelectorException("Locator strategy cannot be empty"),
-            params.value ?: throw InvalidArgumentException()
-        ).map { EspressoElement(it) }
+        return EspressoElement.listOf(
+            ViewFinder.findAllBy(
+                parentView,
+                params.using ?: throw InvalidSelectorException("Locator strategy cannot be empty"),
+                params.value ?: throw InvalidArgumentException()
+            )
+        )
     }
 
     override fun handleCompose(params: Locator): List<BaseElement> = ComposeHandlerBridge.findElements(params)

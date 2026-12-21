@@ -16,7 +16,6 @@
 
 package io.appium.espressoserver.lib.helpers
 
-import android.util.LruCache
 import android.view.View
 import androidx.test.espresso.Root
 import org.hamcrest.Matcher
@@ -30,10 +29,14 @@ data class ViewState(
 )
 
 object EspressoViewsCache {
-    private val cache = LruCache<String, ViewState>(MAX_CACHE_SIZE)
+    private val cache = ElementCache<ViewState>(MAX_CACHE_SIZE)
 
     fun put(id: String, viewState: ViewState) {
         cache.put(id, viewState)
+    }
+
+    fun putAll(viewStates: Map<String, ViewState>) {
+        cache.putAll(viewStates)
     }
 
     fun get(id: String): ViewState? = cache.get(id)
@@ -41,6 +44,6 @@ object EspressoViewsCache {
     fun has(id: String): Boolean = cache.get(id) != null
 
     fun reset() {
-        cache.evictAll()
+        cache.clear()
     }
 }
