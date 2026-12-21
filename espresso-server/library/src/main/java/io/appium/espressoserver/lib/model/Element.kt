@@ -55,7 +55,7 @@ class EspressoElement private constructor(
     }
 
     companion object {
-        /** Caches all views at once, so none of them evicts another one. */
+        /** Caches all views as one batch. */
         fun listOf(viewStates: List<ViewState>): List<EspressoElement> {
             val cached = viewStates.associateBy { UUID.randomUUID().toString() }
             EspressoViewsCache.putAll(cached)

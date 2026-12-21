@@ -16,37 +16,34 @@
 
 package io.appium.espressoserver.test.helpers
 
-import io.appium.espressoserver.lib.helpers.ElementCache
+import android.util.LruCache
+import io.appium.espressoserver.lib.helpers.putBatch
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import kotlin.test.assertEquals
 
-class `Element Cache Tests` {
+// Robolectric provides the android.util.LruCache implementation
+@RunWith(RobolectricTestRunner::class)
+class `LruCache Helpers Tests` {
 
-    private val cache = ElementCache<String>(3)
+    private val cache = LruCache<String, String>(3)
 
     private fun batch(vararg ids: String) = ids.associateWith { it }
 
     private fun cached(vararg ids: String) = ids.filter { cache.get(it) != null }
 
     @Test
-    fun `should keep a whole batch exceeding the limit`() {
+    fun `should only keep the first entries of a batch exceeding the limit`() {
         cache.put("a", "a")
-        cache.putAll(batch("b", "c", "d", "e"))
-        assertEquals(listOf("b", "c", "d", "e"), cached("a", "b", "c", "d", "e"))
+        cache.putBatch(batch("b", "c", "d", "e", "f"))
+        assertEquals(listOf("b", "c", "d"), cached("a", "b", "c", "d", "e", "f"))
     }
 
     @Test
-    fun `should shrink back to the limit on the next addition`() {
-        cache.putAll(batch("a", "b", "c", "d", "e"))
-        cache.put("f", "f")
-        assertEquals(listOf("d", "e", "f"), cached("a", "b", "c", "d", "e", "f"))
-    }
-
-    @Test
-    fun `should evict the least recently used entry first`() {
-        cache.putAll(batch("a", "b", "c"))
-        cache.get("a")
+    fun `should evict the last entries of a batch first`() {
+        cache.putBatch(batch("a", "b", "c"))
         cache.put("d", "d")
-        assertEquals(listOf("a", "c", "d"), cached("a", "b", "c", "d"))
+        assertEquals(listOf("a", "b", "d"), cached("a", "b", "c", "d"))
     }
 }

@@ -30,7 +30,7 @@ class ComposeElement private constructor(
     }
 
     companion object {
-        /** Caches all nodes at once, so none of them evicts another one. */
+        /** Caches all nodes as one batch. */
         fun listOf(nodes: List<SemanticsNodeInteraction>): List<ComposeElement> {
             val cached = nodes.associateBy { UUID.randomUUID().toString() }
             ComposeViewCache.putAll(cached)
