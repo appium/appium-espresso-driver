@@ -30,11 +30,9 @@ class ComposeElement private constructor(
     }
 
     companion object {
-        /** Caches all nodes as one batch. */
-        fun listOf(nodes: List<SemanticsNodeInteraction>): List<ComposeElement> {
-            val cached = nodes.associateBy { UUID.randomUUID().toString() }
-            ComposeViewCache.putAll(cached)
-            return cached.keys.map { ComposeElement(it) }
-        }
+        /** Caches the nodes as one batch and returns only the ones that fit the cache. */
+        fun listOf(nodes: List<SemanticsNodeInteraction>): List<ComposeElement> =
+            ComposeViewCache.putAll(nodes.associateBy { UUID.randomUUID().toString() })
+                .keys.map { ComposeElement(it) }
     }
 }

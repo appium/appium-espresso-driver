@@ -34,10 +34,16 @@ class `LruCache Helpers Tests` {
     private fun cached(vararg ids: String) = ids.filter { cache.get(it) != null }
 
     @Test
-    fun `should only keep the first entries of a batch exceeding the limit`() {
+    fun `should only keep and return the first entries of a batch exceeding the limit`() {
         cache.put("a", "a")
-        cache.putBatch(batch("b", "c", "d", "e", "f"))
+        val kept = cache.putBatch(batch("b", "c", "d", "e", "f"))
+        assertEquals(listOf("b", "c", "d"), kept.keys.toList())
         assertEquals(listOf("b", "c", "d"), cached("a", "b", "c", "d", "e", "f"))
+    }
+
+    @Test
+    fun `should return the whole batch within the limit`() {
+        assertEquals(listOf("a", "b"), cache.putBatch(batch("a", "b")).keys.toList())
     }
 
     @Test

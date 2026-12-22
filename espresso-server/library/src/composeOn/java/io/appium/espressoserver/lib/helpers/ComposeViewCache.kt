@@ -29,9 +29,9 @@ object ComposeViewCache {
         cache.put(id, composeNode)
     }
 
-    fun putAll(composeNodes: Map<String, SemanticsNodeInteraction>) {
+    /** Returns the cached entries, which are the first ones if there are too many. */
+    fun putAll(composeNodes: Map<String, SemanticsNodeInteraction>): Map<String, SemanticsNodeInteraction> =
         cache.putBatch(composeNodes)
-    }
 
     fun get(id: String?): SemanticsNodeInteraction? = cache.get(id)
 

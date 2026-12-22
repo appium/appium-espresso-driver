@@ -36,9 +36,9 @@ object EspressoViewsCache {
         cache.put(id, viewState)
     }
 
-    fun putAll(viewStates: Map<String, ViewState>) {
+    /** Returns the cached entries, which are the first ones if there are too many. */
+    fun putAll(viewStates: Map<String, ViewState>): Map<String, ViewState> =
         cache.putBatch(viewStates)
-    }
 
     fun get(id: String): ViewState? = cache.get(id)
 

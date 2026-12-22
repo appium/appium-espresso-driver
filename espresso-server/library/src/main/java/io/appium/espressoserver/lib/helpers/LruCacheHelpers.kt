@@ -19,18 +19,20 @@ package io.appium.espressoserver.lib.helpers
 import android.util.LruCache
 
 /**
- * Caches the matches of a single lookup, at most as many as the cache holds.
- * The last matches are evicted first.
+ * Caches the matches of a single lookup, at most as many as the cache holds,
+ * and returns the cached ones. The last matches are evicted first.
  */
-fun <V : Any> LruCache<String, V>.putBatch(batch: Map<String, V>) {
+fun <V : Any> LruCache<String, V>.putBatch(batch: Map<String, V>): Map<String, V> {
     if (batch.size > maxSize()) {
         AndroidLogger.warn(
-            "Found ${batch.size} elements, but only the first ${maxSize()} of them can be cached. " +
-                "The other ids are not usable. Consider a narrower selector"
+            "Found ${batch.size} elements, but only the first ${maxSize()} are returned; " +
+                "use a narrower locator"
         )
     }
+    val kept = batch.entries.take(maxSize())
     // LruCache locks on itself, so this keeps other requests from interleaving with the batch
     synchronized(this) {
-        batch.entries.take(maxSize()).asReversed().forEach { put(it.key, it.value) }
+        kept.asReversed().forEach { put(it.key, it.value) }
     }
+    return kept.associate { it.key to it.value }
 }

@@ -55,12 +55,10 @@ class EspressoElement private constructor(
     }
 
     companion object {
-        /** Caches all views as one batch. */
-        fun listOf(viewStates: List<ViewState>): List<EspressoElement> {
-            val cached = viewStates.associateBy { UUID.randomUUID().toString() }
-            EspressoViewsCache.putAll(cached)
-            return cached.keys.map { EspressoElement(it) }
-        }
+        /** Caches the views as one batch and returns only the ones that fit the cache. */
+        fun listOf(viewStates: List<ViewState>): List<EspressoElement> =
+            EspressoViewsCache.putAll(viewStates.associateBy { UUID.randomUUID().toString() })
+                .keys.map { EspressoElement(it) }
 
         /**
          * Retrieve cached view and return the ViewInteraction
