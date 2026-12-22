@@ -45,11 +45,4 @@ class `LruCache Helpers Tests` {
     fun `should return the whole batch within the limit`() {
         assertEquals(listOf("a", "b"), cache.putBatch(batch("a", "b")).keys.toList())
     }
-
-    @Test
-    fun `should evict the last entries of a batch first`() {
-        cache.putBatch(batch("a", "b", "c"))
-        cache.put("d", "d")
-        assertEquals(listOf("a", "b", "d"), cached("a", "b", "c", "d"))
-    }
 }

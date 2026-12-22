@@ -20,7 +20,7 @@ import android.util.LruCache
 
 /**
  * Caches the matches of a single lookup, at most as many as the cache holds,
- * and returns the cached ones. The last matches are evicted first.
+ * and returns the cached ones.
  */
 fun <V : Any> LruCache<String, V>.putBatch(batch: Map<String, V>): Map<String, V> {
     if (batch.size > maxSize()) {
@@ -32,7 +32,7 @@ fun <V : Any> LruCache<String, V>.putBatch(batch: Map<String, V>): Map<String, V
     val kept = batch.entries.take(maxSize())
     // LruCache locks on itself, so this keeps other requests from interleaving with the batch
     synchronized(this) {
-        kept.asReversed().forEach { put(it.key, it.value) }
+        kept.forEach { put(it.key, it.value) }
     }
     return kept.associate { it.key to it.value }
 }
