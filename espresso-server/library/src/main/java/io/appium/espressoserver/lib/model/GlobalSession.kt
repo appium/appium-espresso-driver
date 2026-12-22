@@ -20,6 +20,7 @@ import io.appium.espressoserver.lib.helpers.AndroidLogger
 import io.appium.espressoserver.lib.helpers.ComposeViewCache
 import io.appium.espressoserver.lib.helpers.EspressoViewsCache
 import io.appium.espressoserver.lib.helpers.extensions.withPermit
+import io.appium.espressoserver.lib.model.settings.ElementsCacheOverflowPolicySetting
 import java.util.*
 import java.util.concurrent.Semaphore
 
@@ -57,6 +58,7 @@ object GlobalSession {
         SESSION_GUARD.withPermit {
             _sessionId = null
             _capabilities = null
+            ElementsCacheOverflowPolicySetting.reset()
             EspressoViewsCache.reset()
             ComposeViewCache.reset()
         }

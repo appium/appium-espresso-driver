@@ -17,5 +17,6 @@
 package io.appium.espressoserver.lib.model.settings
 
 enum class SettingType(var setting: AbstractSetting) {
-    DRIVER(DriverSetting())
+    DRIVER(DriverSetting()),
+    ELEMENTS_CACHE_OVERFLOW_POLICY(ElementsCacheOverflowPolicySetting)
 }

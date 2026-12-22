@@ -17,13 +17,23 @@
 package io.appium.espressoserver.lib.helpers
 
 import android.util.LruCache
+import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
+import io.appium.espressoserver.lib.model.settings.ElementsCacheOverflowPolicySetting
 
 /**
  * Caches the matches of a single lookup, at most as many as the cache holds,
- * and returns the cached ones. The last matches are evicted first.
+ * and returns the cached ones. The last matches are evicted first. Depending on
+ * [ElementsCacheOverflowPolicySetting], more matches are either cut or fail the lookup.
  */
 fun <V : Any> LruCache<String, V>.putBatch(batch: Map<String, V>): Map<String, V> {
     if (batch.size > maxSize()) {
+        if (ElementsCacheOverflowPolicySetting.isThrow) {
+            throw InvalidArgumentException(
+                "Found ${batch.size} elements, but the cache holds only ${maxSize()}. " +
+                    "Use a narrower locator or set the '${ElementsCacheOverflowPolicySetting.name}' " +
+                    "setting to '${ElementsCacheOverflowPolicySetting.TRUNCATE}'"
+            )
+        }
         AndroidLogger.warn(
             "Found ${batch.size} elements, but only the first ${maxSize()} are returned; " +
                 "use a narrower locator"
