@@ -46,17 +46,20 @@ interface BaseElement {
     val element: String
 }
 
-class EspressoElement(viewState: ViewState) : BaseElement {
-    @Suppress("JoinDeclarationAndAssignment")
-    @SerializedName(W3C_ELEMENT_KEY, alternate = [JSONWP_ELEMENT_KEY])
+class EspressoElement private constructor(
+    @field:SerializedName(W3C_ELEMENT_KEY, alternate = [JSONWP_ELEMENT_KEY])
     override val element: String
-
-    init {
-        element = UUID.randomUUID().toString()
+) : BaseElement {
+    constructor(viewState: ViewState) : this(UUID.randomUUID().toString()) {
         EspressoViewsCache.put(element, viewState)
     }
 
     companion object {
+        /** Caches the views as one batch and returns only the ones that fit the cache. */
+        fun listOf(viewStates: List<ViewState>): List<EspressoElement> =
+            EspressoViewsCache.putAll(viewStates.associateBy { UUID.randomUUID().toString() })
+                .keys.map { EspressoElement(it) }
+
         /**
          * Retrieve cached view and return the ViewInteraction
          */

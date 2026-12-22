@@ -21,7 +21,7 @@ import android.view.View
 import androidx.test.espresso.Root
 import org.hamcrest.Matcher
 
-const val MAX_CACHE_SIZE = 500
+const val MAX_CACHE_SIZE = 1024
 
 data class ViewState(
     val view: View,
@@ -35,6 +35,10 @@ object EspressoViewsCache {
     fun put(id: String, viewState: ViewState) {
         cache.put(id, viewState)
     }
+
+    /** Returns the cached entries, which are the first ones if there are too many. */
+    fun putAll(viewStates: Map<String, ViewState>): Map<String, ViewState> =
+        cache.putBatch(viewStates)
 
     fun get(id: String): ViewState? = cache.get(id)
 

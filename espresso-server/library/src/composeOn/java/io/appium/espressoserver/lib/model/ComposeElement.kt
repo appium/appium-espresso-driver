@@ -21,13 +21,18 @@ import com.google.gson.annotations.SerializedName
 import io.appium.espressoserver.lib.helpers.ComposeViewCache
 import java.util.UUID
 
-class ComposeElement(node: SemanticsNodeInteraction) : BaseElement {
-    @Suppress("JoinDeclarationAndAssignment")
-    @SerializedName(W3C_ELEMENT_KEY, alternate = [JSONWP_ELEMENT_KEY])
-    override val element: String
-
-    init {
-        element = UUID.randomUUID().toString()
+class ComposeElement private constructor(
+    @field:SerializedName(W3C_ELEMENT_KEY, alternate = [JSONWP_ELEMENT_KEY])
+    override val element: String,
+) : BaseElement {
+    constructor(node: SemanticsNodeInteraction) : this(UUID.randomUUID().toString()) {
         ComposeViewCache.put(element, node)
+    }
+
+    companion object {
+        /** Caches the nodes as one batch and returns only the ones that fit the cache. */
+        fun listOf(nodes: List<SemanticsNodeInteraction>): List<ComposeElement> =
+            ComposeViewCache.putAll(nodes.associateBy { UUID.randomUUID().toString() })
+                .keys.map { ComposeElement(it) }
     }
 }

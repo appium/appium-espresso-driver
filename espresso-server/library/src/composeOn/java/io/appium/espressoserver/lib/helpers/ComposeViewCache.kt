@@ -19,7 +19,7 @@ package io.appium.espressoserver.lib.helpers
 import android.util.LruCache
 import androidx.compose.ui.test.SemanticsNodeInteraction
 
-const val COMPOSE_VIEW_CACHE_MAX_SIZE = 500
+const val COMPOSE_VIEW_CACHE_MAX_SIZE = 1024
 
 /** Compose does not have stable instances, use locator again. */
 object ComposeViewCache {
@@ -28,6 +28,10 @@ object ComposeViewCache {
     fun put(id: String, composeNode: SemanticsNodeInteraction) {
         cache.put(id, composeNode)
     }
+
+    /** Returns the cached entries, which are the first ones if there are too many. */
+    fun putAll(composeNodes: Map<String, SemanticsNodeInteraction>): Map<String, SemanticsNodeInteraction> =
+        cache.putBatch(composeNodes)
 
     fun get(id: String?): SemanticsNodeInteraction? = cache.get(id)
 
