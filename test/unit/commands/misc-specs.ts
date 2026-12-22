@@ -140,6 +140,28 @@ describe('misc commands', function () {
       assert.match(warn.firstCall.args[0], /unknown setting/);
     });
 
+    it('should reject an unsupported elementsCacheOverflowPolicy without applying the settings', async function () {
+      const update = sandbox.stub(driver.settings, 'update').resolves();
+      for (const value of ['grow', true, '']) {
+        await assert.rejects(
+          driver.updateSettings({elementsCacheOverflowPolicy: value}),
+          /must be one of 'truncate', 'throw'/,
+        );
+      }
+      assert.equal(update.called, false);
+      assert.equal(command.called, false);
+    });
+
+    it('should accept a supported elementsCacheOverflowPolicy regardless of the case', async function () {
+      sandbox.stub(driver.settings, 'update').resolves();
+      await driver.updateSettings({elementsCacheOverflowPolicy: 'THROW'});
+      assert.deepEqual(command.firstCall.args, [
+        '/appium/settings',
+        'POST',
+        {settings: {elementsCacheOverflowPolicy: 'THROW'}},
+      ]);
+    });
+
     it('should merge server settings over driver settings', async function () {
       sandbox.stub(driver.settings, 'getSettings').returns({driver: 'espresso', shared: 'driver'} as any);
       command.resolves({shared: 'server', serverOnly: 1});

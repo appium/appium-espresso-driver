@@ -29,4 +29,4 @@ What a find does if it has more matches than the elements cache holds (`1024`). 
   so every returned element can be used.
 - `throw`: fail the find with `invalid argument`, naming the match count, the cache limit and this setting.
 
-The setting is reset when the session ends.
+Any other value is rejected with `invalid argument`. The setting is reset when the session ends.

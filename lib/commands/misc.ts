@@ -31,6 +31,9 @@ export interface SettingsOptions {
   [key: string]: string | number | boolean;
 }
 
+const ELEMENTS_CACHE_OVERFLOW_POLICY_SETTING = 'elementsCacheOverflowPolicy';
+const ELEMENTS_CACHE_OVERFLOW_POLICIES = ['truncate', 'throw'];
+
 /**
  * Emulates key press event.
  *
@@ -206,11 +209,22 @@ export async function mobileUiautomatorPageSource(this: EspressoDriver): Promise
 
 /**
  * Apply the given settings to the espresso driver and the espresso server.
- * Errors by the espresso server will be printed as log, but it does not return an error message.
+ * Errors by the espresso server will be printed as log, but it does not return an error message,
+ * so the values of the settings known to be validated by the server are checked here.
  * @param settings - Settings object containing key-value pairs of settings to apply
  * @returns Promise that resolves when settings are updated
+ * @throws {errors.InvalidArgumentError} if the value of `elementsCacheOverflowPolicy` is not supported
  */
 export async function updateSettings(this: EspressoDriver, settings: SettingsOptions): Promise<void> {
+  if (ELEMENTS_CACHE_OVERFLOW_POLICY_SETTING in settings) {
+    const policy = settings[ELEMENTS_CACHE_OVERFLOW_POLICY_SETTING];
+    if (typeof policy !== 'string' || !ELEMENTS_CACHE_OVERFLOW_POLICIES.includes(policy.trim().toLowerCase())) {
+      throw new errors.InvalidArgumentError(
+        `The '${ELEMENTS_CACHE_OVERFLOW_POLICY_SETTING}' setting must be one of ` +
+          `${ELEMENTS_CACHE_OVERFLOW_POLICIES.map((x) => `'${x}'`).join(', ')}. Got: '${policy}'`,
+      );
+    }
+  }
   await this.settings.update(settings);
   try {
     await this.espresso.jwproxy.command(`/appium/settings`, 'POST', {settings});
