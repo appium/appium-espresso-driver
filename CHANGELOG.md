@@ -1,3 +1,9 @@
+## [11.4.5](https://github.com/appium/appium-espresso-driver/compare/v11.4.4...v11.4.5) (2026-12-22)
+
+### Bug Fixes
+
+* keep the first found elements cached when a lookup exceeds the cache limit ([#1298](https://github.com/appium/appium-espresso-driver/issues/1298)) ([ab25063](https://github.com/appium/appium-espresso-driver/commit/ab250637e94da441656403d2f05f328dde155fbc))
+
 ## [11.4.4](https://github.com/appium/appium-espresso-driver/compare/v11.4.3...v11.4.4) (2026-12-17)
 
 ### Bug Fixes
