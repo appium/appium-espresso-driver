@@ -109,11 +109,13 @@ class EspressoElement private constructor(
         }
 
         /**
-         * A stale element is not displayed. The outcome must not depend on whether the detached
-         * view has been garbage-collected yet, so both cases are reported as not visible.
+         * A stale element is not displayed. A detached view can still report visible, since
+         * it may keep its layout bounds, so it is checked explicitly (the outcome must not
+         * depend on whether the view has been garbage-collected yet).
          */
         fun isCachedViewVisible(elementId: String?): Boolean = try {
-            ViewElement(getCachedViewStateById(elementId, false).view).isVisible
+            val view = getCachedViewStateById(elementId, false).view
+            view.isShown && ViewElement(view).isVisible
         } catch (e: StaleElementException) {
             false
         }

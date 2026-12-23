@@ -26,6 +26,7 @@ import io.appium.espressoserver.lib.helpers.EspressoViewsCache
 import io.appium.espressoserver.lib.helpers.ViewState
 import io.appium.espressoserver.lib.model.AppiumParams
 import io.appium.espressoserver.lib.model.EspressoElement
+import io.appium.espressoserver.lib.model.ViewElement
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,6 +39,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 class `Espresso Views Cache Tests` {
@@ -109,6 +111,18 @@ class `Espresso Views Cache Tests` {
         assertFailsWith<StaleElementException> { EspressoElement.getCachedViewStateById(id) }
         assertFalse(EspressoElement.isCachedViewVisible(id))
         assertFalse(GetDisplayed().handleEspresso(params(id)))
+    }
+
+    @Test
+    fun `detached view that keeps its layout bounds is not displayed`() {
+        val view = View(RuntimeEnvironment.getApplication()).apply { layout(0, 0, 100, 100) }
+        val id = EspressoElement(ViewState(view)).element
+
+        // Without the explicit check the detached view would be reported as visible
+        assertTrue(ViewElement(view).isVisible)
+        assertFalse(EspressoElement.isCachedViewVisible(id))
+        assertFalse(GetDisplayed().handleEspresso(params(id)))
+        assertEquals("false", GetAttribute().handleInternal(params(id, "visible")))
     }
 
     @Test
