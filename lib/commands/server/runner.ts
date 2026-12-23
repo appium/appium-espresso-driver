@@ -16,6 +16,12 @@ import {ESPRESSO_SERVER_LAUNCH_TIMEOUT_MS, TARGET_PACKAGE_CONTAINER, TEST_APK_PK
 import {findHints, withHints} from './hints.js';
 
 const MAX_OUTPUT_LINES = 500;
+const MAX_ERROR_OUTPUT_LENGTH = 4096;
+
+function withInstrumentationOutput(message: string, output: string): string {
+  const tail = output.trim().slice(-MAX_ERROR_OUTPUT_LENGTH);
+  return tail ? `${message}\nInstrumentation output:\n${tail}` : message;
+}
 
 export interface EspressoRunnerOptions {
   adb: ADB;
@@ -180,7 +186,8 @@ export class EspressoRunner {
    * output first and in the crash buffer of the device (since the given device time) after that.
    */
   private async withFailureHints(message: string, outputLines: string[], since?: string): Promise<string> {
-    let failureText = outputLines.join('\n');
+    const output = outputLines.join('\n');
+    let failureText = output;
     if (since && findHints(failureText).length === 0) {
       try {
         failureText += '\n' + (await this.adb.adbExec(['logcat', '-d', '-b', 'crash', '-T', since]));
@@ -192,7 +199,7 @@ export class EspressoRunner {
     if (result !== message) {
       this.log.warn(result.slice(message.length + 1));
     }
-    return result;
+    return withInstrumentationOutput(result, output);
   }
 
   /**
@@ -377,9 +384,12 @@ export class EspressoRunner {
         async () => {
           if (hasSocketError) {
             throw this.log.errorWithException(
-              `Espresso server has failed to start due to an unexpected exception. ` +
-                `Make sure the 'INTERNET' permission is requested in the Android manifest of your ` +
-                `application under test (<uses-permission android:name="android.permission.INTERNET" />)`,
+              withInstrumentationOutput(
+                `Espresso server has failed to start due to an unexpected exception. ` +
+                  `Make sure the 'INTERNET' permission is requested in the Android manifest of your ` +
+                  `application under test (<uses-permission android:name="android.permission.INTERNET" />)`,
+                outputLines.join('\n'),
+              ),
             );
           } else if (this.jwproxy.instrumentationState.exited) {
             throw this.log.errorWithException(
