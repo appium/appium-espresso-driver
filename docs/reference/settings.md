@@ -29,5 +29,3 @@ Supported values are:
 - `truncate`: log a warning to the device log and return only the first matches that fit the cache,
   so every returned element can be used.
 - `throw`: fail the find with `invalid argument`, naming the match count, the cache limit and this setting.
-
-Any other value is rejected with `invalid argument`.
