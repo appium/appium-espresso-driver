@@ -23,10 +23,11 @@ details.
 | -- | -- |
 | `string` | `truncate` |
 
-What a find does if it has more matches than the elements cache holds (`1024`). Supported values are:
+The behavior of an element find request if it returns more matches than the size of the elements cache (`1024`).
+Supported values are:
 
 - `truncate`: log a warning to the device log and return only the first matches that fit the cache,
   so every returned element can be used.
 - `throw`: fail the find with `invalid argument`, naming the match count, the cache limit and this setting.
 
-Any other value is rejected with `invalid argument`. The setting is reset when the session ends.
+Any other value is rejected with `invalid argument`.
