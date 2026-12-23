@@ -1,3 +1,9 @@
+## [11.5.0](https://github.com/appium/appium-espresso-driver/compare/v11.4.5...v11.5.0) (2026-12-23)
+
+### Features
+
+* log the running Espresso server version and package name ([#1303](https://github.com/appium/appium-espresso-driver/issues/1303)) ([879a20f](https://github.com/appium/appium-espresso-driver/commit/879a20f71f00caeb91fda494dd61bc665df14d8a))
+
 ## [11.4.5](https://github.com/appium/appium-espresso-driver/compare/v11.4.4...v11.4.5) (2026-12-22)
 
 ### Bug Fixes
