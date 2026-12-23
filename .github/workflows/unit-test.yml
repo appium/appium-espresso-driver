@@ -47,8 +47,8 @@ jobs:
       name: Check the architecture
     - run: npm run format:check
       name: Run format check
-    - run: npm run test:node
-      name: Run js unit tests
+    - run: npm run test:coverage
+      name: Run js unit tests with coverage
 
   kotlin_test:
     runs-on: ubuntu-latest
