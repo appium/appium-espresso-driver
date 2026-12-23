@@ -495,6 +495,7 @@ describe('espresso-runner', function () {
     });
 
     it('should create the session and record appPackage when the server reports no packageName', async function () {
+      const info = sandbox.stub(log, 'info');
       const warn = sandbox.stub(log, 'warn');
       const {runner, adb, command} = createRunner({
         ready: true,
@@ -503,6 +504,7 @@ describe('espresso-runner', function () {
       });
 
       await runner.startSession(CAPS);
+      sinon.assert.calledWithExactly(info, `Connected to Espresso server ${DRIVER_VERSION}`);
       sinon.assert.notCalled(warn);
       sinon.assert.calledWith(command, '/session', 'POST');
       sinon.assert.calledWithExactly(adb.shell, [
@@ -516,10 +518,12 @@ describe('espresso-runner', function () {
     });
 
     it('should accept a server with a newer minor version without warnings', async function () {
+      const info = sandbox.stub(log, 'info');
       const warn = sandbox.stub(log, 'warn');
       const {runner, command} = createRunner(status('7.4.0'));
 
       await runner.startSession(CAPS);
+      sinon.assert.calledWithExactly(info, 'Connected to Espresso server 7.4.0 for io.appium.example');
       sinon.assert.notCalled(warn);
       sinon.assert.calledWith(command, '/session', 'POST');
     });
