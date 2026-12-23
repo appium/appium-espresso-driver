@@ -45,6 +45,7 @@ object GlobalSession {
             _sessionId?.let {
                 AndroidLogger.warn("Got request for new session creation while the one " +
                         "is still in progress. Overriding the old session having the id $_sessionId")
+                ElementsCacheOverflowPolicySetting.reset()
                 EspressoViewsCache.reset()
                 ComposeViewCache.reset()
             }
