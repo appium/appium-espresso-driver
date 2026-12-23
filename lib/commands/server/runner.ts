@@ -527,6 +527,11 @@ export class EspressoRunner {
           `application package (${serverPackageName} !== ${this.appPackage}).`,
       );
     }
+    if (serverVersion) {
+      this.log.info(
+        `Connected to Espresso server ${serverVersion}${serverPackageName ? ` for ${serverPackageName}` : ''}`,
+      );
+    }
     return true;
   }
 }
