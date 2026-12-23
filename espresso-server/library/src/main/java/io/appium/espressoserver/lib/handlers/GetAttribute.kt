@@ -22,7 +22,6 @@ import androidx.test.espresso.assertion.LayoutAssertions
 import io.appium.espressoserver.lib.compose.ComposeHandlerBridge
 import io.appium.espressoserver.lib.drivers.DriverContext
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
-import io.appium.espressoserver.lib.handlers.exceptions.StaleElementException
 import io.appium.espressoserver.lib.handlers.exceptions.NotYetImplementedException
 import io.appium.espressoserver.lib.helpers.AndroidLogger
 import io.appium.espressoserver.lib.model.*
@@ -49,8 +48,6 @@ class GetAttribute : RequestHandler<AppiumParams, String?> {
     private fun getEspressoAttribute(elementId: String, attributeName: String): String? {
         val viewElementGetter: () -> ViewElement =
             { ViewElement(EspressoElement.getCachedViewStateById(elementId).view) }
-        val uncheckedViewElementGetter: () -> ViewElement =
-            { ViewElement(EspressoElement.getCachedViewStateById(elementId, false).view) }
         val viewInteractionGetter: () -> ViewInteraction =
             { EspressoElement.getViewInteractionById(elementId) }
         val checkToAttributeValue: (() -> Unit) -> String = {
@@ -79,11 +76,7 @@ class GetAttribute : RequestHandler<AppiumParams, String?> {
             AttributesEnum.LONG_CLICKABLE -> return viewElementGetter().isLongClickable.toString()
             AttributesEnum.PASSWORD -> return viewElementGetter().isPassword.toString()
             AttributesEnum.SELECTED -> return viewElementGetter().isSelected.toString()
-            AttributesEnum.VISIBLE -> return try {
-                uncheckedViewElementGetter().isVisible.toString()
-            } catch (e: StaleElementException) {
-                "false"
-            }
+            AttributesEnum.VISIBLE -> return EspressoElement.isCachedViewVisible(elementId).toString()
             AttributesEnum.BOUNDS -> return viewElementGetter().bounds.toShortString()
             AttributesEnum.RESOURCE_ID -> return viewElementGetter().resourceId
             AttributesEnum.INDEX -> return viewElementGetter().index.toString()

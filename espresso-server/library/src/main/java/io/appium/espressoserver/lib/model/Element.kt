@@ -108,6 +108,20 @@ class EspressoElement private constructor(
             return ViewGetter().getView(onView(withContentDescription(initialContentDescription)))
         }
 
+        /**
+         * A stale element is not displayed. The outcome must not depend on whether the detached
+         * view has been garbage-collected yet, so both cases are reported as not visible.
+         */
+        fun isCachedViewVisible(elementId: String?): Boolean = try {
+            ViewElement(getCachedViewStateById(elementId, false).view).isVisible
+        } catch (e: StaleElementException) {
+            false
+        }
+
+        /**
+         * @param checkStaleness if false, a detached view is returned as is. A view that has been
+         * collected is always reported as stale, since there is nothing to return.
+         */
         @Throws(NoSuchElementException::class, StaleElementException::class)
         fun getCachedViewStateById(elementId: String?, checkStaleness: Boolean = true): ViewState {
             elementId ?: throw InvalidArgumentException("Cannot find 'null' element")
@@ -118,14 +132,12 @@ class EspressoElement private constructor(
                 )
             }
 
-            val resultState = Objects.requireNonNull<ViewState>(
-                EspressoViewsCache.get(elementId)
-            )
+            // The cache holds views weakly, so a collected view is stale by definition
+            val resultState = EspressoViewsCache.get(elementId)
+                ?: throw StaleElementException(elementId)
 
-            // A collected view is stale by definition
-            val cachedView = resultState.viewOrNull ?: throw StaleElementException(elementId)
             // If the cached view is gone, throw stale element exception
-            if (!cachedView.isShown) {
+            if (!resultState.view.isShown) {
                 if (checkStaleness) {
                     throw StaleElementException(elementId)
                 } else {
@@ -137,7 +149,7 @@ class EspressoElement private constructor(
                 charSequenceToNullableString(resultState.initialContentDescription)
                     ?: return resultState
             val currentContentDescription =
-                charSequenceToNullableString(cachedView.contentDescription)
+                charSequenceToNullableString(resultState.view.contentDescription)
             if (currentContentDescription == initialContentDescription) {
                 return resultState
             }
@@ -146,7 +158,7 @@ class EspressoElement private constructor(
                 EspressoViewsCache.put(
                     elementId,
                     ViewState(
-                        lookupOffscreenView(cachedView, initialContentDescription),
+                        lookupOffscreenView(resultState.view, initialContentDescription),
                         rootMatcher = resultState.rootMatcher
                     )
                 )

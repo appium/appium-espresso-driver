@@ -24,33 +24,43 @@ import java.lang.ref.WeakReference
 
 const val MAX_CACHE_SIZE = 1024
 
-/** Holds the view weakly: a detached view must not keep its destroyed Activity alive. */
-class ViewState(
-    view: View,
+data class ViewState(
+    val view: View,
     val initialContentDescription: CharSequence? = view.contentDescription,
     val rootMatcher: Matcher<Root>? = null
-) {
-    private val viewRef = WeakReference(view)
+)
 
-    /** The cached view, or null if it has been garbage-collected (the element is stale) */
-    val viewOrNull: View? get() = viewRef.get()
-
-    val view: View get() = viewRef.get() ?: throw IllegalStateException("The cached view has been collected")
-}
-
+/**
+ * The cache holds views weakly: a detached view must not keep its destroyed Activity alive.
+ * [get] hands out a [ViewState] that holds the view strongly, so the view cannot be collected
+ * while a request is using it.
+ */
 object EspressoViewsCache {
-    private val cache = LruCache<String, ViewState>(MAX_CACHE_SIZE)
+    private class Entry(viewState: ViewState) {
+        private val viewRef = WeakReference(viewState.view)
+        private val initialContentDescription = viewState.initialContentDescription
+        private val rootMatcher = viewState.rootMatcher
+
+        fun toViewState(): ViewState? =
+            viewRef.get()?.let { ViewState(it, initialContentDescription, rootMatcher) }
+    }
+
+    private val cache = LruCache<String, Entry>(MAX_CACHE_SIZE)
 
     fun put(id: String, viewState: ViewState) {
-        cache.put(id, viewState)
+        cache.put(id, Entry(viewState))
     }
 
     /** Returns the cached entries, which are the first ones if there are too many. */
-    fun putAll(viewStates: Map<String, ViewState>): Map<String, ViewState> =
-        cache.putBatch(viewStates)
+    fun putAll(viewStates: Map<String, ViewState>): Map<String, ViewState> {
+        val kept = cache.putBatch(viewStates.mapValues { Entry(it.value) })
+        return kept.mapValues { viewStates.getValue(it.key) }
+    }
 
-    fun get(id: String): ViewState? = cache.get(id)
+    /** @return the cached state, or null if there is no such entry or its view has been collected */
+    fun get(id: String): ViewState? = cache.get(id)?.toViewState()
 
+    /** @return true if there is an entry, even if its view has been collected already */
     fun has(id: String): Boolean = cache.get(id) != null
 
     fun reset() {
