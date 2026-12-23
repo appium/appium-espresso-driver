@@ -22,6 +22,7 @@ import androidx.test.espresso.assertion.LayoutAssertions
 import io.appium.espressoserver.lib.compose.ComposeHandlerBridge
 import io.appium.espressoserver.lib.drivers.DriverContext
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
+import io.appium.espressoserver.lib.handlers.exceptions.StaleElementException
 import io.appium.espressoserver.lib.handlers.exceptions.NotYetImplementedException
 import io.appium.espressoserver.lib.helpers.AndroidLogger
 import io.appium.espressoserver.lib.model.*
@@ -78,7 +79,11 @@ class GetAttribute : RequestHandler<AppiumParams, String?> {
             AttributesEnum.LONG_CLICKABLE -> return viewElementGetter().isLongClickable.toString()
             AttributesEnum.PASSWORD -> return viewElementGetter().isPassword.toString()
             AttributesEnum.SELECTED -> return viewElementGetter().isSelected.toString()
-            AttributesEnum.VISIBLE -> return uncheckedViewElementGetter().isVisible.toString()
+            AttributesEnum.VISIBLE -> return try {
+                uncheckedViewElementGetter().isVisible.toString()
+            } catch (e: StaleElementException) {
+                "false"
+            }
             AttributesEnum.BOUNDS -> return viewElementGetter().bounds.toShortString()
             AttributesEnum.RESOURCE_ID -> return viewElementGetter().resourceId
             AttributesEnum.INDEX -> return viewElementGetter().index.toString()

@@ -122,8 +122,10 @@ class EspressoElement private constructor(
                 EspressoViewsCache.get(elementId)
             )
 
+            // A collected view is stale by definition
+            val cachedView = resultState.viewOrNull ?: throw StaleElementException(elementId)
             // If the cached view is gone, throw stale element exception
-            if (!resultState.view.isShown) {
+            if (!cachedView.isShown) {
                 if (checkStaleness) {
                     throw StaleElementException(elementId)
                 } else {
@@ -135,7 +137,7 @@ class EspressoElement private constructor(
                 charSequenceToNullableString(resultState.initialContentDescription)
                     ?: return resultState
             val currentContentDescription =
-                charSequenceToNullableString(resultState.view.contentDescription)
+                charSequenceToNullableString(cachedView.contentDescription)
             if (currentContentDescription == initialContentDescription) {
                 return resultState
             }
@@ -144,7 +146,7 @@ class EspressoElement private constructor(
                 EspressoViewsCache.put(
                     elementId,
                     ViewState(
-                        lookupOffscreenView(resultState.view, initialContentDescription),
+                        lookupOffscreenView(cachedView, initialContentDescription),
                         rootMatcher = resultState.rootMatcher
                     )
                 )

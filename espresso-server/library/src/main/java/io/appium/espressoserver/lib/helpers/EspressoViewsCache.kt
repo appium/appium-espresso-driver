@@ -20,14 +20,23 @@ import android.util.LruCache
 import android.view.View
 import androidx.test.espresso.Root
 import org.hamcrest.Matcher
+import java.lang.ref.WeakReference
 
 const val MAX_CACHE_SIZE = 1024
 
-data class ViewState(
-    val view: View,
+/** Holds the view weakly: a detached view must not keep its destroyed Activity alive. */
+class ViewState(
+    view: View,
     val initialContentDescription: CharSequence? = view.contentDescription,
     val rootMatcher: Matcher<Root>? = null
-)
+) {
+    private val viewRef = WeakReference(view)
+
+    /** The cached view, or null if it has been garbage-collected (the element is stale) */
+    val viewOrNull: View? get() = viewRef.get()
+
+    val view: View get() = viewRef.get() ?: throw IllegalStateException("The cached view has been collected")
+}
 
 object EspressoViewsCache {
     private val cache = LruCache<String, ViewState>(MAX_CACHE_SIZE)
