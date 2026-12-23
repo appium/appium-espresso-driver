@@ -16,10 +16,24 @@ import {ESPRESSO_SERVER_LAUNCH_TIMEOUT_MS, TARGET_PACKAGE_CONTAINER, TEST_APK_PK
 import {findHints, withHints} from './hints.js';
 
 const MAX_OUTPUT_LINES = 500;
-const MAX_ERROR_OUTPUT_LENGTH = 4096;
+const MAX_STARTUP_OUTPUT_LENGTH = 1024;
+
+// Keep complete recent lines. If the last line alone exceeds the limit, preserve its diagnostic prefix.
+function startupOutputTail(output: string): string {
+  if (output.length <= MAX_STARTUP_OUTPUT_LENGTH) {
+    return output;
+  }
+  const boundary = output.indexOf('\n', output.length - MAX_STARTUP_OUTPUT_LENGTH - 1);
+  if (boundary !== -1) {
+    return output.slice(boundary + 1);
+  }
+  const start = output.lastIndexOf('\n') + 1;
+  const prefix = output.slice(start, start + MAX_STARTUP_OUTPUT_LENGTH - 1);
+  return prefix.replace(/[\uD800-\uDBFF]$/u, '') + '…';
+}
 
 function withInstrumentationOutput(message: string, output: string): string {
-  const tail = output.trim().slice(-MAX_ERROR_OUTPUT_LENGTH);
+  const tail = startupOutputTail(output.trim());
   return tail ? `${message}\nInstrumentation output:\n${tail}` : message;
 }
 

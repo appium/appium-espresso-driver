@@ -450,16 +450,34 @@ describe('espresso-runner', function () {
       adb.shell.resolves('01-01 00:00:00.000');
       adb.adbExec.resolves('private crash details: ViewTreeLifecycleOwner not found');
       instProcess.start.callsFake(async () => {
-        instProcess.emit('output', 'old output' + 'x'.repeat(5000), '');
+        instProcess.emit('output', 'old output' + 'x'.repeat(1010), '');
         instProcess.emit('output', '', 'Process crashed');
         instProcess.emit('exit', 1, null);
       });
       await assert.rejects(runner.startSession(CAPS), (err: Error) => {
         assert.match(err.message, /Hint: .*startup-initializer/);
         assert.doesNotMatch(err.message, /private crash details|old output/);
-        assert.match(err.message, /Instrumentation output:\nx+\nProcess crashed$/);
+        assert.match(err.message, /Instrumentation output:\nProcess crashed$/);
         return true;
       });
+    });
+
+    it('should preserve full lines up to the output limit', async function () {
+      const {runner, instProcess} = createRunner(null);
+      instProcess.start.callsFake(async () => {
+        instProcess.emit('output', 'old line\n' + 'x'.repeat(1020) + '\nend', '');
+        instProcess.emit('exit', 1, null);
+      });
+      await assert.rejects(runner.startSession(CAPS), /Instrumentation output:\nx{1020}\nend$/);
+    });
+
+    it('should shorten a single oversized line without splitting a surrogate pair', async function () {
+      const {runner, instProcess} = createRunner(null);
+      instProcess.start.callsFake(async () => {
+        instProcess.emit('output', '', 'x'.repeat(1022) + '😀end');
+        instProcess.emit('exit', 1, null);
+      });
+      await assert.rejects(runner.startSession(CAPS), /Instrumentation output:\nx{1022}…$/);
     });
 
     it('should include the runner output with the socket error advice', async function () {
