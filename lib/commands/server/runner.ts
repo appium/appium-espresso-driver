@@ -15,6 +15,7 @@ import {ServerBuilder, buildServerSigningConfig, type ServerSigningConfig} from 
 import {ESPRESSO_SERVER_LAUNCH_TIMEOUT_MS, TARGET_PACKAGE_CONTAINER, TEST_APK_PKG} from './constants.js';
 import {findHints, withHints} from './hints.js';
 
+const INTERNET_PERMISSION = 'android.permission.INTERNET';
 const MAX_OUTPUT_LINES = 500;
 
 export interface EspressoRunnerOptions {
@@ -310,10 +311,10 @@ export class EspressoRunner {
   }
 
   private async getSocketErrorMessage(): Promise<string> {
-    const message = 'Espresso server failed to start with a SocketException.';
+    const message = 'Could not connect to the Espresso server. Check the device logcat for details.';
     try {
       const permissions = await this.adb.getReqPermissions(this.appPackage);
-      if (permissions.includes('android.permission.INTERNET')) {
+      if (permissions.includes(INTERNET_PERMISSION)) {
         return message;
       }
     } catch (err: any) {
@@ -321,7 +322,7 @@ export class EspressoRunner {
     }
     return (
       `${message} Make sure the 'INTERNET' permission is requested in the Android manifest of your ` +
-      `application under test (<uses-permission android:name="android.permission.INTERNET" />)`
+      `application under test (<uses-permission android:name="${INTERNET_PERMISSION}" />)`
     );
   }
 

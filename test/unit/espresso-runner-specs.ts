@@ -575,7 +575,11 @@ describe('espresso-runner', function () {
         const proc = new EventEmitter();
         adb.createSubProcess.returns(
           Object.assign(proc, {
-            start: async () => proc.emit('output', '', 'java.net.SocketException: denied'),
+            start: async () => {
+              const line = 'java.net.SocketException: denied';
+              proc.emit('output', '', line);
+              proc.emit('line-stderr', line);
+            },
           }),
         );
         if (permission === 'requested') {
@@ -584,7 +588,7 @@ describe('espresso-runner', function () {
           adb.getReqPermissions.rejects(new Error('dumpsys failed'));
         }
         await assert.rejects(runner.startSession(CAPS), (err: Error) => {
-          assert.match(err.message, /SocketException/);
+          assert.match(err.message, /^Could not connect to the Espresso server/);
           assert.equal(err.message.includes('android.permission.INTERNET'), permission !== 'requested');
           return true;
         });
