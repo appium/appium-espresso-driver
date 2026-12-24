@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {EventEmitter} from 'node:events';
 import {promises as nodeFs} from 'node:fs';
 import path from 'node:path';
 import {describe, it, beforeEach, afterEach} from 'node:test';
@@ -432,6 +433,7 @@ describe('espresso-runner', function () {
       const adb = {
         shell: sandbox.stub().resolves(''),
         createSubProcess: sandbox.stub().returns(instProcess),
+        getReqPermissions: sandbox.stub().resolves([]),
       };
       // A short launch timeout makes a status check regression fail fast instead of waiting 45s
       const runner = createTestRunner(adb, false, 1000);
@@ -449,6 +451,7 @@ describe('espresso-runner', function () {
 
       await runner.startSession(CAPS);
       sinon.assert.notCalled(warn);
+      sinon.assert.notCalled(adb.getReqPermissions);
       sinon.assert.calledWithExactly(command, '/session', 'POST', {
         capabilities: {firstMatch: [CAPS], alwaysMatch: {}},
       });
@@ -565,6 +568,33 @@ describe('espresso-runner', function () {
       sinon.assert.neverCalledWith(command, '/session', 'POST');
       sinon.assert.neverCalledWithMatch(adb.shell, [sinon.match(TARGET_PACKAGE_CONTAINER)]);
     });
+
+    for (const permission of ['requested', 'missing', 'unavailable']) {
+      it(`should tailor socket error advice when INTERNET is ${permission}`, async function () {
+        const {runner, adb} = createRunner(null);
+        const proc = new EventEmitter();
+        adb.createSubProcess.returns(
+          Object.assign(proc, {
+            start: async () => {
+              const line = 'java.net.SocketException: denied';
+              proc.emit('output', '', line);
+              proc.emit('line-stderr', line);
+            },
+          }),
+        );
+        if (permission === 'requested') {
+          adb.getReqPermissions.resolves(['android.permission.INTERNET']);
+        } else if (permission === 'unavailable') {
+          adb.getReqPermissions.rejects(new Error('dumpsys failed'));
+        }
+        await assert.rejects(runner.startSession(CAPS), (err: Error) => {
+          assert.match(err.message, /^Could not connect to the Espresso server/);
+          assert.equal(err.message.includes('android.permission.INTERNET'), permission !== 'requested');
+          return true;
+        });
+        sinon.assert.calledOnceWithExactly(adb.getReqPermissions, 'io.appium.example');
+      });
+    }
 
     it('should reject a server built before the status reported build info', async function () {
       const {runner, command} = createRunner({ready: true, message: 'The server is ready to accept new connections'});

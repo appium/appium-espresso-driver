@@ -15,6 +15,7 @@ import {ServerBuilder, buildServerSigningConfig, type ServerSigningConfig} from 
 import {ESPRESSO_SERVER_LAUNCH_TIMEOUT_MS, TARGET_PACKAGE_CONTAINER, TEST_APK_PKG} from './constants.js';
 import {findHints, withHints} from './hints.js';
 
+const INTERNET_PERMISSION = 'android.permission.INTERNET';
 const MAX_OUTPUT_LINES = 500;
 
 export interface EspressoRunnerOptions {
@@ -309,6 +310,22 @@ export class EspressoRunner {
     await fs.copyFile(apkPath, this.modServerPath);
   }
 
+  private async getSocketErrorMessage(): Promise<string> {
+    const message = 'Could not connect to the Espresso server. Check the device logcat for details.';
+    try {
+      const permissions = await this.adb.getReqPermissions(this.appPackage);
+      if (permissions.includes(INTERNET_PERMISSION)) {
+        return message;
+      }
+    } catch (err: any) {
+      this.log.debug(`Cannot read the requested permissions of '${this.appPackage}': ${err.message}`);
+    }
+    return (
+      `${message} Make sure the 'INTERNET' permission is requested in the Android manifest of your ` +
+      `application under test (<uses-permission android:name="${INTERNET_PERMISSION}" />)`
+    );
+  }
+
   async startSession(caps: StringRecord): Promise<void> {
     await this.cleanupSessionLeftovers();
 
@@ -376,11 +393,7 @@ export class EspressoRunner {
       await waitForCondition(
         async () => {
           if (hasSocketError) {
-            throw this.log.errorWithException(
-              `Espresso server has failed to start due to an unexpected exception. ` +
-                `Make sure the 'INTERNET' permission is requested in the Android manifest of your ` +
-                `application under test (<uses-permission android:name="android.permission.INTERNET" />)`,
-            );
+            throw this.log.errorWithException(await this.getSocketErrorMessage());
           } else if (this.jwproxy.instrumentationState.exited) {
             throw this.log.errorWithException(
               await this.withFailureHints(
