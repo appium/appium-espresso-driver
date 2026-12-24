@@ -276,8 +276,13 @@ class SourceDocument constructor(
             }
         }, { performCleanup() })
 
-    internal fun findViewsByXPath(query: XPathQuery): List<View> =
-        findMatchingNodeIds(query, VIEW_INDEX).map { viewMap.get(it) }
+    /** The views of the matches that are still there, at most [limit] of them */
+    internal fun findViewsByXPath(query: XPathQuery, limit: Int? = null): List<View> =
+        RESOURCES_GUARD.withPermit({
+            toStream().use { xmlStream ->
+                query.evaluate(xmlStream, VIEW_INDEX, limit) { viewMap.get(it) }
+            }
+        }, { performCleanup() })
 
     internal fun findMatchingNodeIds(query: XPathQuery, attributeName: String): List<Int> =
         RESOURCES_GUARD.withPermit({
