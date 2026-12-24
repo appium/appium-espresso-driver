@@ -12,7 +12,7 @@ declare module '../driver.js' {
 // Display 0 (HWC display 0): no identification data
 // SurfaceFlinger prints port, pnpId and displayName only for a display that reports a valid EDID, so
 // displayName is optional. Otherwise the line ends with the reason, e.g. "no identification data".
-const DISPLAY_PATTERN = /^Display\s+(\d+)\s+\(.+display\s+(\d+)\)(?:.+displayName="([^"]*))?/gm;
+const DISPLAY_PATTERN = /^Display\s+(\d+)\s+\(.+?display\s+(\d+)\)(?:.+displayName="([^"]*))?/gm;
 
 /**
  * Retrieves screenshots of each display available to Android.

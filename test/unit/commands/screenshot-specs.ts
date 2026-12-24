@@ -96,6 +96,13 @@ describe('screenshot commands', function () {
       assert.equal(res['4619827259835644673'].name, 'EMU_display_1');
     });
 
+    it('should read the HWC display number and not a similar text in the display name', async function () {
+      shell.resolves('Display 9 (HWC display 1): port=1 pnpId=ABC displayName="(display 0)"\n');
+      assert.deepEqual(await screenshots(), {
+        '9': {id: '9', isDefault: false, name: '(display 0)', payload: Buffer.from('png-9').toString('base64')},
+      });
+    });
+
     it('should reject an unknown display', async function () {
       await assert.rejects(screenshots({displayId: 1}), /is not known/);
       assert.equal(takeScreenshot.called, false);
