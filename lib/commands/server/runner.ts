@@ -14,9 +14,16 @@ import {getPackageInfoSync, getPackageInfo, isPlainObject} from '../../utils/ind
 import {ServerBuilder, buildServerSigningConfig, type ServerSigningConfig} from './builder.js';
 import {ESPRESSO_SERVER_LAUNCH_TIMEOUT_MS, TARGET_PACKAGE_CONTAINER, TEST_APK_PKG} from './constants.js';
 import {findHints, withHints} from './hints.js';
+import {StartupOutput} from './instrumentation-output.js';
 
-const MAX_OUTPUT_CHUNKS = 500;
-const MAX_STARTUP_OUTPUT_LENGTH = 1024;
+const MAX_OUTPUT_LINES = 500;
+
+interface LaunchDiagnostics {
+  lines: string[];
+  excerpt: StartupOutput;
+  hasSocketError: boolean;
+  closed?: Promise<void>;
+}
 
 export interface EspressoRunnerOptions {
   adb: ADB;
@@ -166,6 +173,21 @@ export class EspressoRunner {
     return previousAppPackage !== this.appPackage;
   }
 
+  async deleteSession(): Promise<void> {
+    this.log.debug('Deleting Espresso server session');
+    // rely on jwproxy's intelligence to know what we're talking about and
+    // delete the current session
+    try {
+      await this.jwproxy.command('/', 'DELETE');
+    } catch (err: any) {
+      this.log.warn(`Did not get confirmation Espresso deleteSession worked; Error was: ${err}`);
+    }
+
+    if (this.instProcess?.isRunning) {
+      await this.instProcess.stop();
+    }
+  }
+
   /** Current device time in the format of `logcat -T`, or undefined if it cannot be read. */
   private async getDeviceLogTime(): Promise<string | undefined> {
     try {
@@ -176,12 +198,9 @@ export class EspressoRunner {
     }
   }
 
-  /**
-   * Appends the hints for the known failures to the message. The cause is looked for in the instrumentation
-   * output first and in the crash buffer of the device (since the given device time) after that.
-   */
-  private async withFailureHints(message: string, outputChunks: string[], since?: string): Promise<string> {
-    const output = outputChunks.join('');
+  /** Append known failure hints and a bounded runner excerpt. Only use the crash buffer to find hints. */
+  private async withFailureHints(message: string, diagnostics: LaunchDiagnostics, since?: string): Promise<string> {
+    const output = diagnostics.lines.join('\n');
     let failureText = output;
     if (since && findHints(failureText).length === 0) {
       try {
@@ -194,7 +213,7 @@ export class EspressoRunner {
     if (result !== message) {
       this.log.warn(result.slice(message.length + 1));
     }
-    return appendInstrumentationOutput(result, output);
+    return appendInstrumentationOutput(result, diagnostics.excerpt);
   }
 
   /**
@@ -314,6 +333,29 @@ export class EspressoRunner {
   async startSession(caps: StringRecord): Promise<void> {
     await this.cleanupSessionLeftovers();
 
+    const cmd = this.buildInstrumentationCommand();
+    const {manifestPayload} = await getPackageInfo();
+    this.log.info(`Starting Espresso Server v${manifestPayload.version} with cmd: adb ${cmd.join(' ')}`);
+    const launchTime = await this.getDeviceLogTime();
+    const timer = new timing.Timer().start();
+    const diagnostics = await this.startInstrumentation(cmd);
+    await this.waitForServer(manifestPayload.version, diagnostics, launchTime);
+    this.log.info(
+      `Espresso server is online. ` +
+        `The initialization process took ${timer.getDuration().asMilliSeconds.toFixed(0)}ms`,
+    );
+    this.log.info('Starting the session');
+
+    await this.jwproxy.command('/session', 'POST', {
+      capabilities: {
+        firstMatch: [caps],
+        alwaysMatch: {},
+      },
+    });
+    await this.recordTargetAppPackage();
+  }
+
+  private buildInstrumentationCommand(): string[] {
     const cmd: string[] = [
       'shell',
       'am',
@@ -333,57 +375,58 @@ export class EspressoRunner {
 
     cmd.push(`${TEST_APK_PKG}/androidx.test.runner.AndroidJUnitRunner`);
 
-    const {manifestPayload} = await getPackageInfo();
-    this.log.info(`Starting Espresso Server v${manifestPayload.version} with cmd: adb ${cmd.join(' ')}`);
+    return cmd;
+  }
 
-    let hasSocketError = false;
-    const outputChunks: string[] = [];
-    let previousStream: string | undefined;
-    let carry = '';
-    // Crashes that happened before this moment are not related to the launch
-    const launchTime = await this.getDeviceLogTime();
-    // start the instrumentation process
-    this.jwproxy.instrumentationState = {
-      exited: false,
-      crashed: false,
-    };
-    this.instProcess = this.adb.createSubProcess(cmd);
-    this.instProcess.on('exit', (code: number | null, signal: string | null) => {
+  private async startInstrumentation(cmd: string[]): Promise<LaunchDiagnostics> {
+    const diagnostics: LaunchDiagnostics = {lines: [], excerpt: new StartupOutput(), hasSocketError: false};
+    const state: InstrumentationState = {exited: false, crashed: false};
+    this.jwproxy.instrumentationState = state;
+    const proc = this.adb.createSubProcess(cmd);
+    this.instProcess = proc;
+    proc.once('exit', (code: number | null, signal: string | null) => {
       this.log.info(`Instrumentation process exited with code ${code} from signal ${signal}`);
-      this.jwproxy.instrumentationState.exited = true;
+      state.exited = true;
     });
-    this.instProcess.on('output', (stdout: string, stderr: string) => {
-      const chunk = stdout || stderr;
-      const stream = stdout ? 'stdout' : 'stderr';
-      // A data event may contain multiple lines or just part of one. Separate independent streams only.
-      const separate =
-        previousStream && previousStream !== stream && !outputChunks.at(-1)?.endsWith('\n') && !chunk.startsWith('\n');
-      outputChunks.push(separate ? `\n${chunk}` : chunk);
-      // Match failure markers even when a read ends halfway through one.
-      const diagnostic = (previousStream === stream ? carry : '') + chunk;
-      carry = diagnostic.slice(1 - 'java.net.SocketException'.length);
-      previousStream = stream;
-      if (chunk.trim()) {
-        this.log.debug(`[Instrumentation] ${chunk.trim()}`);
-      }
-      if (outputChunks.length > MAX_OUTPUT_CHUNKS) {
-        outputChunks.shift();
-      }
-      // A 'SocketException' indicates that we couldn't connect to the Espresso server,
-      // because the INTERNET permission is not set
-      if (diagnostic.toLowerCase().includes('java.net.socketexception')) {
-        hasSocketError = true;
-      } else if (diagnostic.includes('Process crashed')) {
-        this.jwproxy.instrumentationState.crashed = true;
-      }
-    });
+    for (const stream of ['stdout', 'stderr']) {
+      proc.on(`line-${stream}`, (line: string) => {
+        if (!line.trim()) {
+          return;
+        }
+        this.log.debug(`[Instrumentation] ${line.trim()}`);
+        state.crashed ||= line.includes('Process crashed');
+        diagnostics.hasSocketError ||= /java\.net\.SocketException/i.test(line);
+        diagnostics.excerpt.add(line);
+        diagnostics.lines.push(line);
+        if (diagnostics.lines.length > MAX_OUTPUT_LINES) {
+          diagnostics.lines.shift();
+        }
+      });
+    }
+    const started = proc.start(0);
+    const child = proc.proc;
+    if (child) {
+      diagnostics.closed = new Promise<void>((resolve) => child.once('close', () => resolve()));
+    }
+    await started;
+    return diagnostics;
+  }
 
-    const timer = new timing.Timer().start();
-    await this.instProcess.start(0);
+  private async waitForServer(
+    driverVersion: string,
+    diagnostics: LaunchDiagnostics,
+    launchTime?: string,
+  ): Promise<void> {
     this.log.info(`Waiting up to ${this.serverLaunchTimeout}ms for Espresso server to be online`);
+    const timeout = new Error('Espresso server launch timed out');
     try {
       await waitForCondition(
         async () => {
+          // A final line without a newline is delivered on stream end, possibly after exit.
+          if (this.jwproxy.instrumentationState.exited && diagnostics.closed) {
+            await Promise.race([diagnostics.closed, sleep(250)]);
+          }
+          const {hasSocketError} = diagnostics;
           if (hasSocketError) {
             throw this.log.errorWithException(
               `Espresso server has failed to start due to an unexpected exception. ` +
@@ -395,7 +438,7 @@ export class EspressoRunner {
               await this.withFailureHints(
                 `Espresso server process has been unexpectedly terminated. ` +
                   `Check the Appium server log and the logcat output for more details`,
-                outputChunks,
+                diagnostics,
                 launchTime,
               ),
             );
@@ -406,56 +449,25 @@ export class EspressoRunner {
           } catch {
             return false;
           }
-          return await this._verifyServerStatus(manifestPayload.version, serverStatus);
+          return await this._verifyServerStatus(driverVersion, serverStatus);
         },
-        {
-          waitMs: this.serverLaunchTimeout,
-          intervalMs: 500,
-        },
+        {waitMs: this.serverLaunchTimeout, intervalMs: 500, error: timeout},
       );
-    } catch (e: any) {
-      if (hasSocketError) {
-        e.message = appendInstrumentationOutput(e.message, outputChunks.join(''));
-      } else if (/Condition unmet/.test(e.message)) {
+    } catch (err) {
+      if (err === timeout) {
         throw this.log.errorWithException(
           await this.withFailureHints(
-            `Timed out waiting for Espresso server to be ` +
-              `online within ${this.serverLaunchTimeout}ms. The timeout value could be ` +
-              `customized using 'espressoServerLaunchTimeout' capability`,
-            outputChunks,
+            `Timed out waiting for Espresso server to be online within ${this.serverLaunchTimeout}ms. ` +
+              `The timeout value could be customized using 'espressoServerLaunchTimeout' capability`,
+            diagnostics,
             launchTime,
           ),
         );
       }
-      throw e;
-    }
-    this.log.info(
-      `Espresso server is online. ` +
-        `The initialization process took ${timer.getDuration().asMilliSeconds.toFixed(0)}ms`,
-    );
-    this.log.info('Starting the session');
-
-    await this.jwproxy.command('/session', 'POST', {
-      capabilities: {
-        firstMatch: [caps],
-        alwaysMatch: {},
-      },
-    });
-    await this.recordTargetAppPackage();
-  }
-
-  async deleteSession(): Promise<void> {
-    this.log.debug('Deleting Espresso server session');
-    // rely on jwproxy's intelligence to know what we're talking about and
-    // delete the current session
-    try {
-      await this.jwproxy.command('/', 'DELETE');
-    } catch (err: any) {
-      this.log.warn(`Did not get confirmation Espresso deleteSession worked; Error was: ${err}`);
-    }
-
-    if (this.instProcess?.isRunning) {
-      await this.instProcess.stop();
+      if (diagnostics.hasSocketError && err instanceof Error) {
+        err.message = appendInstrumentationOutput(err.message, diagnostics.excerpt);
+      }
+      throw err;
     }
   }
 
@@ -594,32 +606,8 @@ function getTestServerRoot(): string {
   return testServerRoot;
 }
 
-/** Keep up to 1024 characters of whole lines. Shorten an oversized line only if no complete line fits. */
-function getStartupOutputTail(output: string): string {
-  if (output.length <= MAX_STARTUP_OUTPUT_LENGTH) {
-    return output;
-  }
-  const lines = output.split('\n');
-  let tail = '';
-  for (let i = lines.length - 1; i >= 0; i--) {
-    const line = lines[i];
-    if (line.length > MAX_STARTUP_OUTPUT_LENGTH) {
-      continue;
-    }
-    if (tail.length + line.length + 1 > MAX_STARTUP_OUTPUT_LENGTH && tail) {
-      break;
-    }
-    tail = tail ? `${line}\n${tail}` : line;
-  }
-  if (tail) {
-    return tail;
-  }
-  const prefix = lines[lines.length - 1].slice(0, MAX_STARTUP_OUTPUT_LENGTH - 1);
-  return prefix.replace(/[\uD800-\uDBFF]$/u, '') + '…';
-}
-
-/** Append up to 1024 characters of runner output, preferring complete lines. */
-function appendInstrumentationOutput(message: string, output: string): string {
-  const tail = getStartupOutputTail(output.trim());
-  return tail ? `${message}\nInstrumentation output:\n${tail}` : message;
+/** Append up to 1024 characters of runner output, prioritizing the exception chain and recent lines. */
+function appendInstrumentationOutput(message: string, excerpt: StartupOutput): string {
+  const output = excerpt.toString();
+  return output ? `${message}\nInstrumentation output:\n${output}` : message;
 }
