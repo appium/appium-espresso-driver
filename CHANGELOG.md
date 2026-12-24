@@ -1,3 +1,9 @@
+## [11.7.0](https://github.com/appium/appium-espresso-driver/compare/v11.6.2...v11.7.0) (2026-12-24)
+
+### Features
+
+* limit the time and memory of an XPath 2.0 query ([#1307](https://github.com/appium/appium-espresso-driver/issues/1307)) ([0125c41](https://github.com/appium/appium-espresso-driver/commit/0125c4132639a26eac27f0289ee6c2bea74f9c7e))
+
 ## [11.6.2](https://github.com/appium/appium-espresso-driver/compare/v11.6.1...v11.6.2) (2026-12-24)
 
 ### Bug Fixes
