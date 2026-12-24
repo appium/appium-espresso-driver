@@ -1,3 +1,9 @@
+## [11.6.0](https://github.com/appium/appium-espresso-driver/compare/v11.5.0...v11.6.0) (2026-12-24)
+
+### Features
+
+* add the elementsCacheOverflowPolicy setting ([#1301](https://github.com/appium/appium-espresso-driver/issues/1301)) ([b2e11c3](https://github.com/appium/appium-espresso-driver/commit/b2e11c3973673d42b63ab1471d4474fa7de2eeca))
+
 ## [11.5.0](https://github.com/appium/appium-espresso-driver/compare/v11.4.5...v11.5.0) (2026-12-23)
 
 ### Features
