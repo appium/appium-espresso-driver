@@ -15,27 +15,8 @@ import {ServerBuilder, buildServerSigningConfig, type ServerSigningConfig} from 
 import {ESPRESSO_SERVER_LAUNCH_TIMEOUT_MS, TARGET_PACKAGE_CONTAINER, TEST_APK_PKG} from './constants.js';
 import {findHints, withHints} from './hints.js';
 
-const MAX_OUTPUT_LINES = 500;
+const MAX_OUTPUT_CHUNKS = 500;
 const MAX_STARTUP_OUTPUT_LENGTH = 1024;
-
-// Keep complete recent lines. If the last line alone exceeds the limit, preserve its diagnostic prefix.
-function startupOutputTail(output: string): string {
-  if (output.length <= MAX_STARTUP_OUTPUT_LENGTH) {
-    return output;
-  }
-  const boundary = output.indexOf('\n', output.length - MAX_STARTUP_OUTPUT_LENGTH - 1);
-  if (boundary !== -1) {
-    return output.slice(boundary + 1);
-  }
-  const start = output.lastIndexOf('\n') + 1;
-  const prefix = output.slice(start, start + MAX_STARTUP_OUTPUT_LENGTH - 1);
-  return prefix.replace(/[\uD800-\uDBFF]$/u, '') + '…';
-}
-
-function withInstrumentationOutput(message: string, output: string): string {
-  const tail = startupOutputTail(output.trim());
-  return tail ? `${message}\nInstrumentation output:\n${tail}` : message;
-}
 
 export interface EspressoRunnerOptions {
   adb: ADB;
@@ -199,8 +180,8 @@ export class EspressoRunner {
    * Appends the hints for the known failures to the message. The cause is looked for in the instrumentation
    * output first and in the crash buffer of the device (since the given device time) after that.
    */
-  private async withFailureHints(message: string, outputLines: string[], since?: string): Promise<string> {
-    const output = outputLines.join('\n');
+  private async withFailureHints(message: string, outputChunks: string[], since?: string): Promise<string> {
+    const output = outputChunks.join('');
     let failureText = output;
     if (since && findHints(failureText).length === 0) {
       try {
@@ -213,7 +194,7 @@ export class EspressoRunner {
     if (result !== message) {
       this.log.warn(result.slice(message.length + 1));
     }
-    return withInstrumentationOutput(result, output);
+    return appendInstrumentationOutput(result, output);
   }
 
   /**
@@ -356,7 +337,9 @@ export class EspressoRunner {
     this.log.info(`Starting Espresso Server v${manifestPayload.version} with cmd: adb ${cmd.join(' ')}`);
 
     let hasSocketError = false;
-    const outputLines: string[] = [];
+    const outputChunks: string[] = [];
+    let previousStream: string | undefined;
+    let carry = '';
     // Crashes that happened before this moment are not related to the launch
     const launchTime = await this.getDeviceLogTime();
     // start the instrumentation process
@@ -370,22 +353,27 @@ export class EspressoRunner {
       this.jwproxy.instrumentationState.exited = true;
     });
     this.instProcess.on('output', (stdout: string, stderr: string) => {
-      const line = stdout || stderr;
-      if (!line.trim()) {
-        // Do not print empty lines into the system log
-        return;
+      const chunk = stdout || stderr;
+      const stream = stdout ? 'stdout' : 'stderr';
+      // A data event may contain multiple lines or just part of one. Separate independent streams only.
+      const separate =
+        previousStream && previousStream !== stream && !outputChunks.at(-1)?.endsWith('\n') && !chunk.startsWith('\n');
+      outputChunks.push(separate ? `\n${chunk}` : chunk);
+      // Match failure markers even when a read ends halfway through one.
+      const diagnostic = (previousStream === stream ? carry : '') + chunk;
+      carry = diagnostic.slice(1 - 'java.net.SocketException'.length);
+      previousStream = stream;
+      if (chunk.trim()) {
+        this.log.debug(`[Instrumentation] ${chunk.trim()}`);
       }
-
-      this.log.debug(`[Instrumentation] ${line.trim()}`);
-      outputLines.push(line);
-      if (outputLines.length > MAX_OUTPUT_LINES) {
-        outputLines.shift();
+      if (outputChunks.length > MAX_OUTPUT_CHUNKS) {
+        outputChunks.shift();
       }
       // A 'SocketException' indicates that we couldn't connect to the Espresso server,
       // because the INTERNET permission is not set
-      if (line.toLowerCase().includes('java.net.socketexception')) {
+      if (diagnostic.toLowerCase().includes('java.net.socketexception')) {
         hasSocketError = true;
-      } else if (line.includes('Process crashed')) {
+      } else if (diagnostic.includes('Process crashed')) {
         this.jwproxy.instrumentationState.crashed = true;
       }
     });
@@ -398,19 +386,16 @@ export class EspressoRunner {
         async () => {
           if (hasSocketError) {
             throw this.log.errorWithException(
-              withInstrumentationOutput(
-                `Espresso server has failed to start due to an unexpected exception. ` +
-                  `Make sure the 'INTERNET' permission is requested in the Android manifest of your ` +
-                  `application under test (<uses-permission android:name="android.permission.INTERNET" />)`,
-                outputLines.join('\n'),
-              ),
+              `Espresso server has failed to start due to an unexpected exception. ` +
+                `Make sure the 'INTERNET' permission is requested in the Android manifest of your ` +
+                `application under test (<uses-permission android:name="android.permission.INTERNET" />)`,
             );
           } else if (this.jwproxy.instrumentationState.exited) {
             throw this.log.errorWithException(
               await this.withFailureHints(
                 `Espresso server process has been unexpectedly terminated. ` +
                   `Check the Appium server log and the logcat output for more details`,
-                outputLines,
+                outputChunks,
                 launchTime,
               ),
             );
@@ -429,13 +414,15 @@ export class EspressoRunner {
         },
       );
     } catch (e: any) {
-      if (/Condition unmet/.test(e.message)) {
+      if (hasSocketError) {
+        e.message = appendInstrumentationOutput(e.message, outputChunks.join(''));
+      } else if (/Condition unmet/.test(e.message)) {
         throw this.log.errorWithException(
           await this.withFailureHints(
             `Timed out waiting for Espresso server to be ` +
               `online within ${this.serverLaunchTimeout}ms. The timeout value could be ` +
               `customized using 'espressoServerLaunchTimeout' capability`,
-            outputLines,
+            outputChunks,
             launchTime,
           ),
         );
@@ -605,4 +592,34 @@ function getTestServerRoot(): string {
     testServerRoot = path.join(moduleRoot, 'espresso-server');
   }
   return testServerRoot;
+}
+
+/** Keep up to 1024 characters of whole lines. Shorten an oversized line only if no complete line fits. */
+function getStartupOutputTail(output: string): string {
+  if (output.length <= MAX_STARTUP_OUTPUT_LENGTH) {
+    return output;
+  }
+  const lines = output.split('\n');
+  let tail = '';
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i];
+    if (line.length > MAX_STARTUP_OUTPUT_LENGTH) {
+      continue;
+    }
+    if (tail.length + line.length + 1 > MAX_STARTUP_OUTPUT_LENGTH && tail) {
+      break;
+    }
+    tail = tail ? `${line}\n${tail}` : line;
+  }
+  if (tail) {
+    return tail;
+  }
+  const prefix = lines[lines.length - 1].slice(0, MAX_STARTUP_OUTPUT_LENGTH - 1);
+  return prefix.replace(/[\uD800-\uDBFF]$/u, '') + '…';
+}
+
+/** Append up to 1024 characters of runner output, preferring complete lines. */
+function appendInstrumentationOutput(message: string, output: string): string {
+  const tail = getStartupOutputTail(output.trim());
+  return tail ? `${message}\nInstrumentation output:\n${tail}` : message;
 }

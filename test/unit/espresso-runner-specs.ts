@@ -462,6 +462,28 @@ describe('espresso-runner', function () {
       });
     });
 
+    it('should reassemble chunks without inserting extra line breaks', async function () {
+      const {runner, instProcess} = createRunner(null);
+      instProcess.start.callsFake(async () => {
+        instProcess.emit('output', 'one\ntwo\n', '');
+        instProcess.emit('output', 'Process cra', '');
+        instProcess.emit('output', 'shed', '');
+        instProcess.emit('output', '\n', '');
+        instProcess.emit('output', 'end', '');
+        instProcess.emit('exit', 1, null);
+      });
+      await assert.rejects(runner.startSession(CAPS), /Instrumentation output:\none\ntwo\nProcess crashed\nend$/);
+    });
+
+    it('should retain a complete diagnostic before an oversized dump', async function () {
+      const {runner, instProcess} = createRunner(null);
+      instProcess.start.callsFake(async () => {
+        instProcess.emit('output', 'Process crashed\n' + 'x'.repeat(5000), '');
+        instProcess.emit('exit', 1, null);
+      });
+      await assert.rejects(runner.startSession(CAPS), /Instrumentation output:\nProcess crashed$/);
+    });
+
     it('should preserve full lines up to the output limit', async function () {
       const {runner, instProcess} = createRunner(null);
       instProcess.start.callsFake(async () => {
@@ -483,7 +505,9 @@ describe('espresso-runner', function () {
     it('should include the runner output with the socket error advice', async function () {
       const {runner, instProcess} = createRunner(null);
       instProcess.start.callsFake(async () => {
-        instProcess.emit('output', '', 'java.net.SocketException: denied');
+        instProcess.emit('output', '', 'java.net.Sock');
+        instProcess.emit('output', '', 'etException: den');
+        instProcess.emit('output', '', 'ied');
       });
       await assert.rejects(
         runner.startSession(CAPS),
