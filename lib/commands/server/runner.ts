@@ -309,6 +309,22 @@ export class EspressoRunner {
     await fs.copyFile(apkPath, this.modServerPath);
   }
 
+  private async getSocketErrorMessage(): Promise<string> {
+    const message = 'Espresso server failed to start with a SocketException.';
+    try {
+      const permissions = await this.adb.getReqPermissions(this.appPackage);
+      if (permissions.includes('android.permission.INTERNET')) {
+        return message;
+      }
+    } catch (err: any) {
+      this.log.debug(`Cannot read the requested permissions of '${this.appPackage}': ${err.message}`);
+    }
+    return (
+      `${message} Make sure the 'INTERNET' permission is requested in the Android manifest of your ` +
+      `application under test (<uses-permission android:name="android.permission.INTERNET" />)`
+    );
+  }
+
   async startSession(caps: StringRecord): Promise<void> {
     await this.cleanupSessionLeftovers();
 
@@ -376,11 +392,7 @@ export class EspressoRunner {
       await waitForCondition(
         async () => {
           if (hasSocketError) {
-            throw this.log.errorWithException(
-              `Espresso server has failed to start due to an unexpected exception. ` +
-                `Make sure the 'INTERNET' permission is requested in the Android manifest of your ` +
-                `application under test (<uses-permission android:name="android.permission.INTERNET" />)`,
-            );
+            throw this.log.errorWithException(await this.getSocketErrorMessage());
           } else if (this.jwproxy.instrumentationState.exited) {
             throw this.log.errorWithException(
               await this.withFailureHints(
