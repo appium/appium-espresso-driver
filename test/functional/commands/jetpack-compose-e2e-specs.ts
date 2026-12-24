@@ -37,7 +37,10 @@ describe('Jetpack Compose', {timeout: E2E_TEST_TIMEOUT}, function () {
     await clickableText.click();
 
     await driver.$('=Congratulations! You just clicked the text successfully');
-    assert.deepStrictEqual(await driver.getSettings(), {driver: 'compose'});
+    assert.deepStrictEqual(await driver.getSettings(), {
+      driver: 'compose',
+      elementsCacheOverflowPolicy: 'truncate',
+    });
   });
 
   it('should find element by xpath', async function () {

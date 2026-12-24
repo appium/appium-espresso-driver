@@ -17,17 +17,24 @@
 package io.appium.espressoserver.test.helpers
 
 import android.util.LruCache
+import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.helpers.putBatch
+import io.appium.espressoserver.lib.model.settings.ElementsCacheOverflowPolicySetting
+import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 // Robolectric provides the android.util.LruCache implementation
 @RunWith(RobolectricTestRunner::class)
 class `LruCache Helpers Tests` {
 
     private val cache = LruCache<String, String>(3)
+
+    @After
+    fun resetPolicy() = ElementsCacheOverflowPolicySetting.reset()
 
     private fun batch(vararg ids: String) = ids.associateWith { it }
 
@@ -51,5 +58,19 @@ class `LruCache Helpers Tests` {
         cache.putBatch(batch("a", "b", "c"))
         cache.put("d", "d")
         assertEquals(listOf("a", "b", "d"), cached("a", "b", "c", "d"))
+    }
+
+    @Test
+    fun `should fail a batch exceeding the limit if configured to throw`() {
+        ElementsCacheOverflowPolicySetting.apply("throw")
+        cache.put("a", "a")
+        assertFailsWith<InvalidArgumentException> { cache.putBatch(batch("b", "c", "d", "e")) }
+        assertEquals(listOf("a"), cached("a", "b", "c", "d", "e"))
+    }
+
+    @Test
+    fun `should cache a batch within the limit if configured to throw`() {
+        ElementsCacheOverflowPolicySetting.apply("throw")
+        assertEquals(listOf("a", "b", "c"), cache.putBatch(batch("a", "b", "c")).keys.toList())
     }
 }
