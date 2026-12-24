@@ -9,7 +9,10 @@ declare module '../driver.js' {
 }
 
 // Display 4619827259835644672 (HWC display 0): port=0 pnpId=GGL displayName="EMU_display_0"
-const DISPLAY_PATTERN = /^Display\s+(\d+)\s+\(.+display\s+(\d+)\).+displayName="([^"]*)/gm;
+// Display 0 (HWC display 0): no identification data
+// SurfaceFlinger prints port, pnpId and displayName only for a display that reports a valid EDID, so
+// displayName is optional. Otherwise the line ends with the reason, e.g. "no identification data".
+const DISPLAY_PATTERN = /^Display\s+(\d+)\s+\(.+display\s+(\d+)\)(?:.+displayName="([^"]*))?/gm;
 
 /**
  * Retrieves screenshots of each display available to Android.
@@ -24,7 +27,7 @@ const DISPLAY_PATTERN = /^Display\s+(\d+)\s+\(.+display\s+(\d+)\).+displayName="
  */
 export async function mobileScreenshots(this: EspressoDriver, displayId?: number | string): Promise<ScreenshotsInfo> {
   const displaysInfo = await this.adb.shell(['dumpsys', 'SurfaceFlinger', '--display-id']);
-  const infos: Record<string, {id: string; isDefault: boolean; name: string}> = {};
+  const infos: Record<string, {id: string; isDefault: boolean; name?: string}> = {};
   let match;
   while ((match = DISPLAY_PATTERN.exec(displaysInfo))) {
     infos[match[1]] = {

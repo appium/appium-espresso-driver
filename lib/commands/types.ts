@@ -9,7 +9,8 @@
 export interface ScreenshotsInfo {
   [displayId: string]: {
     id: string;
-    name: string;
+    /** Not set if the display reports no identification data (EDID) */
+    name?: string;
     isDefault: boolean;
     payload: string;
   };
