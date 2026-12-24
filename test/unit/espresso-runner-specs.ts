@@ -7,6 +7,7 @@ import {describe, it, beforeEach, afterEach} from 'node:test';
 import {ADB} from 'appium-adb';
 import {fs, logger} from 'appium/support.js';
 import sinon from 'sinon';
+import {SubProcess} from 'teen_process';
 
 import {TARGET_PACKAGE_CONTAINER, TEST_APK_PKG} from '../../lib/commands/server/constants.js';
 import {EspressoRunner, ServerBuilder} from '../../lib/commands/server/index.js';
@@ -429,9 +430,10 @@ describe('espresso-runner', function () {
     }
 
     function createRunner(serverStatus: unknown) {
-      const instProcess = {on: sandbox.stub(), start: sandbox.stub().resolves(), isRunning: true};
+      const instProcess = Object.assign(new EventEmitter(), {start: sandbox.stub().resolves(), isRunning: true});
       const adb = {
         shell: sandbox.stub().resolves(''),
+        adbExec: sandbox.stub().resolves(''),
         createSubProcess: sandbox.stub().returns(instProcess),
         getReqPermissions: sandbox.stub().resolves([]),
       };
@@ -442,8 +444,124 @@ describe('espresso-runner', function () {
       const command = sandbox
         .stub(runner.jwproxy, 'command')
         .callsFake(async (url: string) => (url === '/status' ? serverStatus : {}));
-      return {runner, adb, command};
+      return {runner, adb, command, instProcess};
     }
+
+    it('should keep crash buffer details out of the instrumentation excerpt', async function () {
+      const {runner, adb, instProcess} = createRunner(null);
+      adb.shell.resolves('01-01 00:00:00.000');
+      adb.adbExec.resolves('private crash details: ViewTreeLifecycleOwner not found');
+      instProcess.start.callsFake(async () => {
+        instProcess.emit('line-stdout', 'old output' + 'x'.repeat(1010));
+        instProcess.emit('line-stderr', 'Process crashed');
+        instProcess.emit('exit', 1, null);
+      });
+      await assert.rejects(runner.startSession(CAPS), (err: Error) => {
+        assert.match(err.message, /Hint: .*startup-initializer/);
+        assert.doesNotMatch(err.message, /private crash details|old output/);
+        assert.match(err.message, /Instrumentation output:\n…\nProcess crashed$/);
+        return true;
+      });
+    });
+
+    it('should preserve an unterminated line across interleaved streams', async function () {
+      const {runner, adb, command} = createRunner(null);
+      const proc = new SubProcess(process.execPath, [
+        '-e',
+        "process.stdout.write('Process cra'); process.stderr.write('other\\n'); setTimeout(() => process.stdout.write('shed'), 10)",
+      ]);
+      adb.createSubProcess.returns(proc);
+      command.rejects(new Error('down'));
+      await assert.rejects(runner.startSession(CAPS), (err: Error) => {
+        assert.match(err.message, /Process crashed/);
+        assert.match(err.message, /other/);
+        return true;
+      });
+      assert.equal(runner.jwproxy.instrumentationState.crashed, true);
+    });
+
+    it('should preserve exception headers, causes and the end of a repeated JUnit trace', async function () {
+      const {runner, instProcess} = createRunner(null);
+      const header = 'INSTRUMENTATION_STATUS: stack=java.lang.NoSuchMethodError: missing method';
+      const cause = 'Caused by: java.lang.IllegalStateException: bad state';
+      const frames = Array.from({length: 30}, (_, i) => '    at org.example.Test.invoke(Test.java:' + i + ')');
+      const trace = [header, ...frames, cause, ...frames];
+      instProcess.start.callsFake(async () => {
+        for (const line of [...trace, ...trace, 'FAILURES!!!']) {
+          instProcess.emit('line-stdout', line);
+        }
+        instProcess.emit('exit', 1, null);
+      });
+      await assert.rejects(runner.startSession(CAPS), (err: Error) => {
+        const output = err.message.split('Instrumentation output:\n')[1];
+        assert.ok(output.startsWith([header, cause, '…'].join('\n')));
+        assert.ok(output.endsWith('FAILURES!!!'));
+        assert.ok(output.length <= 1024);
+        assert.equal(output.split(cause).length, 2);
+        return true;
+      });
+    });
+
+    it('should mark an oversized dump after a complete diagnostic', async function () {
+      const {runner, instProcess} = createRunner(null);
+      instProcess.start.callsFake(async () => {
+        instProcess.emit('line-stdout', 'Process crashed');
+        instProcess.emit('line-stdout', 'x'.repeat(5000));
+        instProcess.emit('exit', 1, null);
+      });
+      await assert.rejects(runner.startSession(CAPS), /Instrumentation output:\nProcess crashed\n…$/);
+    });
+
+    it('should preserve full lines up to the output limit', async function () {
+      const {runner, instProcess} = createRunner(null);
+      instProcess.start.callsFake(async () => {
+        instProcess.emit('line-stdout', 'x'.repeat(1020));
+        instProcess.emit('line-stdout', 'end');
+        instProcess.emit('exit', 1, null);
+      });
+      await assert.rejects(runner.startSession(CAPS), /Instrumentation output:\nx{1020}\nend$/);
+    });
+
+    it('should shorten a single oversized line without splitting a surrogate pair', async function () {
+      const {runner, instProcess} = createRunner(null);
+      instProcess.start.callsFake(async () => {
+        instProcess.emit('line-stderr', 'x'.repeat(1022) + '😀end');
+        instProcess.emit('exit', 1, null);
+      });
+      await assert.rejects(runner.startSession(CAPS), /Instrumentation output:\nx{1022}…$/);
+    });
+
+    it('should include the runner output with the socket error advice', async function () {
+      const {runner, instProcess} = createRunner(null);
+      instProcess.start.callsFake(async () => {
+        instProcess.emit('line-stderr', 'java.net.SocketException: denied');
+      });
+      await assert.rejects(
+        runner.startSession(CAPS),
+        /INTERNET.*\nInstrumentation output:\njava.net.SocketException: denied/,
+      );
+    });
+
+    it('should keep the original error when the runner exits silently', async function () {
+      const {runner, instProcess} = createRunner(null);
+      instProcess.start.callsFake(async () => instProcess.emit('exit', 1, null));
+      await assert.rejects(runner.startSession(CAPS), /unexpectedly terminated.*more details$/);
+    });
+
+    it('should retain timeout advice when a socket error arrives during the last status request', async function () {
+      const {runner, instProcess, command} = createRunner(null);
+      let now = 0;
+      sandbox.stub(performance, 'now').callsFake(() => now);
+      command.callsFake(async () => {
+        instProcess.emit('line-stderr', 'java.net.SocketException: denied');
+        now += 2000;
+        throw new Error('down');
+      });
+      await assert.rejects(
+        runner.startSession(CAPS),
+        /Timed out.*espressoServerLaunchTimeout.*\nInstrumentation output:\njava.net.SocketException: denied$/,
+      );
+    });
 
     it('should create the session and record appPackage when the server has the driver version', async function () {
       const warn = sandbox.stub(log, 'warn');

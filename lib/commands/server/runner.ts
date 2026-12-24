@@ -14,9 +14,17 @@ import {getPackageInfoSync, getPackageInfo, isPlainObject} from '../../utils/ind
 import {ServerBuilder, buildServerSigningConfig, type ServerSigningConfig} from './builder.js';
 import {ESPRESSO_SERVER_LAUNCH_TIMEOUT_MS, TARGET_PACKAGE_CONTAINER, TEST_APK_PKG} from './constants.js';
 import {findHints, withHints} from './hints.js';
+import {StartupOutput} from './instrumentation-output.js';
 
 const INTERNET_PERMISSION = 'android.permission.INTERNET';
 const MAX_OUTPUT_LINES = 500;
+
+interface LaunchDiagnostics {
+  lines: string[];
+  excerpt: StartupOutput;
+  hasSocketError: boolean;
+  closed?: Promise<void>;
+}
 
 export interface EspressoRunnerOptions {
   adb: ADB;
@@ -166,6 +174,21 @@ export class EspressoRunner {
     return previousAppPackage !== this.appPackage;
   }
 
+  async deleteSession(): Promise<void> {
+    this.log.debug('Deleting Espresso server session');
+    // rely on jwproxy's intelligence to know what we're talking about and
+    // delete the current session
+    try {
+      await this.jwproxy.command('/', 'DELETE');
+    } catch (err: any) {
+      this.log.warn(`Did not get confirmation Espresso deleteSession worked; Error was: ${err}`);
+    }
+
+    if (this.instProcess?.isRunning) {
+      await this.instProcess.stop();
+    }
+  }
+
   /** Current device time in the format of `logcat -T`, or undefined if it cannot be read. */
   private async getDeviceLogTime(): Promise<string | undefined> {
     try {
@@ -176,12 +199,10 @@ export class EspressoRunner {
     }
   }
 
-  /**
-   * Appends the hints for the known failures to the message. The cause is looked for in the instrumentation
-   * output first and in the crash buffer of the device (since the given device time) after that.
-   */
-  private async withFailureHints(message: string, outputLines: string[], since?: string): Promise<string> {
-    let failureText = outputLines.join('\n');
+  /** Append known failure hints and a bounded runner excerpt. Only use the crash buffer to find hints. */
+  private async withFailureHints(message: string, diagnostics: LaunchDiagnostics, since?: string): Promise<string> {
+    const output = diagnostics.lines.join('\n');
+    let failureText = output;
     if (since && findHints(failureText).length === 0) {
       try {
         failureText += '\n' + (await this.adb.adbExec(['logcat', '-d', '-b', 'crash', '-T', since]));
@@ -193,7 +214,7 @@ export class EspressoRunner {
     if (result !== message) {
       this.log.warn(result.slice(message.length + 1));
     }
-    return result;
+    return appendInstrumentationOutput(result, diagnostics.excerpt);
   }
 
   /**
@@ -329,6 +350,29 @@ export class EspressoRunner {
   async startSession(caps: StringRecord): Promise<void> {
     await this.cleanupSessionLeftovers();
 
+    const cmd = this.buildInstrumentationCommand();
+    const {manifestPayload} = await getPackageInfo();
+    this.log.info(`Starting Espresso Server v${manifestPayload.version} with cmd: adb ${cmd.join(' ')}`);
+    const launchTime = await this.getDeviceLogTime();
+    const timer = new timing.Timer().start();
+    const diagnostics = await this.startInstrumentation(cmd);
+    await this.waitForServer(manifestPayload.version, diagnostics, launchTime);
+    this.log.info(
+      `Espresso server is online. ` +
+        `The initialization process took ${timer.getDuration().asMilliSeconds.toFixed(0)}ms`,
+    );
+    this.log.info('Starting the session');
+
+    await this.jwproxy.command('/session', 'POST', {
+      capabilities: {
+        firstMatch: [caps],
+        alwaysMatch: {},
+      },
+    });
+    await this.recordTargetAppPackage();
+  }
+
+  private buildInstrumentationCommand(): string[] {
     const cmd: string[] = [
       'shell',
       'am',
@@ -348,50 +392,58 @@ export class EspressoRunner {
 
     cmd.push(`${TEST_APK_PKG}/androidx.test.runner.AndroidJUnitRunner`);
 
-    const {manifestPayload} = await getPackageInfo();
-    this.log.info(`Starting Espresso Server v${manifestPayload.version} with cmd: adb ${cmd.join(' ')}`);
+    return cmd;
+  }
 
-    let hasSocketError = false;
-    const outputLines: string[] = [];
-    // Crashes that happened before this moment are not related to the launch
-    const launchTime = await this.getDeviceLogTime();
-    // start the instrumentation process
-    this.jwproxy.instrumentationState = {
-      exited: false,
-      crashed: false,
-    };
-    this.instProcess = this.adb.createSubProcess(cmd);
-    this.instProcess.on('exit', (code: number | null, signal: string | null) => {
+  private async startInstrumentation(cmd: string[]): Promise<LaunchDiagnostics> {
+    const diagnostics: LaunchDiagnostics = {lines: [], excerpt: new StartupOutput(), hasSocketError: false};
+    const state: InstrumentationState = {exited: false, crashed: false};
+    this.jwproxy.instrumentationState = state;
+    const proc = this.adb.createSubProcess(cmd);
+    this.instProcess = proc;
+    proc.once('exit', (code: number | null, signal: string | null) => {
       this.log.info(`Instrumentation process exited with code ${code} from signal ${signal}`);
-      this.jwproxy.instrumentationState.exited = true;
+      state.exited = true;
     });
-    this.instProcess.on('output', (stdout: string, stderr: string) => {
-      const line = stdout || stderr;
-      if (!line.trim()) {
-        // Do not print empty lines into the system log
-        return;
-      }
+    for (const stream of ['stdout', 'stderr']) {
+      proc.on(`line-${stream}`, (line: string) => {
+        if (!line.trim()) {
+          return;
+        }
+        this.log.debug(`[Instrumentation] ${line.trim()}`);
+        state.crashed ||= line.includes('Process crashed');
+        diagnostics.hasSocketError ||= /java\.net\.SocketException/i.test(line);
+        diagnostics.excerpt.add(line);
+        diagnostics.lines.push(line);
+        if (diagnostics.lines.length > MAX_OUTPUT_LINES) {
+          diagnostics.lines.shift();
+        }
+      });
+    }
+    const started = proc.start(0);
+    const child = proc.proc;
+    if (child) {
+      diagnostics.closed = new Promise<void>((resolve) => child.once('close', () => resolve()));
+    }
+    await started;
+    return diagnostics;
+  }
 
-      this.log.debug(`[Instrumentation] ${line.trim()}`);
-      outputLines.push(line);
-      if (outputLines.length > MAX_OUTPUT_LINES) {
-        outputLines.shift();
-      }
-      // A 'SocketException' indicates that we couldn't connect to the Espresso server,
-      // because the INTERNET permission is not set
-      if (line.toLowerCase().includes('java.net.socketexception')) {
-        hasSocketError = true;
-      } else if (line.includes('Process crashed')) {
-        this.jwproxy.instrumentationState.crashed = true;
-      }
-    });
-
-    const timer = new timing.Timer().start();
-    await this.instProcess.start(0);
+  private async waitForServer(
+    driverVersion: string,
+    diagnostics: LaunchDiagnostics,
+    launchTime?: string,
+  ): Promise<void> {
     this.log.info(`Waiting up to ${this.serverLaunchTimeout}ms for Espresso server to be online`);
+    const timeout = new Error('Espresso server launch timed out');
     try {
       await waitForCondition(
         async () => {
+          // A final line without a newline is delivered on stream end, possibly after exit.
+          if (this.jwproxy.instrumentationState.exited && diagnostics.closed) {
+            await Promise.race([diagnostics.closed, sleep(250)]);
+          }
+          const {hasSocketError} = diagnostics;
           if (hasSocketError) {
             throw this.log.errorWithException(await this.getSocketErrorMessage());
           } else if (this.jwproxy.instrumentationState.exited) {
@@ -399,7 +451,7 @@ export class EspressoRunner {
               await this.withFailureHints(
                 `Espresso server process has been unexpectedly terminated. ` +
                   `Check the Appium server log and the logcat output for more details`,
-                outputLines,
+                diagnostics,
                 launchTime,
               ),
             );
@@ -410,54 +462,25 @@ export class EspressoRunner {
           } catch {
             return false;
           }
-          return await this._verifyServerStatus(manifestPayload.version, serverStatus);
+          return await this._verifyServerStatus(driverVersion, serverStatus);
         },
-        {
-          waitMs: this.serverLaunchTimeout,
-          intervalMs: 500,
-        },
+        {waitMs: this.serverLaunchTimeout, intervalMs: 500, error: timeout},
       );
-    } catch (e: any) {
-      if (/Condition unmet/.test(e.message)) {
+    } catch (err) {
+      if (err === timeout) {
         throw this.log.errorWithException(
           await this.withFailureHints(
-            `Timed out waiting for Espresso server to be ` +
-              `online within ${this.serverLaunchTimeout}ms. The timeout value could be ` +
-              `customized using 'espressoServerLaunchTimeout' capability`,
-            outputLines,
+            `Timed out waiting for Espresso server to be online within ${this.serverLaunchTimeout}ms. ` +
+              `The timeout value could be customized using 'espressoServerLaunchTimeout' capability`,
+            diagnostics,
             launchTime,
           ),
         );
       }
-      throw e;
-    }
-    this.log.info(
-      `Espresso server is online. ` +
-        `The initialization process took ${timer.getDuration().asMilliSeconds.toFixed(0)}ms`,
-    );
-    this.log.info('Starting the session');
-
-    await this.jwproxy.command('/session', 'POST', {
-      capabilities: {
-        firstMatch: [caps],
-        alwaysMatch: {},
-      },
-    });
-    await this.recordTargetAppPackage();
-  }
-
-  async deleteSession(): Promise<void> {
-    this.log.debug('Deleting Espresso server session');
-    // rely on jwproxy's intelligence to know what we're talking about and
-    // delete the current session
-    try {
-      await this.jwproxy.command('/', 'DELETE');
-    } catch (err: any) {
-      this.log.warn(`Did not get confirmation Espresso deleteSession worked; Error was: ${err}`);
-    }
-
-    if (this.instProcess?.isRunning) {
-      await this.instProcess.stop();
+      if (diagnostics.hasSocketError && err instanceof Error) {
+        err.message = appendInstrumentationOutput(err.message, diagnostics.excerpt);
+      }
+      throw err;
     }
   }
 
@@ -599,4 +622,10 @@ function getTestServerRoot(): string {
     testServerRoot = path.join(moduleRoot, 'espresso-server');
   }
   return testServerRoot;
+}
+
+/** Append up to 1024 characters of runner output, prioritizing the exception chain and recent lines. */
+function appendInstrumentationOutput(message: string, excerpt: StartupOutput): string {
+  const output = excerpt.toString();
+  return output ? `${message}\nInstrumentation output:\n${output}` : message;
 }
