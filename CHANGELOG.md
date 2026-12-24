@@ -1,3 +1,9 @@
+## [11.6.2](https://github.com/appium/appium-espresso-driver/compare/v11.6.1...v11.6.2) (2026-12-24)
+
+### Bug Fixes
+
+* include instrumentation output in server startup errors ([#1302](https://github.com/appium/appium-espresso-driver/issues/1302)) ([c6d2477](https://github.com/appium/appium-espresso-driver/commit/c6d24771bbb1628daaf2d12efa6dcee05e1057b6))
+
 ## [11.6.1](https://github.com/appium/appium-espresso-driver/compare/v11.6.0...v11.6.1) (2026-12-24)
 
 ### Bug Fixes
