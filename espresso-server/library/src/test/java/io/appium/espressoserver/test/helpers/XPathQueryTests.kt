@@ -76,6 +76,14 @@ class `XPath Query Tests` {
     }
 
     @Test
+    fun `should stop an XPath 2 query that needs more than the memory limit`() {
+        // A range of 100,000 integers needs more than the 64 MB that a query may take
+        val error = assertFailsWith<XPathLookupException> { evaluate("//*[count(1 to 100000) > 0]") }
+        assertContains(error.message.orEmpty(), "Could not evaluate XPath")
+        assertContains(error.message.orEmpty(), "bytes of memory")
+    }
+
+    @Test
     fun `should report syntax errors as parse errors`() {
         val error = assertFailsWith<XPathLookupException> { compileXpathQuery("//*[") }
         assertContains(error.message.orEmpty(), "Could not parse XPath")

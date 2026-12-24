@@ -18,6 +18,7 @@ package io.appium.espressoserver.lib.model
 
 import io.appium.espressoserver.lib.handlers.exceptions.XPathLookupException
 import io.appium.xpath2.DocumentLoader
+import io.appium.xpath2.EvaluationLimits
 import org.eclipse.wst.xml.xpath2.api.XPath2Expression
 import org.eclipse.wst.xml.xpath2.processor.Engine
 import org.eclipse.wst.xml.xpath2.processor.StaticError
@@ -35,19 +36,24 @@ internal class XPathQuery(
     /** Returns the integer values of [attributeName] of the matched element nodes. */
     fun evaluateNodeIds(xml: InputStream, attributeName: String): List<Int> {
         val document = DocumentLoader.parse(xml)
-        val result = try {
-            expression.evaluate(DynamicContextBuilder(staticContext), arrayOf<Any>(document))
+        val items = try {
+            // The result is lazy, so it is read within the limits as well
+            XPATH_LIMITS.enter().use {
+                expression.evaluate(DynamicContextBuilder(staticContext), arrayOf<Any>(document))
+                    .iterator().asSequence().map { it.nativeValue }.toList()
+            }
         } catch (e: Exception) {
             throw XPathLookupException.evaluationFailure(selector, e.message ?: e.javaClass.simpleName)
         }
-        return result.iterator().asSequence()
-            .map { it.nativeValue }
+        return items
             .filterIsInstance<Element>()
             .filter { it.hasAttribute(attributeName) }
             .map { it.getAttribute(attributeName).toInt() }
-            .toList()
     }
 }
+
+// 10 seconds and 64 MB of estimated memory per query
+private val XPATH_LIMITS = EvaluationLimits.defaults()
 
 private const val XS_NAMESPACE = "http://www.w3.org/2001/XMLSchema"
 private const val FN_NAMESPACE = "http://www.w3.org/2005/xpath-functions"
