@@ -17,6 +17,7 @@
 package io.appium.espressoserver.test.model
 
 import android.app.Activity
+import android.text.SpannableString
 import android.view.View
 import android.widget.FrameLayout
 import io.appium.espressoserver.lib.handlers.GetAttribute
@@ -72,11 +73,21 @@ class `Espresso Views Cache Tests` {
         ).toMap())
     }
 
+    // Simulates a collected view deterministically; System.gc() is only a hint
     private fun collectedElementId(): String {
         val id = cacheDetachedView()
-        gc { EspressoViewsCache.get(id) == null }
+        EspressoViewsCache.clearView(id)
         assertNull(EspressoViewsCache.get(id))
         return id
+    }
+
+    @Test
+    fun `cache releases a view that is not referenced elsewhere`() {
+        val id = cacheDetachedView()
+
+        gc { EspressoViewsCache.get(id) == null }
+
+        assertNull(EspressoViewsCache.get(id))
     }
 
     @Test
@@ -134,6 +145,17 @@ class `Espresso Views Cache Tests` {
         gc()
 
         assertSame(state.view, EspressoViewsCache.get(id)?.view)
+    }
+
+    @Test
+    fun `cache keeps the content description as plain text without spans`() {
+        val view = View(RuntimeEnvironment.getApplication())
+        val id = EspressoElement(ViewState(view, SpannableString("desc"))).element
+
+        val description = EspressoViewsCache.get(id)?.initialContentDescription
+
+        assertEquals("desc", description)
+        assertTrue(description is String)
     }
 
     @Test

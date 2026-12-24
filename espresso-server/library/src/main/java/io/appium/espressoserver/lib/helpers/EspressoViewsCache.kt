@@ -38,11 +38,14 @@ data class ViewState(
 object EspressoViewsCache {
     private class Entry(viewState: ViewState) {
         private val viewRef = WeakReference(viewState.view)
-        private val initialContentDescription = viewState.initialContentDescription
+        // A plain String: spans of a CharSequence may capture the Activity
+        private val initialContentDescription = viewState.initialContentDescription?.toString()
         private val rootMatcher = viewState.rootMatcher
 
         fun toViewState(): ViewState? =
             viewRef.get()?.let { ViewState(it, initialContentDescription, rootMatcher) }
+
+        fun clear() = viewRef.clear()
     }
 
     private val cache = LruCache<String, Entry>(MAX_CACHE_SIZE)
@@ -62,6 +65,11 @@ object EspressoViewsCache {
 
     /** @return true if there is an entry, even if its view has been collected already */
     fun has(id: String): Boolean = cache.get(id) != null
+
+    /** Drops the cached view as if it had been collected. For tests. */
+    internal fun clearView(id: String) {
+        cache.get(id)?.clear()
+    }
 
     fun reset() {
         cache.evictAll()
