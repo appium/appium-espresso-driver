@@ -1,3 +1,9 @@
+## [11.6.1](https://github.com/appium/appium-espresso-driver/compare/v11.6.0...v11.6.1) (2026-12-24)
+
+### Bug Fixes
+
+* check requested INTERNET permission before suggesting a manifest change ([#1306](https://github.com/appium/appium-espresso-driver/issues/1306)) ([3ca8797](https://github.com/appium/appium-espresso-driver/commit/3ca8797a9cdd0aedb9e83a046d01c353a3edb969))
+
 ## [11.6.0](https://github.com/appium/appium-espresso-driver/compare/v11.5.0...v11.6.0) (2026-12-24)
 
 ### Features
