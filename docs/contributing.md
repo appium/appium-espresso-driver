@@ -37,7 +37,7 @@ To run tests for the driver part of the project:
 
 ```bash
 npm run test          # unit
-npm run test:coverage # unit with a coverage report
+npm run test:coverage # unit with a coverage report (only files loaded by the tests)
 npm run e2e-test      # functional
 ```
 
