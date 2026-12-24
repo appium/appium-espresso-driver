@@ -50,7 +50,9 @@ fun withXPath(root: View?, xpath: String, index: Int? = null): Matcher<View> {
             lookupGuard.withPermit {
                 if (!didLookup) {
                     matchedXPathViews.addAll(
-                        SourceDocument(root ?: item.rootView, attributes).findViewsByXPath(query)
+                        // Only the views up to the index are needed
+                        SourceDocument(root ?: item.rootView, attributes)
+                            .findViewsByXPath(query, index?.let { it + 1 })
                     )
                     didLookup = true
                 }

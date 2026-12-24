@@ -84,6 +84,22 @@ class `XPath Query Tests` {
     }
 
     @Test
+    fun `should stop reading the result at the limit`() {
+        val query = compileXpathQuery("//*[@viewIndex]")
+        assertEquals(listOf(0), query.evaluateNodeIds(PAGE_SOURCE.byteInputStream(), "viewIndex", 1))
+        assertEquals(listOf(0, 1), query.evaluateNodeIds(PAGE_SOURCE.byteInputStream(), "viewIndex", 2))
+        assertEquals(listOf(0, 1, 2), query.evaluateNodeIds(PAGE_SOURCE.byteInputStream(), "viewIndex", 10))
+    }
+
+    @Test
+    fun `should skip the matches that cannot be resolved before the limit is applied`() {
+        val views = compileXpathQuery("//*[@viewIndex]").evaluate(
+            PAGE_SOURCE.byteInputStream(), "viewIndex", 1
+        ) { id -> if (id == 0) null else "view$id" }
+        assertEquals(listOf("view1"), views)
+    }
+
+    @Test
     fun `should report syntax errors as parse errors`() {
         val error = assertFailsWith<XPathLookupException> { compileXpathQuery("//*[") }
         assertContains(error.message.orEmpty(), "Could not parse XPath")
