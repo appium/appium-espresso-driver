@@ -61,6 +61,48 @@ describe('screenshot commands', function () {
       assert.deepEqual(takeScreenshot.args, [['4619827259835644673']]);
     });
 
+    // SurfaceFlinger prints port, pnpId and displayName only when the display reports a valid EDID.
+    // Otherwise the line ends with the reason, as on a Pixel 2 with Android 11.
+    it('should take a screenshot of a display that has no identification data', async function () {
+      shell.resolves('Display 0 (HWC display 0): no identification data\n');
+      assert.deepEqual(await screenshots(), {
+        '0': {id: '0', isDefault: true, name: undefined, payload: Buffer.from('png-0').toString('base64')},
+      });
+    });
+
+    it('should accept each wording used for missing or unusable identification data', async function () {
+      shell.resolves(
+        'Display 0 (HWC display 0): no display identification data\n' +
+          'Display 1 (HWC display 1): empty display identification data\n' +
+          'Display 2 (HWC display 2): unknown format for display identification data\n' +
+          'Display 3 (HWC display 3): unknown identification data: 0 ff\n' +
+          'Display 4 (HWC display 4): invalid EDID\n',
+      );
+      const res = await screenshots();
+      assert.deepEqual(Object.keys(res), ['0', '1', '2', '3', '4']);
+      assert.deepEqual(
+        Object.values<any>(res).map(({isDefault, name}) => [isDefault, name]),
+        [[true, undefined], ...Array(4).fill([false, undefined])],
+      );
+    });
+
+    it('should not take the name of the next display for one without identification data', async function () {
+      shell.resolves(
+        'Display 0 (HWC display 0): no identification data\n' +
+          'Display 4619827259835644673 (HWC display 1): port=1 pnpId=GGL displayName="EMU_display_1"\n',
+      );
+      const res = await screenshots();
+      assert.equal(res['0'].name, undefined);
+      assert.equal(res['4619827259835644673'].name, 'EMU_display_1');
+    });
+
+    it('should read the HWC display number and not a similar text in the display name', async function () {
+      shell.resolves('Display 9 (HWC display 1): port=1 pnpId=ABC displayName="(display 0)"\n');
+      assert.deepEqual(await screenshots(), {
+        '9': {id: '9', isDefault: false, name: '(display 0)', payload: Buffer.from('png-9').toString('base64')},
+      });
+    });
+
     it('should reject an unknown display', async function () {
       await assert.rejects(screenshots({displayId: 1}), /is not known/);
       assert.equal(takeScreenshot.called, false);
