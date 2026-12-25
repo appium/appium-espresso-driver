@@ -19,12 +19,11 @@ package io.appium.espressoserver.lib.handlers
 import io.appium.espressoserver.lib.compose.ComposeHandlerBridge
 import io.appium.espressoserver.lib.model.AppiumParams
 import io.appium.espressoserver.lib.model.EspressoElement
-import io.appium.espressoserver.lib.model.ViewElement
 
 class GetDisplayed : RequestHandler<AppiumParams, Boolean> {
 
     override fun handleEspresso(params: AppiumParams): Boolean =
-        ViewElement(EspressoElement.getCachedViewStateById(params.elementId, false).view).isVisible
+        EspressoElement.isCachedViewVisible(params.elementId)
 
     override fun handleCompose(params: AppiumParams): Boolean = ComposeHandlerBridge.getDisplayed(params)
 }

@@ -108,6 +108,22 @@ class EspressoElement private constructor(
             return ViewGetter().getView(onView(withContentDescription(initialContentDescription)))
         }
 
+        /**
+         * A stale element is not displayed. A detached view can still report visible, since
+         * it may keep its layout bounds, so it is checked explicitly (the outcome must not
+         * depend on whether the view has been garbage-collected yet).
+         */
+        fun isCachedViewVisible(elementId: String?): Boolean = try {
+            val view = getCachedViewStateById(elementId, false).view
+            view.isShown && ViewElement(view).isVisible
+        } catch (e: StaleElementException) {
+            false
+        }
+
+        /**
+         * @param checkStaleness if false, a detached view is returned as is. A view that has been
+         * collected is always reported as stale, since there is nothing to return.
+         */
         @Throws(NoSuchElementException::class, StaleElementException::class)
         fun getCachedViewStateById(elementId: String?, checkStaleness: Boolean = true): ViewState {
             elementId ?: throw InvalidArgumentException("Cannot find 'null' element")
@@ -118,9 +134,9 @@ class EspressoElement private constructor(
                 )
             }
 
-            val resultState = Objects.requireNonNull<ViewState>(
-                EspressoViewsCache.get(elementId)
-            )
+            // The cache holds views weakly, so a collected view is stale by definition
+            val resultState = EspressoViewsCache.get(elementId)
+                ?: throw StaleElementException(elementId)
 
             // If the cached view is gone, throw stale element exception
             if (!resultState.view.isShown) {
