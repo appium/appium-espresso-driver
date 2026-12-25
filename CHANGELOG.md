@@ -1,3 +1,9 @@
+## [11.7.1](https://github.com/appium/appium-espresso-driver/compare/v11.7.0...v11.7.1) (2026-12-25)
+
+### Bug Fixes
+
+* find displays without identification data in mobile: screenshots ([#1309](https://github.com/appium/appium-espresso-driver/issues/1309)) ([27c0da6](https://github.com/appium/appium-espresso-driver/commit/27c0da634e9d1b1f016dd6220e16eaf4425aa2c7))
+
 ## [11.7.0](https://github.com/appium/appium-espresso-driver/compare/v11.6.2...v11.7.0) (2026-12-24)
 
 ### Features
