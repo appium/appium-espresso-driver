@@ -1,3 +1,9 @@
+## [11.7.2](https://github.com/appium/appium-espresso-driver/compare/v11.7.1...v11.7.2) (2026-12-25)
+
+### Bug Fixes
+
+* **server:** do not keep stale views alive through the elements cache ([#1305](https://github.com/appium/appium-espresso-driver/issues/1305)) ([97cd721](https://github.com/appium/appium-espresso-driver/commit/97cd7217c811c43a0881bd6261dd9f76c7ef12bc))
+
 ## [11.7.1](https://github.com/appium/appium-espresso-driver/compare/v11.7.0...v11.7.1) (2026-12-25)
 
 ### Bug Fixes
