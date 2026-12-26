@@ -1,3 +1,9 @@
+## [11.7.3](https://github.com/appium/appium-espresso-driver/compare/v11.7.2...v11.7.3) (2026-12-26)
+
+### Bug Fixes
+
+* preserve the first exception and deepest cause in startup diagnostics ([#1308](https://github.com/appium/appium-espresso-driver/issues/1308)) ([dee0488](https://github.com/appium/appium-espresso-driver/commit/dee0488832151db60d83d8ec4fdeb040822e977b))
+
 ## [11.7.2](https://github.com/appium/appium-espresso-driver/compare/v11.7.1...v11.7.2) (2026-12-25)
 
 ### Bug Fixes
