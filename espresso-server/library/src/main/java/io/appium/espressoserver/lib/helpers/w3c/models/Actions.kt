@@ -47,10 +47,19 @@ class Actions : AppiumParams() {
         try {
             // Dispatch the actions
             actionsByTick.dispatch(adapter!!, inputStateTable)
-        } catch (e: InterruptedException) {
-            throw AppiumException(e.cause.toString())
-        } catch (e: ExecutionException) {
-            throw AppiumException(e.cause.toString())
+        } catch (e: Exception) {
+            releaseAfterError(sessionId)
+            throw if (e is InterruptedException || e is ExecutionException) AppiumException(e.cause.toString()) else e
+        }
+    }
+
+    private fun releaseAfterError(sessionId: String) {
+        // Android refuses the next actions if a finger stays down
+        adapter!!.releasePressedInputs()
+        try {
+            release(sessionId)
+        } catch (e: Exception) {
+            adapter!!.logger.info("Could not release the actions: ${e.message}")
         }
     }
 

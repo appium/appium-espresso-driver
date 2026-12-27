@@ -38,7 +38,52 @@ class MultiTouchState {
     }
 
     @Throws(AppiumException::class)
+    fun pointerCancel(uiController: UiController) {
+        if (pressedTouches.isNotEmpty()) {
+            pointerEvent(uiController, MotionEvent.ACTION_CANCEL, pressedTouches)
+            pressedTouches.clear()
+        }
+    }
+
+    @Throws(AppiumException::class)
+    fun pointerMove(uiController: UiController, sourceId: String) {
+        if (touchStates[sourceId] !in pressedTouches) {
+            return
+        }
+        AndroidMotionEvent(uiController).pointerMove(
+                pressedTouches.map { it.x }, pressedTouches.map { it.y },
+                InputSource.PointerType.TOUCH, globalKeyInputState, downEvent, pressedTouches.map { it.pointerId })
+    }
+
+    @Throws(AppiumException::class)
+    fun perform(uiController: UiController) {
+        val touches = pendingTouches.toList()
+        pendingTouches.clear()
+        for ((phase, touchState) in touches) {
+            when (phase) {
+                TouchPhase.DOWN -> pointerDown(uiController, touchState)
+                TouchPhase.UP -> pointerUp(uiController, touchState)
+            }
+        }
+    }
+
+    /** Lifts all pressed fingers. If one of them cannot be lifted, the others are lifted all the same. */
+    fun releaseAll(uiController: UiController) {
+        pendingTouches.clear()
+        for (touchState in pressedTouches.toList()) {
+            try {
+                pointerUp(uiController, touchState)
+            } catch (e: Exception) {
+                AndroidLogger.info("Could not lift the finger at ${touchState.x}, ${touchState.y}: ${e.message}")
+            }
+        }
+    }
+
+    @Throws(AppiumException::class)
     private fun pointerDown(uiController: UiController, touchState: TouchState) {
+        if (touchState in pressedTouches) {
+            return
+        }
         val usedIds = pressedTouches.map { it.pointerId }
         touchState.pointerId = generateSequence(0) { it + 1 }.first { it !in usedIds }
         if (pressedTouches.isEmpty()) {
@@ -71,47 +116,6 @@ class MultiTouchState {
                 touches.map { it.x }, touches.map { it.y },
                 action, button, InputSource.PointerType.TOUCH, globalKeyInputState, downEvent, SystemClock.uptimeMillis(),
                 touches.map { it.pointerId }, actionIndex)
-
-    @Throws(AppiumException::class)
-    fun pointerCancel(uiController: UiController) {
-        if (pressedTouches.isNotEmpty()) {
-            pointerEvent(uiController, MotionEvent.ACTION_CANCEL, pressedTouches)
-            pressedTouches.clear()
-        }
-    }
-
-    @Throws(AppiumException::class)
-    fun pointerMove(uiController: UiController, sourceId: String) {
-        if (touchStates[sourceId] !in pressedTouches) {
-            return
-        }
-        AndroidMotionEvent(uiController).pointerMove(
-                pressedTouches.map { it.x }, pressedTouches.map { it.y },
-                InputSource.PointerType.TOUCH, globalKeyInputState, downEvent, pressedTouches.map { it.pointerId })
-    }
-
-    @Throws(AppiumException::class)
-    fun perform(uiController: UiController) {
-        val touches = pendingTouches.toList()
-        pendingTouches.clear()
-        for ((phase, touchState) in touches) {
-            when (phase) {
-                TouchPhase.DOWN -> pointerDown(uiController, touchState)
-                TouchPhase.UP -> pointerUp(uiController, touchState)
-            }
-        }
-    }
-
-    fun releaseAll(uiController: UiController) {
-        pendingTouches.clear()
-        for (touchState in pressedTouches.toList()) {
-            try {
-                pointerUp(uiController, touchState)
-            } catch (e: Exception) {
-                AndroidLogger.info("Could not lift the finger at ${touchState.x}, ${touchState.y}: ${e.message}")
-            }
-        }
-    }
 
     private enum class TouchPhase {
         DOWN, UP

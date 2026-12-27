@@ -68,4 +68,7 @@ interface W3CActionAdapter {
 
     @Throws(AppiumException::class)
     fun sychronousTickActionsComplete()
+
+    /** Lifts the fingers and keys that are still down after a failed request. */
+    fun releasePressedInputs()
 }

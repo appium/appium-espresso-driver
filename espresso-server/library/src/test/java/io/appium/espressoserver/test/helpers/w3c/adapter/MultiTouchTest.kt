@@ -4,8 +4,8 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.test.espresso.UiController
 import com.google.gson.Gson
-import io.appium.espressoserver.lib.handlers.PerformAction
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
+import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.EspressoW3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.models.Actions
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.PointerType.TOUCH
@@ -61,9 +61,9 @@ class MultiTouchTest {
             """{"type": "pointer", "id": "$finger", "parameters": {"pointerType": "touch"}, "actions": [$actions]}"""
         }
         val actions = Gson().fromJson("""{"actions": [$sources]}""", Actions::class.java)
-        actions.initUriMapping(mapOf("sessionId" to sessionId))
         adapter = newAdapter()
-        PerformAction().performActions(actions, adapter)
+        actions.adapter = adapter
+        actions.perform(sessionId)
     }
 
     @After
@@ -171,6 +171,33 @@ class MultiTouchTest {
     }
 
     @Test
+    fun `should keep the finger of an earlier request down if a request is rejected`() {
+        request("a" to "${moveTo(10, 20)}, $DOWN")
+        assertThrows(InvalidArgumentException::class.java) {
+            request("a" to """{"type": "pointerDown", "button": -1}""")
+        }
+        request("a" to "${moveTo(30, 40)}, $UP")
+
+        assertEquals(listOf(
+            "ACTION_DOWN 0@10,20",
+            "ACTION_MOVE 0@30,40",
+            "ACTION_UP 0@30,40",
+        ), events)
+    }
+
+    @Test
+    fun `should press a finger once if two of its buttons are pressed`() {
+        request("a" to "${moveTo(10, 20)}, $DOWN, $SECOND_DOWN, $UP", "b" to "${moveTo(30, 40)}, $DOWN, $PAUSE, $UP")
+
+        assertEquals(listOf(
+            "ACTION_DOWN 0@10,20",
+            "ACTION_POINTER_DOWN(1) 0@10,20 1@30,40",
+            "ACTION_POINTER_UP(0) 0@10,20 1@30,40",
+            "ACTION_UP 1@30,40",
+        ), events)
+    }
+
+    @Test
     fun `should tap with a finger that was cancelled`() {
         request("a" to "${moveTo(10, 20)}, $DOWN, $CANCEL")
         request("a" to "${moveTo(30, 40)}, $DOWN, $UP")
@@ -187,6 +214,7 @@ class MultiTouchTest {
 
     companion object {
         private const val DOWN = """{"type": "pointerDown", "button": 0}"""
+        private const val SECOND_DOWN = """{"type": "pointerDown", "button": 1}"""
         private const val UP = """{"type": "pointerUp", "button": 0}"""
         private const val CANCEL = """{"type": "pointerCancel"}"""
         private const val PAUSE = """{"type": "pause", "duration": 0}"""

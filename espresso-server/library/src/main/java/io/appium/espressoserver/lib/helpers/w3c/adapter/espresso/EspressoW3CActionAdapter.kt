@@ -54,7 +54,10 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         androidKeyEvent.keyUp(keyUpEvent)
     }
 
-    fun releasePressedKeys() = androidKeyEvent.releasePressedKeys()
+    override fun releasePressedInputs() {
+        releasePressedTouches()
+        androidKeyEvent.releasePressedKeys()
+    }
 
     fun releasePressedTouches() = multiTouchState.releaseAll(uiController)
 
