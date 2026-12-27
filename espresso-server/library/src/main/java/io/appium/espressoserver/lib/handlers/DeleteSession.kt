@@ -17,6 +17,8 @@
 package io.appium.espressoserver.lib.handlers
 
 import io.appium.espressoserver.lib.helpers.NotificationListener
+import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.EspressoW3CActionAdapter
+import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.UiAutomationController
 import io.appium.espressoserver.lib.http.ServerBase
 import io.appium.espressoserver.lib.http.response.AppiumResponse
 import io.appium.espressoserver.lib.model.AppiumParams
@@ -25,6 +27,8 @@ import io.appium.espressoserver.lib.model.GlobalSession
 class DeleteSession(private val server: ServerBase) : RequestHandler<AppiumParams, AppiumResponse> {
 
     override fun handleInternal(params: AppiumParams): AppiumResponse {
+        // Android refuses the actions of the next session if a finger stays down
+        EspressoW3CActionAdapter(UiAutomationController()).releasePressedTouches()
         NotificationListener.stop()
         GlobalSession.delete()
         server.makeRequestForServerToStop()

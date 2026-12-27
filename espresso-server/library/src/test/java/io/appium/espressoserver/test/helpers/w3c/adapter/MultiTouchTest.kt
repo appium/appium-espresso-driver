@@ -1,0 +1,196 @@
+package io.appium.espressoserver.test.helpers.w3c.adapter
+
+import android.view.KeyEvent
+import android.view.MotionEvent
+import androidx.test.espresso.UiController
+import com.google.gson.Gson
+import io.appium.espressoserver.lib.handlers.PerformAction
+import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
+import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.EspressoW3CActionAdapter
+import io.appium.espressoserver.lib.helpers.w3c.models.Actions
+import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.PointerType.TOUCH
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+class MultiTouchTest {
+    private val events = mutableListOf<String>()
+    private val downTimes = mutableSetOf<Long>()
+    private val sessionId = UUID.randomUUID().toString()
+    private var refusedAction: Int? = null
+    private var adapter = newAdapter()
+
+    private fun newAdapter() = EspressoW3CActionAdapter(object : UiController {
+        override fun injectMotionEvent(event: MotionEvent): Boolean {
+            val pointers = (0 until event.pointerCount).joinToString(" ") {
+                "${event.getPointerId(it)}@${event.getX(it).toInt()},${event.getY(it).toInt()}"
+            }
+            events.add("${MotionEvent.actionToString(event.action)} $pointers")
+            downTimes.add(event.downTime)
+            return event.actionMasked != refusedAction
+        }
+
+        override fun injectMotionEventSequence(events: Iterable<MotionEvent>) = false
+        override fun injectKeyEvent(event: KeyEvent) = false
+        override fun injectString(str: String) = false
+        override fun loopMainThreadUntilIdle() {}
+        override fun loopMainThreadForAtLeast(millisDelay: Long) {}
+    })
+
+    private fun down(finger: String, x: Int, y: Int) =
+        adapter.pointerDown(0, finger, TOUCH, x.toFloat(), y.toFloat(), emptySet(), null)
+
+    private fun up(finger: String, x: Int, y: Int) =
+        adapter.pointerUp(0, finger, TOUCH, x.toFloat(), y.toFloat(), emptySet(), null)
+
+    private fun move(finger: String, x: Int, y: Int) =
+        adapter.pointerMove(finger, TOUCH, 0f, 0f, x.toFloat(), y.toFloat(), emptySet(), null)
+
+    private fun tick(vararg actions: () -> Unit) {
+        actions.forEach { it() }
+        adapter.sychronousTickActionsComplete()
+    }
+
+    private fun request(vararg fingers: Pair<String, String>) {
+        val sources = fingers.joinToString { (finger, actions) ->
+            """{"type": "pointer", "id": "$finger", "parameters": {"pointerType": "touch"}, "actions": [$actions]}"""
+        }
+        val actions = Gson().fromJson("""{"actions": [$sources]}""", Actions::class.java)
+        actions.initUriMapping(mapOf("sessionId" to sessionId))
+        adapter = newAdapter()
+        PerformAction().performActions(actions, adapter)
+    }
+
+    @After
+    fun releaseTouches() = adapter.releasePressedTouches()
+
+    @Test
+    fun `should tap with one finger after the other`() {
+        tick({ down("a", 10, 20) })
+        tick({ up("a", 10, 20) })
+        tick({ move("b", 30, 40) })
+        tick({ down("b", 30, 40) })
+        tick({ up("b", 30, 40) })
+
+        assertEquals(listOf(
+            "ACTION_DOWN 0@10,20",
+            "ACTION_UP 0@10,20",
+            "ACTION_DOWN 0@30,40",
+            "ACTION_UP 0@30,40",
+        ), events)
+    }
+
+    @Test
+    fun `should keep a finger down if another one is lifted`() {
+        tick({ down("a", 10, 20) }, { down("b", 30, 40) })
+        tick({ up("a", 10, 20) })
+        tick({ move("b", 50, 60) })
+        tick({ up("b", 50, 60) })
+
+        assertEquals(listOf(
+            "ACTION_DOWN 0@10,20",
+            "ACTION_POINTER_DOWN(1) 0@10,20 1@30,40",
+            "ACTION_POINTER_UP(0) 0@10,20 1@30,40",
+            "ACTION_MOVE 1@50,60",
+            "ACTION_UP 1@50,60",
+        ), events)
+        assertEquals(1, downTimes.size)
+    }
+
+    @Test
+    fun `should press and lift each of three fingers`() {
+        tick({ down("a", 1, 1) }, { down("b", 2, 2) }, { down("c", 3, 3) })
+        tick({ up("a", 1, 1) }, { up("b", 2, 2) }, { up("c", 3, 3) })
+
+        assertEquals(listOf(
+            "ACTION_DOWN 0@1,1",
+            "ACTION_POINTER_DOWN(1) 0@1,1 1@2,2",
+            "ACTION_POINTER_DOWN(2) 0@1,1 1@2,2 2@3,3",
+            "ACTION_POINTER_UP(0) 0@1,1 1@2,2 2@3,3",
+            "ACTION_POINTER_UP(0) 1@2,2 2@3,3",
+            "ACTION_UP 2@3,3",
+        ), events)
+    }
+
+    @Test
+    fun `should lift the fingers of an earlier request`() {
+        tick({ down("a", 10, 20) }, { down("b", 30, 40) })
+        adapter = newAdapter()
+        tick({ up("a", 10, 20) }, { up("b", 30, 40) })
+
+        assertEquals(listOf(
+            "ACTION_DOWN 0@10,20",
+            "ACTION_POINTER_DOWN(1) 0@10,20 1@30,40",
+            "ACTION_POINTER_UP(0) 0@10,20 1@30,40",
+            "ACTION_UP 1@30,40",
+        ), events)
+    }
+
+    @Test
+    fun `should only lift the fingers that are down after a refused event`() {
+        refusedAction = MotionEvent.ACTION_POINTER_DOWN
+        assertThrows(AppiumException::class.java) {
+            tick({ down("a", 10, 20) }, { down("b", 30, 40) })
+        }
+        adapter.releasePressedTouches()
+
+        assertEquals(listOf(
+            "ACTION_DOWN 0@10,20",
+            "ACTION_POINTER_DOWN(1) 0@10,20 1@30,40",
+            "ACTION_UP 0@10,20",
+        ), events)
+    }
+
+    @Test
+    fun `should not press a finger in the tick that fails`() {
+        assertThrows(AppiumException::class.java) {
+            request("a" to "${moveTo(10, 20)}, $DOWN, $UP", "b" to "$PAUSE, ${moveTo(5000, 20)}")
+        }
+
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
+    fun `should lift the finger if the target of a move does not exist`() {
+        assertThrows(NoSuchElementException::class.java) {
+            request("a" to "${moveTo(10, 20)}, $DOWN, $MOVE_TO_UNKNOWN_ELEMENT, $UP")
+        }
+        request("a" to "${moveTo(30, 40)}, $DOWN, $UP")
+
+        assertEquals(listOf(
+            "ACTION_DOWN 0@10,20",
+            "ACTION_UP 0@10,20",
+            "ACTION_DOWN 0@30,40",
+            "ACTION_UP 0@30,40",
+        ), events)
+    }
+
+    @Test
+    fun `should tap with a finger that was cancelled`() {
+        request("a" to "${moveTo(10, 20)}, $DOWN, $CANCEL")
+        request("a" to "${moveTo(30, 40)}, $DOWN, $UP")
+
+        assertEquals(listOf(
+            "ACTION_DOWN 0@10,20",
+            "ACTION_CANCEL 0@10,20",
+            "ACTION_DOWN 0@30,40",
+            "ACTION_UP 0@30,40",
+        ), events)
+    }
+
+    private fun moveTo(x: Int, y: Int) = """{"type": "pointerMove", "duration": 0, "x": $x, "y": $y}"""
+
+    companion object {
+        private const val DOWN = """{"type": "pointerDown", "button": 0}"""
+        private const val UP = """{"type": "pointerUp", "button": 0}"""
+        private const val CANCEL = """{"type": "pointerCancel"}"""
+        private const val PAUSE = """{"type": "pause", "duration": 0}"""
+        private const val MOVE_TO_UNKNOWN_ELEMENT =
+            """{"type": "pointerMove", "duration": 0, "x": 0, "y": 0, "origin": {"element-6066-11e4-a52e-4f735466cecf": "unknown"}}"""
+    }
+}

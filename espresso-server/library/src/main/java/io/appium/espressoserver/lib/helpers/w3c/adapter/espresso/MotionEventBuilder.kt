@@ -16,6 +16,8 @@ class MotionEventBuilder {
     fun withY(y: List<Long>?): MotionEventBuilder = apply { motionEventParams.y = y }
     fun withX(x: Long): MotionEventBuilder = apply { motionEventParams.x = listOf(x) }
     fun withY(y: Long): MotionEventBuilder = apply { motionEventParams.y = listOf(y) }
+    fun withPointerIds(pointerIds: List<Int>?): MotionEventBuilder = apply { motionEventParams.pointerIds = pointerIds }
+    fun withActionIndex(actionIndex: Int): MotionEventBuilder = apply { motionEventParams.actionIndex = actionIndex }
     fun withDownTime(downTime: Long): MotionEventBuilder = apply { motionEventParams.downTime = downTime }
     fun withEventTime(eventTime: Long): MotionEventBuilder = apply { motionEventParams.eventTime = eventTime }
     fun withAction(action: Int): MotionEventBuilder = apply { motionEventParams.action = action }
@@ -37,6 +39,8 @@ class MotionEventBuilder {
         var action = 0
         var x: List<Long>? = null
         var y: List<Long>? = null
+        var pointerIds: List<Int>? = null
+        var actionIndex = 0
         var metaState = 0
         var xPrecision = 0f
         var yPrecision = 0f
@@ -74,18 +78,18 @@ class MotionEventBuilder {
                 pointerProperties[pointerIndex] = PointerProperties()
                 pointerProperties[pointerIndex]!!.let {
                     it.toolType = getToolType(motionEventParams.pointerType)
-                    it.id = pointerIndex
+                    it.id = motionEventParams.pointerIds?.get(pointerIndex) ?: pointerIndex
                 }
             }
 
             // ACTION_POINTER_DOWN and ACTION_POINTER_UP need a bit mask
             var action = motionEventParams.action
             if (pointerCount > 1 && (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP)) {
-                action += pointerProperties[1]!!.id shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+                action += motionEventParams.actionIndex shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
             }
 
-            // ACTION_DOWN and ACTION_UP and ACTION_CANCEL has a pointer count of 1
-            if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            // ACTION_DOWN and ACTION_UP have a pointer count of 1
+            if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_UP) {
                 pointerCount = if (motionEventParams.x != null && motionEventParams.y != null) {
                     1
                 } else {

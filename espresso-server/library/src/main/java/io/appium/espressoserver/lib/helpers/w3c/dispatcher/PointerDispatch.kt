@@ -110,12 +110,15 @@ object PointerDispatch {
      * Perform the 'dispatch a pointer cancel' event
      * @param dispatcherAdapter ActionsPerformer adapter
      * @param actionObject Action object
+     * @param pointerInputState Current state of the input source
      * @throws AppiumException
      */
     @Throws(AppiumException::class)
     fun dispatchPointerCancel(dispatcherAdapter: W3CActionAdapter,
-                              actionObject: ActionObject) {
+                              actionObject: ActionObject,
+                              pointerInputState: PointerInputState) {
         dispatcherAdapter.pointerCancel(actionObject.id!!, actionObject.pointer!!)
+        pointerInputState.clearPressed()
     }
 
     /**

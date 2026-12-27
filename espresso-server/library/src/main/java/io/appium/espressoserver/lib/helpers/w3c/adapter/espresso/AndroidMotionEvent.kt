@@ -7,7 +7,7 @@ import io.appium.espressoserver.lib.helpers.w3c.models.InputSource
 import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
 import java.util.concurrent.ConcurrentHashMap
 
-class AndroidMotionEvent private constructor(private val uiController: UiController) {
+class AndroidMotionEvent(private val uiController: UiController) {
     private var downTime: Long = 0
 
     @Throws(AppiumException::class)
@@ -17,7 +17,9 @@ class AndroidMotionEvent private constructor(private val uiController: UiControl
                      pointerType: InputSource.PointerType?,
                      globalKeyInputState: KeyInputState?,
                      downEvent: MotionEvent?,
-                     eventTime: Long): MotionEvent {
+                     eventTime: Long,
+                     pointerIds: List<Int>? = null,
+                     actionIndex: Int = 0): MotionEvent {
         val metaState = globalKeyInputState?.toMetaState() ?: 0
         downTime = downEvent?.downTime ?: eventTime
         return MotionEventBuilder()
@@ -28,6 +30,8 @@ class AndroidMotionEvent private constructor(private val uiController: UiControl
                 .withEventTime(eventTime)
                 .withX(x)
                 .withY(y)
+                .withPointerIds(pointerIds)
+                .withActionIndex(actionIndex)
                 .withMetaState(metaState)
                 .withSource(downEvent?.source ?: 0)
                 .build()
@@ -38,14 +42,16 @@ class AndroidMotionEvent private constructor(private val uiController: UiControl
     fun pointerMove(x: List<Long>?, y: List<Long>?,
                     pointerType: InputSource.PointerType?,
                     globalKeyInputState: KeyInputState?,
-                    downEvent: MotionEvent?) {
+                    downEvent: MotionEvent?,
+                    pointerIds: List<Int>? = null) {
         val metaState = globalKeyInputState?.toMetaState() ?: 0
         MotionEventBuilder()
                 .withAction(MotionEvent.ACTION_MOVE)
-                .withDownTime(downTime)
+                .withDownTime(downEvent?.downTime ?: downTime)
                 .withPointerType(pointerType)
                 .withX(x)
                 .withY(y)
+                .withPointerIds(pointerIds)
                 .withMetaState(metaState)
                 .withSource(downEvent?.source ?: 0)
                 .build()
@@ -66,7 +72,6 @@ class AndroidMotionEvent private constructor(private val uiController: UiControl
     }
 
     companion object {
-        private var touchMotionEvent: AndroidMotionEvent? = null
         private val motionEvents: MutableMap<String, AndroidMotionEvent> = ConcurrentHashMap()
 
         @Synchronized
@@ -76,14 +81,6 @@ class AndroidMotionEvent private constructor(private val uiController: UiControl
                 motionEvents[sourceId] = AndroidMotionEvent(uiController)
             }
             return motionEvents[sourceId]!!
-        }
-
-        @Synchronized
-        fun getTouchMotionEvent(uiController: UiController): AndroidMotionEvent {
-            if (touchMotionEvent == null) {
-                touchMotionEvent = AndroidMotionEvent(uiController)
-            }
-            return touchMotionEvent!!
         }
     }
 

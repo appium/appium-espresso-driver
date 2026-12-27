@@ -33,7 +33,6 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
 ) : BaseW3CActionAdapter() {
 
     private val androidKeyEvent: AndroidKeyEvent = AndroidKeyEvent(uiController)
-    private val multiTouchState = MultiTouchState()
     private val displayMetrics = getApplicationContext<Context>().resources.displayMetrics
 
     override val viewportHeight: Long
@@ -56,6 +55,8 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
     }
 
     fun releasePressedKeys() = androidKeyEvent.releasePressedKeys()
+
+    fun releasePressedTouches() = multiTouchState.releaseAll(uiController)
 
     @Throws(AppiumException::class)
     override fun pointerDown(button: Int, sourceId: String, pointerType: PointerType?,
@@ -109,7 +110,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         val roundedCoords = toCoordinates(x, y)
         if (isTouch(pointerType)) {
             multiTouchState.updateTouchState(ACTION_MOVE, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState, null)
-            multiTouchState.pointerMove(uiController)
+            multiTouchState.pointerMove(uiController, sourceId)
         } else {
             AndroidMotionEvent.getMotionEvent(sourceId, uiController)
                     .pointerMove(listOf(roundedCoords.x.toLong()), listOf(roundedCoords.y.toLong()), pointerType, globalKeyInputState, null)
@@ -152,5 +153,10 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
     override fun sleep(duration: Float) {
         val roundedDuration = duration.roundToLong()
         uiController.loopMainThreadForAtLeast(roundedDuration)
+    }
+
+    companion object {
+        // A finger can stay down until a later request
+        private val multiTouchState = MultiTouchState()
     }
 }
