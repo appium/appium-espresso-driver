@@ -65,7 +65,11 @@ abstract class BaseW3CActionAdapter : W3CActionAdapter {
         // No-op by default
     }
 
-    override fun releasePressedInputs() {
+    override fun releasePressedTouches() {
+        // No-op by default
+    }
+
+    override fun releasePressedKeys() {
         // No-op by default
     }
 

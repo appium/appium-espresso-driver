@@ -67,7 +67,7 @@ class MultiTouchState {
         }
     }
 
-    /** Lifts all pressed fingers. If one of them cannot be lifted, the others are lifted all the same. */
+    /** Lifts all pressed fingers. If one of them cannot be lifted, the others are cancelled. */
     fun releaseAll(uiController: UiController) {
         pendingTouches.clear()
         for (touchState in pressedTouches.toList()) {
@@ -112,6 +112,32 @@ class MultiTouchState {
     @Throws(AppiumException::class)
     private fun pointerEvent(uiController: UiController, action: Int, touches: List<TouchState>,
                              actionIndex: Int = 0): MotionEvent =
+        try {
+            injectEvent(uiController, action, touches, actionIndex)
+        } catch (e: Exception) {
+            cancelAfterError(uiController, touches, touches - touches[actionIndex])
+            throw e
+        }
+
+    /**
+     * Android refuses a cancel if its fingers are not the ones that Android knows. After a failed event it is
+     * not clear if Android knows the changed finger, so the cancel is tried with and without it.
+     */
+    private fun cancelAfterError(uiController: UiController, vararg possibleTouches: List<TouchState>) {
+        for (touches in possibleTouches.filter { it.isNotEmpty() }) {
+            try {
+                injectEvent(uiController, MotionEvent.ACTION_CANCEL, touches)
+                break
+            } catch (e: Exception) {
+                AndroidLogger.info("Could not cancel ${touches.size} fingers: ${e.message}")
+            }
+        }
+        pressedTouches.clear()
+    }
+
+    @Throws(AppiumException::class)
+    private fun injectEvent(uiController: UiController, action: Int, touches: List<TouchState>,
+                            actionIndex: Int = 0): MotionEvent =
         AndroidMotionEvent(uiController).pointerEvent(
                 touches.map { it.x }, touches.map { it.y },
                 action, button, InputSource.PointerType.TOUCH, globalKeyInputState, downEvent, SystemClock.uptimeMillis(),

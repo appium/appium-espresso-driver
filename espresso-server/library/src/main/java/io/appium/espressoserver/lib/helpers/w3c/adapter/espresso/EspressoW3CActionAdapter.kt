@@ -54,12 +54,9 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         androidKeyEvent.keyUp(keyUpEvent)
     }
 
-    override fun releasePressedInputs() {
-        releasePressedTouches()
-        androidKeyEvent.releasePressedKeys()
-    }
+    override fun releasePressedTouches() = multiTouchState.releaseAll(uiController)
 
-    fun releasePressedTouches() = multiTouchState.releaseAll(uiController)
+    override fun releasePressedKeys() = androidKeyEvent.releasePressedKeys()
 
     @Throws(AppiumException::class)
     override fun pointerDown(button: Int, sourceId: String, pointerType: PointerType?,

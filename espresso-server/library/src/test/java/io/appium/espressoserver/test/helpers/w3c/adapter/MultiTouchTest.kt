@@ -22,7 +22,7 @@ class MultiTouchTest {
     private val events = mutableListOf<String>()
     private val downTimes = mutableSetOf<Long>()
     private val sessionId = UUID.randomUUID().toString()
-    private var refusedAction: Int? = null
+    private var isRefused: (MotionEvent) -> Boolean = { false }
     private var adapter = newAdapter()
 
     private fun newAdapter() = EspressoW3CActionAdapter(object : UiController {
@@ -32,7 +32,7 @@ class MultiTouchTest {
             }
             events.add("${MotionEvent.actionToString(event.action)} $pointers")
             downTimes.add(event.downTime)
-            return event.actionMasked != refusedAction
+            return !isRefused(event)
         }
 
         override fun injectMotionEventSequence(events: Iterable<MotionEvent>) = false
@@ -132,8 +132,8 @@ class MultiTouchTest {
     }
 
     @Test
-    fun `should only lift the fingers that are down after a refused event`() {
-        refusedAction = MotionEvent.ACTION_POINTER_DOWN
+    fun `should cancel the fingers with the one that could not be pressed`() {
+        isRefused = { it.actionMasked == MotionEvent.ACTION_POINTER_DOWN }
         assertThrows(AppiumException::class.java) {
             tick({ down("a", 10, 20) }, { down("b", 30, 40) })
         }
@@ -142,7 +142,37 @@ class MultiTouchTest {
         assertEquals(listOf(
             "ACTION_DOWN 0@10,20",
             "ACTION_POINTER_DOWN(1) 0@10,20 1@30,40",
+            "ACTION_CANCEL 0@10,20 1@30,40",
+        ), events)
+    }
+
+    @Test
+    fun `should cancel the other fingers if Android does not know the one that could not be pressed`() {
+        isRefused = { it.pointerCount == 2 }
+        assertThrows(AppiumException::class.java) {
+            tick({ down("a", 10, 20) }, { down("b", 30, 40) })
+        }
+        adapter.releasePressedTouches()
+
+        assertEquals(listOf(
+            "ACTION_DOWN 0@10,20",
+            "ACTION_POINTER_DOWN(1) 0@10,20 1@30,40",
+            "ACTION_CANCEL 0@10,20 1@30,40",
+            "ACTION_CANCEL 0@10,20",
+        ), events)
+    }
+
+    @Test
+    fun `should cancel a finger that could not be lifted`() {
+        isRefused = { it.actionMasked == MotionEvent.ACTION_UP }
+        assertThrows(AppiumException::class.java) {
+            tick({ down("a", 10, 20) }, { up("a", 10, 20) })
+        }
+
+        assertEquals(listOf(
+            "ACTION_DOWN 0@10,20",
             "ACTION_UP 0@10,20",
+            "ACTION_CANCEL 0@10,20",
         ), events)
     }
 

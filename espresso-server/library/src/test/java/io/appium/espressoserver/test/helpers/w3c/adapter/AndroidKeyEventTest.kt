@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.test.espresso.UiController
+import com.google.gson.Gson
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.AndroidKeyEvent
 import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.EspressoW3CActionAdapter
@@ -16,6 +17,7 @@ import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedK
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys.CANCEL
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys.ENTER
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.getKeyEvent
+import io.appium.espressoserver.lib.helpers.w3c.models.Actions
 import org.junit.Assert
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -121,6 +123,22 @@ class AndroidKeyEventTest {
         keyEvent.keyCode
         Assert.assertEquals(keyEvent.keyCode.toLong(), KeyEvent.KEYCODE_C.toLong())
         Assert.assertEquals(keyEvent.action.toLong(), KeyEvent.ACTION_UP.toLong())
+    }
+
+    @Test
+    fun liftsTheLastKeyFirstAfterAnError() {
+        val mockUiController = MockUiController()
+        val actions = Gson().fromJson("""{"actions": [
+            {"type": "key", "id": "keys", "actions": [
+                {"type": "keyDown", "value": "\uE008"}, {"type": "keyDown", "value": "z"}, {"type": "pause"}]},
+            {"type": "pointer", "id": "finger", "actions": [{"type": "pause"}, {"type": "pause"},
+                {"type": "pointerMove", "x": 0, "y": 0, "origin": {"element-6066-11e4-a52e-4f735466cecf": "unknown"}}]}
+        ]}""", Actions::class.java)
+        actions.adapter = EspressoW3CActionAdapter(mockUiController)
+        Assert.assertThrows(NoSuchElementException::class.java) { actions.perform(UUID.randomUUID().toString()) }
+
+        Assert.assertEquals(listOf(KeyEvent.KEYCODE_Z, KeyEvent.KEYCODE_SHIFT_LEFT),
+            mockUiController.keyEvents.filter { it.action == KeyEvent.ACTION_UP }.map { it.keyCode })
     }
 
     @Test

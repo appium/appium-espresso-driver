@@ -53,16 +53,6 @@ class Actions : AppiumParams() {
         }
     }
 
-    private fun releaseAfterError(sessionId: String) {
-        // Android refuses the next actions if a finger stays down
-        adapter!!.releasePressedInputs()
-        try {
-            release(sessionId)
-        } catch (e: Exception) {
-            adapter!!.logger.info("Could not release the actions: ${e.message}")
-        }
-    }
-
     /**
      * Release actions (17.6)
      * @param sessionId ID of the session to release actions on
@@ -79,6 +69,18 @@ class Actions : AppiumParams() {
         // Undo all actions
         adapter!!.logger.info(String.format("Releasing actions performed during session %s", sessionId))
         inputStateTable.undoAll(adapter!!, System.currentTimeMillis())
+    }
+
+    private fun releaseAfterError(sessionId: String) {
+        // Android refuses the next actions if a finger stays down
+        adapter!!.releasePressedTouches()
+        try {
+            release(sessionId)
+        } catch (e: Exception) {
+            adapter!!.logger.info("Could not release the actions: ${e.message}")
+        }
+        // After the release, because the release lifts the last key first
+        adapter!!.releasePressedKeys()
     }
 
     class ActionsBuilder {
