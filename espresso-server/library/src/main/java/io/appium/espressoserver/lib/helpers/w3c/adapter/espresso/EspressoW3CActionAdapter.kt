@@ -11,6 +11,7 @@ import io.appium.espressoserver.lib.helpers.Logger
 import io.appium.espressoserver.lib.helpers.w3c.adapter.BaseW3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.W3CKeyEvent
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.PointerType
+import io.appium.espressoserver.lib.helpers.w3c.models.isTouch
 import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
 import io.appium.espressoserver.lib.model.EspressoElement
 

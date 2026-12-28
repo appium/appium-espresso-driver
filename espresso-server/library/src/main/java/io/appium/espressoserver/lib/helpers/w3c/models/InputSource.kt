@@ -171,3 +171,11 @@ class InputSource {
         }
     }
 }
+
+// If a 'mouse' event was provided, convert it to 'touch'
+// This is because some clients only send 'mouse' events and the assumption is that if they
+// send 'mouse' events to a device that has a touch screen, it needs to be converted
+fun isTouch(type: InputSource.PointerType?): Boolean {
+    // return type == TOUCH || (type == MOUSE && isTouchScreen); // TODO Revisit this if we wish to support MOUSE on Android
+    return type === InputSource.PointerType.TOUCH || type === InputSource.PointerType.MOUSE
+}
