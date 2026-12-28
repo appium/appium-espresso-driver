@@ -209,6 +209,19 @@ class MultiTouchTest {
     }
 
     @Test
+    fun `should cancel a finger without a pointer type if the target of a move does not exist`() {
+        assertThrows(NoSuchElementException::class.java) {
+            perform("""{"type": "pointer", "id": "a", "parameters": {},
+                "actions": [${moveTo(10, 20)}, $DOWN, $MOVE_TO_UNKNOWN_ELEMENT]}""")
+        }
+
+        assertEquals(listOf(
+            "ACTION_DOWN 0@10,20",
+            "ACTION_CANCEL 0@10,20",
+        ), events)
+    }
+
+    @Test
     fun `should tap with a finger that was cancelled because of a key that cannot be pressed`() {
         request("a" to "${moveTo(10, 20)}, $DOWN")
         assertThrows(AppiumException::class.java) {
@@ -303,6 +316,31 @@ class MultiTouchTest {
             "ACTION_DOWN 0@30,40",
             "ACTION_UP 0@30,40",
         ), events)
+    }
+
+    @Test
+    fun `should press a finger after another one is cancelled in the same tick`() {
+        request("a" to "${moveTo(10, 20)}, $DOWN, $CANCEL", "b" to "${moveTo(30, 40)}, $PAUSE, $DOWN")
+        request("b" to UP)
+
+        assertEquals(listOf(
+            "ACTION_DOWN 0@10,20",
+            "ACTION_CANCEL 0@10,20",
+            "ACTION_DOWN 0@30,40",
+            "ACTION_UP 0@30,40",
+        ), events)
+    }
+
+    @Test
+    fun `should lift a pen after a finger was cancelled`() {
+        fun pen(actions: String) =
+            perform("""{"type": "pointer", "id": "pen", "parameters": {"pointerType": "pen"}, "actions": [$actions]}""")
+        pen("${moveTo(10, 20)}, $DOWN")
+        request("a" to "${moveTo(30, 40)}, $DOWN, $CANCEL")
+        events.clear()
+        pen(UP)
+
+        assertEquals(listOf("ACTION_POINTER_UP(0) 0@10,20", "ACTION_UP 0@10,20"), events)
     }
 
     @Test

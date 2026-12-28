@@ -42,16 +42,7 @@ class InputSource {
     // NOTE: The spec specifies that the default should be MOUSE. This is an exception
     // because the vast majority of use cases on a mobile device will use TOUCH.
     val pointerType: PointerType?
-        get() {
-            if (parameters != null) {
-                return parameters!!.pointerType
-            } else if (type == InputSourceType.POINTER) {
-                // NOTE: The spec specifies that the default should be MOUSE. This is an exception
-                // because the vast majority of use cases on a mobile device will use TOUCH.
-                return PointerType.TOUCH
-            }
-            return null
-        }
+        get() = parameters?.pointerType ?: if (type == InputSourceType.POINTER) PointerType.TOUCH else null
 
     enum class InputSourceType {
         @SerializedName("pointer")
