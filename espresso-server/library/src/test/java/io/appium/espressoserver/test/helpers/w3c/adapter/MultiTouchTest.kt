@@ -216,6 +216,19 @@ class MultiTouchTest {
     }
 
     @Test
+    fun `should lift the fingers of an earlier request if the actions are released`() {
+        request("a" to "${moveTo(10, 20)}, $DOWN", "b" to "${moveTo(30, 40)}, $DOWN")
+        Actions.ActionsBuilder().withAdapter(newAdapter()).build().release(sessionId)
+
+        assertEquals(listOf(
+            "ACTION_DOWN 0@10,20",
+            "ACTION_POINTER_DOWN(1) 0@10,20 1@30,40",
+            "ACTION_POINTER_UP(1) 0@10,20 1@30,40",
+            "ACTION_UP 0@10,20",
+        ), events)
+    }
+
+    @Test
     fun `should press a finger once if two of its buttons are pressed`() {
         request("a" to "${moveTo(10, 20)}, $DOWN, $SECOND_DOWN, $UP", "b" to "${moveTo(30, 40)}, $DOWN, $PAUSE, $UP")
 

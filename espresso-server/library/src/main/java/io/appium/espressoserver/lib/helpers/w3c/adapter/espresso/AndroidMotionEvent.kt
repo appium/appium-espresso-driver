@@ -7,7 +7,7 @@ import io.appium.espressoserver.lib.helpers.w3c.models.InputSource
 import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
 import java.util.concurrent.ConcurrentHashMap
 
-class AndroidMotionEvent(private val uiController: UiController) {
+class AndroidMotionEvent internal constructor(private val uiController: UiController) {
     private var downTime: Long = 0
 
     @Throws(AppiumException::class)

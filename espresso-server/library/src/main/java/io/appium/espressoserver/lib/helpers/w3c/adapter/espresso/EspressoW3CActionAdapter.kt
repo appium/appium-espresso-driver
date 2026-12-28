@@ -66,7 +66,6 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         val roundedCoords = toCoordinates(x, y)
 
         if (isTouch(pointerType)) {
-            // touch down actions need to be grouped together
             multiTouchState.updateTouchState(ACTION_DOWN, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState, button)
         } else {
             val androidMotionEvent = AndroidMotionEvent.getMotionEvent(sourceId, uiController)
@@ -89,7 +88,6 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         this.logger.info("Running pointer up at coordinates: $x $y $pointerType")
         val roundedCoords = toCoordinates(x, y)
         if (isTouch(pointerType)) {
-            // touch up actions need to be grouped together
             multiTouchState.updateTouchState(ACTION_UP, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState, button)
         } else {
             val xList = listOf(roundedCoords.x.toLong())
