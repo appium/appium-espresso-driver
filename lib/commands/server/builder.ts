@@ -269,10 +269,17 @@ export class ServerBuilder {
     const logMsg = `Output from Gradle ${this.showGradleLog ? 'will' : 'will not'} be logged`;
     this.log.debug(`${logMsg}. To change this, use 'showGradleLog' desired capability`);
     gradlebuild.on('line-stderr', (line: string) => {
-      this.log.warn(`[Gradle] ${line}`);
+      if (this.showGradleLog) {
+        this.log.warn(`[Gradle] ${line}`);
+      }
+      // Always collect stderr so a failed build can report the reason
       gradleError.push(line);
     });
-    gradlebuild.on('line-stdout', (line: string) => this.log.info(`[Gradle] ${line}`));
+    gradlebuild.on('line-stdout', (line: string) => {
+      if (this.showGradleLog) {
+        this.log.info(`[Gradle] ${line}`);
+      }
+    });
 
     try {
       await gradlebuild.start();
