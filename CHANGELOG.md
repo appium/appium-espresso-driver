@@ -1,3 +1,9 @@
+## [11.7.6](https://github.com/appium/appium-espresso-driver/compare/v11.7.5...v11.7.6) (2026-12-28)
+
+### Bug Fixes
+
+* copy the server project when a parent folder of the driver is named build ([#1313](https://github.com/appium/appium-espresso-driver/issues/1313)) ([67659e6](https://github.com/appium/appium-espresso-driver/commit/67659e6b67a2bfcf82fd91c3d2a31c91e37de7ca))
+
 ## [11.7.5](https://github.com/appium/appium-espresso-driver/compare/v11.7.4...v11.7.5) (2026-12-28)
 
 ### Bug Fixes
