@@ -17,6 +17,8 @@ const DEPENDENCY_TARGETS = {
   additionalAppDependencies: {module: 'library', configuration: 'api'},
   additionalAndroidTestDependencies: {module: 'app', configuration: 'androidTestImplementation'},
 } as const;
+// Marks the inserted lines, so later builds in the same folder can drop them
+const DEPENDENCY_MARKER = '// added by the Espresso driver';
 // Characters of Maven coordinates and Gradle version ranges
 const DEPENDENCY_RE = /^[\w.+:@!,()[\]-]*$/;
 // Gradle reads project properties from environment variables having this prefix
@@ -216,18 +218,25 @@ export class ServerBuilder {
     for (const propName of DEPENDENCY_PROP_NAMES) {
       const {module, configuration} = DEPENDENCY_TARGETS[propName];
       const deps = this[propName].filter((line) => line.trim()).map((line) => `${configuration}("${line}")`);
-      if (deps.length === 0) {
-        continue;
-      }
-
       const buildPath = path.resolve(this.serverPath, module, 'build.gradle.kts');
       const content = await fs.readFile(buildPath, 'utf8');
-      const updatedContent = updateDependencyLines(content, propName, deps);
-      if (updatedContent === content) {
-        throw new Error(`Cannot find the '${propName}' placeholder in '${buildPath}'`);
+      const cleanContent = content
+        .split('\n')
+        .filter((line) => !line.trimEnd().endsWith(DEPENDENCY_MARKER))
+        .join('\n');
+
+      let updatedContent = cleanContent;
+      if (deps.length > 0) {
+        const markedDeps = deps.map((dep) => `${dep} ${DEPENDENCY_MARKER}`);
+        updatedContent = updateDependencyLines(cleanContent, propName, markedDeps);
+        if (updatedContent === cleanContent) {
+          throw new Error(`Cannot find the '${propName}' placeholder in '${buildPath}'`);
+        }
+        this.log.info(`Adding the following ${propName} to ${module}/build.gradle.kts: ${deps.join(', ')}`);
       }
-      this.log.info(`Adding the following ${propName} to ${module}/build.gradle.kts: ${deps.join(', ')}`);
-      await fs.writeFile(buildPath, updatedContent, 'utf8');
+      if (updatedContent !== content) {
+        await fs.writeFile(buildPath, updatedContent, 'utf8');
+      }
     }
   }
 

@@ -282,6 +282,8 @@ describe('server-builder', function () {
         const buildPath = path.join(tmpDir, 'app', 'build.gradle.kts');
         await fs.mkdir(path.dirname(buildPath));
         await fs.writeFile(buildPath, '// additionalAndroidTestDependencies placeholder');
+        await fs.mkdir(path.join(tmpDir, 'library'));
+        await fs.writeFile(path.join(tmpDir, 'library', 'build.gradle.kts'), '');
         const deps = ['a.b:c-d_e:1.2.3-rc.1+5', 'a:b:[1.0,2.0)', 'a:b:1.+', 'a:b:1.7!!', 'a:b:1.0:sources@jar'];
         const serverBuilder = new ServerBuilder(log, {
           serverPath: tmpDir,
@@ -328,6 +330,16 @@ describe('server-builder', function () {
         assert.ok(appScript.includes('androidTestImplementation("a:test:1")'));
         assert.ok(!appScript.includes('a:app:1'));
         assert.ok(!libraryScript.includes('a:test:1'));
+
+        // Another build in the same folder replaces the lines instead of adding to them
+        await (serverBuilder as any).insertAdditionalDependencies();
+        assert.strictEqual(await readBuildScript(tmpDir, 'app'), appScript);
+        assert.strictEqual(await readBuildScript(tmpDir, 'library'), libraryScript);
+
+        await (new ServerBuilder(log, {serverPath: tmpDir}) as any).insertAdditionalDependencies();
+        for (const module of ['app', 'library']) {
+          assert.strictEqual(await readBuildScript(tmpDir, module), await readBuildScript('espresso-server', module));
+        }
       } finally {
         await fs.rm(tmpDir, {recursive: true, force: true});
       }
