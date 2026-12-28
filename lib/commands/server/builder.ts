@@ -12,6 +12,8 @@ const GRADLE_URL_PREFIX = 'distributionUrl=';
 export const GRADLE_URL_TEMPLATE = 'https\\://services.gradle.org/distributions/gradle-VERSION-all.zip';
 const DEPENDENCY_PROP_NAMES = ['additionalAppDependencies', 'additionalAndroidTestDependencies'] as const;
 const GRADLE_VERSION_RE = /^\d+(\.\d+)*(-[\w.+-]+)?$/;
+// Characters of Maven coordinates and Gradle version ranges
+const DEPENDENCY_RE = /^[\w.+:@!,()[\]-]*$/;
 // Gradle reads project properties from environment variables having this prefix
 const GRADLE_PROPERTY_ENV_PREFIX = 'ORG_GRADLE_PROJECT_';
 
@@ -199,11 +201,9 @@ export class ServerBuilder {
       }
 
       for (const dep of deps) {
-        if (/[\s'\\$]/.test(dep)) {
-          throw new Error(
-            'Single quotes, dollar characters and whitespace characters' +
-              ` are disallowed in additional dependencies: ${dep}`,
-          );
+        // The value becomes a part of a Kotlin string literal in the build script
+        if (!DEPENDENCY_RE.test(dep)) {
+          throw new Error(`Unsupported characters in additional dependency: ${JSON.stringify(dep)}`);
         }
       }
       hasAdditionalDeps = true;

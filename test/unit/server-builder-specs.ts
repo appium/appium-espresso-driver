@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import {describe, it} from 'node:test';
 
 import {logger, system} from 'appium/support.js';
@@ -262,13 +265,47 @@ describe('server-builder', function () {
       );
     });
 
+    it('should only accept dependency coordinate characters', async function () {
+      const serverBuilder = new ServerBuilder(log, {serverPath});
+      for (const dep of ['a:b:1");println("x', 'a:b:1\\', 'a:b:{1}', 'a:b:1;', 'a:b:1 ']) {
+        (serverBuilder as any).additionalAndroidTestDependencies = [dep];
+        await assert.rejects(
+          (serverBuilder as any).insertAdditionalDependencies(),
+          /Unsupported characters in additional dependency/,
+        );
+      }
+    });
+
+    it('should accept versions, ranges, classifiers and extensions', async function () {
+      const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'espresso-builder-'));
+      try {
+        const buildPath = path.join(tmpDir, 'app', 'build.gradle.kts');
+        await fs.mkdir(path.dirname(buildPath));
+        await fs.writeFile(buildPath, '// additionalAndroidTestDependencies placeholder');
+        const deps = ['a.b:c-d_e:1.2.3-rc.1+5', 'a:b:[1.0,2.0)', 'a:b:1.+', 'a:b:1.7!!', 'a:b:1.0:sources@jar'];
+        const serverBuilder = new ServerBuilder(log, {
+          serverPath: tmpDir,
+          buildConfiguration: {additionalAndroidTestDependencies: deps},
+        });
+
+        await (serverBuilder as any).insertAdditionalDependencies();
+
+        const content = await fs.readFile(buildPath, 'utf8');
+        for (const dep of deps) {
+          assert.ok(content.includes(`androidTestImplementation("${dep}")`));
+        }
+      } finally {
+        await fs.rm(tmpDir, {recursive: true, force: true});
+      }
+    });
+
     it('should throw on single quotes in additional dependencies', async function () {
       const serverBuilder = new ServerBuilder(log, {serverPath});
       (serverBuilder as any).additionalAppDependencies = ["foo.':1.2.3"];
 
       await assert.rejects(
         (serverBuilder as any).insertAdditionalDependencies(),
-        /Single quotes, dollar characters and whitespace characters are disallowed in additional dependencies/,
+        /Unsupported characters in additional dependency/,
       );
     });
 
@@ -278,7 +315,7 @@ describe('server-builder', function () {
 
       await assert.rejects(
         (serverBuilder as any).insertAdditionalDependencies(),
-        /Single quotes, dollar characters and whitespace characters are disallowed in additional dependencies/,
+        /Unsupported characters in additional dependency/,
       );
     });
 
@@ -288,7 +325,7 @@ describe('server-builder', function () {
 
       await assert.rejects(
         (serverBuilder as any).insertAdditionalDependencies(),
-        /Single quotes, dollar characters and whitespace characters are disallowed in additional dependencies/,
+        /Unsupported characters in additional dependency/,
       );
     });
   });
