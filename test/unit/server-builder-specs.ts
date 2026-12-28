@@ -299,6 +299,59 @@ describe('server-builder', function () {
       }
     });
 
+    it('should add each list to the build script of its module', async function () {
+      const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'espresso-builder-'));
+      try {
+        // Use the real scripts, so a moved placeholder is noticed
+        const readBuildScript = async (root: string, module: string) =>
+          await fs.readFile(path.join(root, module, 'build.gradle.kts'), 'utf8');
+        for (const module of ['app', 'library']) {
+          await fs.mkdir(path.join(tmpDir, module));
+          await fs.writeFile(
+            path.join(tmpDir, module, 'build.gradle.kts'),
+            await readBuildScript('espresso-server', module),
+          );
+        }
+        const serverBuilder = new ServerBuilder(log, {
+          serverPath: tmpDir,
+          buildConfiguration: {
+            additionalAppDependencies: ['a:app:1'],
+            additionalAndroidTestDependencies: ['a:test:1'],
+          },
+        });
+
+        await (serverBuilder as any).insertAdditionalDependencies();
+
+        const appScript = await readBuildScript(tmpDir, 'app');
+        const libraryScript = await readBuildScript(tmpDir, 'library');
+        assert.ok(libraryScript.includes('api("a:app:1")'));
+        assert.ok(appScript.includes('androidTestImplementation("a:test:1")'));
+        assert.ok(!appScript.includes('a:app:1'));
+        assert.ok(!libraryScript.includes('a:test:1'));
+      } finally {
+        await fs.rm(tmpDir, {recursive: true, force: true});
+      }
+    });
+
+    it('should fail if the placeholder is missing', async function () {
+      const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'espresso-builder-'));
+      try {
+        await fs.mkdir(path.join(tmpDir, 'library'));
+        await fs.writeFile(path.join(tmpDir, 'library', 'build.gradle.kts'), 'dependencies {}');
+        const serverBuilder = new ServerBuilder(log, {
+          serverPath: tmpDir,
+          buildConfiguration: {additionalAppDependencies: ['a:app:1']},
+        });
+
+        await assert.rejects(
+          (serverBuilder as any).insertAdditionalDependencies(),
+          /Cannot find the 'additionalAppDependencies' placeholder/,
+        );
+      } finally {
+        await fs.rm(tmpDir, {recursive: true, force: true});
+      }
+    });
+
     it('should throw on single quotes in additional dependencies', async function () {
       const serverBuilder = new ServerBuilder(log, {serverPath});
       (serverBuilder as any).additionalAppDependencies = ["foo.':1.2.3"];

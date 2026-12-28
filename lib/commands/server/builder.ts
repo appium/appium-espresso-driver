@@ -12,6 +12,11 @@ const GRADLE_URL_PREFIX = 'distributionUrl=';
 export const GRADLE_URL_TEMPLATE = 'https\\://services.gradle.org/distributions/gradle-VERSION-all.zip';
 const DEPENDENCY_PROP_NAMES = ['additionalAppDependencies', 'additionalAndroidTestDependencies'] as const;
 const GRADLE_VERSION_RE = /^\d+(\.\d+)*(-[\w.+-]+)?$/;
+// The module holding the placeholder of each list
+const DEPENDENCY_TARGETS = {
+  additionalAppDependencies: {module: 'library', configuration: 'api'},
+  additionalAndroidTestDependencies: {module: 'app', configuration: 'androidTestImplementation'},
+} as const;
 // Characters of Maven coordinates and Gradle version ranges
 const DEPENDENCY_RE = /^[\w.+:@!,()[\]-]*$/;
 // Gradle reads project properties from environment variables having this prefix
@@ -191,7 +196,6 @@ export class ServerBuilder {
   }
 
   private async insertAdditionalDependencies(): Promise<void> {
-    let hasAdditionalDeps = false;
     for (const propName of DEPENDENCY_PROP_NAMES) {
       const deps = this[propName];
       if (!Array.isArray(deps)) {
@@ -207,25 +211,24 @@ export class ServerBuilder {
           throw new Error(`Unsupported characters in additional dependency: ${JSON.stringify(dep)}`);
         }
       }
-      hasAdditionalDeps = true;
-    }
-    if (!hasAdditionalDeps) {
-      return;
     }
 
-    const buildPath = path.resolve(this.serverPath, 'app', 'build.gradle.kts');
-    let configuration = await fs.readFile(buildPath, 'utf8');
     for (const propName of DEPENDENCY_PROP_NAMES) {
-      const prefix = propName === DEPENDENCY_PROP_NAMES[0] ? 'api' : 'androidTestImplementation';
-      const deps = this[propName].filter((line) => line.trim()).map((line) => `${prefix}("${line}")`);
+      const {module, configuration} = DEPENDENCY_TARGETS[propName];
+      const deps = this[propName].filter((line) => line.trim()).map((line) => `${configuration}("${line}")`);
       if (deps.length === 0) {
         continue;
       }
 
-      this.log.info(`Adding the following ${propName} to build.gradle.kts: ${deps.join(', ')}`);
-      configuration = updateDependencyLines(configuration, propName, deps);
+      const buildPath = path.resolve(this.serverPath, module, 'build.gradle.kts');
+      const content = await fs.readFile(buildPath, 'utf8');
+      const updatedContent = updateDependencyLines(content, propName, deps);
+      if (updatedContent === content) {
+        throw new Error(`Cannot find the '${propName}' placeholder in '${buildPath}'`);
+      }
+      this.log.info(`Adding the following ${propName} to ${module}/build.gradle.kts: ${deps.join(', ')}`);
+      await fs.writeFile(buildPath, updatedContent, 'utf8');
     }
-    await fs.writeFile(buildPath, configuration, 'utf8');
   }
 
   private async runBuildProcess(): Promise<void> {
