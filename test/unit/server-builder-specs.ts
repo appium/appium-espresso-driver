@@ -13,14 +13,15 @@ describe('server-builder', function () {
     const expectedCmd = system.isWindows() ? 'gradlew.bat' : '/path/to/project/gradlew';
 
     it('should not pass properties when no versions are specified', function () {
-      const expected = {cmd: expectedCmd, args: ['app:assembleAndroidTest']};
+      const expected = {cmd: expectedCmd, args: ['app:assembleAndroidTest'], env: {}};
       assert.deepStrictEqual((new ServerBuilder(log, {serverPath: '/path/to/project'}) as any).getCommand(), expected);
     });
 
     it('should pass only specified versions as properties and pass them correctly', function () {
       const expected = {
         cmd: expectedCmd,
-        args: ['-PappiumAndroidGradlePlugin=1.2.3', 'app:assembleAndroidTest'],
+        args: ['app:assembleAndroidTest'],
+        env: {ORG_GRADLE_PROJECT_appiumAndroidGradlePlugin: '1.2.3'},
       };
       const serverBuilder = new ServerBuilder(log, {
         buildConfiguration: {
@@ -37,7 +38,7 @@ describe('server-builder', function () {
       const unknownKey = 'unknown_key';
       assert.ok(!(VERSION_KEYS as readonly string[]).includes(unknownKey));
 
-      const expected = {cmd: expectedCmd, args: ['app:assembleAndroidTest']};
+      const expected = {cmd: expectedCmd, args: ['app:assembleAndroidTest'], env: {}};
       const serverBuilder = new ServerBuilder(log, {
         buildConfiguration: {
           toolsVersions: {
@@ -50,7 +51,7 @@ describe('server-builder', function () {
     });
 
     it('should not pass gradle_version as property', function () {
-      const expected = {cmd: expectedCmd, args: ['app:assembleAndroidTest']};
+      const expected = {cmd: expectedCmd, args: ['app:assembleAndroidTest'], env: {}};
       const serverBuilder = new ServerBuilder(log, {
         buildConfiguration: {
           toolsVersions: {
@@ -65,7 +66,8 @@ describe('server-builder', function () {
     it('should pass appiumComposeSupport=false when composeSupport is false', function () {
       const expected = {
         cmd: expectedCmd,
-        args: ['-PappiumComposeSupport=false', 'app:assembleAndroidTest'],
+        args: ['app:assembleAndroidTest'],
+        env: {ORG_GRADLE_PROJECT_appiumComposeSupport: 'false'},
       };
       const serverBuilder = new ServerBuilder(log, {
         buildConfiguration: {
@@ -77,7 +79,7 @@ describe('server-builder', function () {
     });
 
     it('should not pass compose support property when composeSupport is true or omitted', function () {
-      const expected = {cmd: expectedCmd, args: ['app:assembleAndroidTest']};
+      const expected = {cmd: expectedCmd, args: ['app:assembleAndroidTest'], env: {}};
       assert.deepStrictEqual(
         (
           new ServerBuilder(log, {
@@ -91,6 +93,36 @@ describe('server-builder', function () {
     });
   });
 
+  describe('project properties', function () {
+    it('should keep signing and package values out of the command line', function () {
+      const signingConfig = {
+        zipAlign: true,
+        keystoreFile: '/path/to/my keystore',
+        keystorePassword: 'pa&ss|word',
+        keyAlias: 'alias',
+        keyPassword: '%PATH%',
+      };
+      const serverBuilder = new ServerBuilder(log, {
+        serverPath: '/path/to/project',
+        testAppPackage: 'com.example&calc',
+        signingConfig,
+        buildConfiguration: {shadeServer: false},
+      });
+      const {args, env} = (serverBuilder as any).getCommand();
+
+      assert.deepStrictEqual(args, ['app:assembleAndroidTest']);
+      assert.deepStrictEqual(env, {
+        ORG_GRADLE_PROJECT_appiumZipAlign: 'true',
+        ORG_GRADLE_PROJECT_appiumKeystoreFile: signingConfig.keystoreFile,
+        ORG_GRADLE_PROJECT_appiumKeystorePassword: signingConfig.keystorePassword,
+        ORG_GRADLE_PROJECT_appiumKeyAlias: signingConfig.keyAlias,
+        ORG_GRADLE_PROJECT_appiumKeyPassword: signingConfig.keyPassword,
+        ORG_GRADLE_PROJECT_appiumTargetPackage: 'com.example&calc',
+        ORG_GRADLE_PROJECT_appiumShadeServer: 'false',
+      });
+    });
+  });
+
   describe('shadeServer', function () {
     const expectedCmd = system.isWindows() ? 'gradlew.bat' : '/path/to/project/gradlew';
 
@@ -101,7 +133,8 @@ describe('server-builder', function () {
       });
       assert.deepStrictEqual((serverBuilder as any).getCommand(), {
         cmd: expectedCmd,
-        args: ['-PappiumShadeServer=false', 'app:assembleAndroidTest'],
+        args: ['app:assembleAndroidTest'],
+        env: {ORG_GRADLE_PROJECT_appiumShadeServer: 'false'},
       });
     });
 
@@ -115,10 +148,10 @@ describe('server-builder', function () {
       });
       assert.deepStrictEqual((serverBuilder as any).getCommand(), {
         cmd: expectedCmd,
-        args: [
-          '-PappiumSharedDependencies=androidx.core:core,com.google.code.gson:gson,org.junit:junit',
-          'app:assembleAndroidTest',
-        ],
+        args: ['app:assembleAndroidTest'],
+        env: {
+          ORG_GRADLE_PROJECT_appiumSharedDependencies: 'androidx.core:core,com.google.code.gson:gson,org.junit:junit',
+        },
       });
     });
 
@@ -127,15 +160,21 @@ describe('server-builder', function () {
         buildConfiguration: {shadeServer: false, additionalAppDependencies: ['androidx.core:core:1.2.0']},
         serverPath: '/path/to/project',
       });
-      assert.deepStrictEqual((serverBuilder as any).getCommand().args, [
-        '-PappiumShadeServer=false',
-        'app:assembleAndroidTest',
-      ]);
+      assert.deepStrictEqual((serverBuilder as any).getCommand().env, {
+        ORG_GRADLE_PROJECT_appiumShadeServer: 'false',
+      });
     });
   });
 
   describe('setGradleWrapperVersion', function () {
     const serverPath = 'server';
+    it('should reject a malformed version', async function () {
+      const serverBuilder = new ServerBuilder(log, {serverPath});
+      for (const version of ['', '8.5\nfoo=bar', '8.5\n', '../8.5', '8.5 ', 'latest']) {
+        await assert.rejects((serverBuilder as any).setGradleWrapperVersion(version), /Invalid Gradle version/);
+      }
+    });
+
     it('should set correct URL in gradle.properties', function () {
       const readFileResult = 'foo=1\ndistributionUrl=abc\nbar=2';
       const serverBuilder = new ServerBuilder(log, {serverPath});

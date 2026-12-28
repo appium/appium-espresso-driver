@@ -11,6 +11,9 @@ const GRADLE_VERSION_KEY = 'gradle';
 const GRADLE_URL_PREFIX = 'distributionUrl=';
 export const GRADLE_URL_TEMPLATE = 'https\\://services.gradle.org/distributions/gradle-VERSION-all.zip';
 const DEPENDENCY_PROP_NAMES = ['additionalAppDependencies', 'additionalAndroidTestDependencies'] as const;
+const GRADLE_VERSION_RE = /^\d+(\.\d+)*(-[\w.+-]+)?$/;
+// Gradle reads project properties from environment variables having this prefix
+const GRADLE_PROPERTY_ENV_PREFIX = 'ORG_GRADLE_PROJECT_';
 
 export const VERSION_KEYS = [
   GRADLE_VERSION_KEY,
@@ -118,59 +121,43 @@ export class ServerBuilder {
     await this.runBuildProcess();
   }
 
-  private getCommand(): {cmd: string; args: string[]} {
+  private getCommand(): {cmd: string; args: string[]; env: Record<string, string>} {
     const cmd = system.isWindows() ? 'gradlew.bat' : path.resolve(this.serverPath, 'gradlew');
-    const buildProperty = (key: string, value?: string): string | null => (value ? `-P${key}=${value}` : null);
-    const args: string[] = VERSION_KEYS.filter((key) => key !== GRADLE_VERSION_KEY)
-      .map((key) => {
-        const serverVersion = this.serverVersions[key];
-        const gradleProperty = `appium${key.charAt(0).toUpperCase()}${key.slice(1)}`;
-        return buildProperty(gradleProperty, serverVersion);
-      })
-      .filter((arg): arg is string => typeof arg === 'string' && Boolean(arg));
+    // Never pass properties as arguments: cmd.exe would interpret their values on Windows
+    const env = Object.fromEntries(
+      Object.entries(this.getProjectProperties()).map(([key, value]) => [`${GRADLE_PROPERTY_ENV_PREFIX}${key}`, value]),
+    );
+    return {cmd, args: ['app:assembleAndroidTest'], env};
+  }
 
-    const signingConfig = this.signingConfig;
-    if (signingConfig) {
-      args.push(
-        ...Object.keys(signingConfig)
-          .map((key) => {
-            const propKey = key as keyof ServerSigningConfig;
-            const propValue = signingConfig[propKey];
-            const k = `appium${key.charAt(0).toUpperCase()}${key.slice(1)}`;
-            const v: string | undefined = propValue != null ? String(propValue) : undefined;
-            return buildProperty(k, v);
-          })
-          .filter((arg): arg is string => typeof arg === 'string' && Boolean(arg)),
-      );
-    }
+  private getProjectProperties(): Record<string, string> {
+    const properties: Record<string, string> = {};
+    const addProperty = (key: string, value?: string | boolean) => {
+      if (value) {
+        properties[key] = String(value);
+      }
+    };
+    const toPropertyName = (key: string) => `appium${key.charAt(0).toUpperCase()}${key.slice(1)}`;
 
-    if (this.testAppPackage) {
-      const targetPackageArg = buildProperty('appiumTargetPackage', this.testAppPackage);
-      if (targetPackageArg) {
-        args.push(targetPackageArg);
+    for (const key of VERSION_KEYS) {
+      if (key !== GRADLE_VERSION_KEY) {
+        addProperty(toPropertyName(key), this.serverVersions[key]);
       }
     }
+    for (const [key, value] of Object.entries(this.signingConfig ?? {})) {
+      addProperty(toPropertyName(key), String(value ?? ''));
+    }
+    addProperty('appiumTargetPackage', this.testAppPackage);
     if (!this.composeSupport) {
-      const composeArg = buildProperty('appiumComposeSupport', 'false');
-      if (composeArg) {
-        args.push(composeArg);
-      }
+      addProperty('appiumComposeSupport', 'false');
     }
     if (!this.shadeServer) {
-      const shadeArg = buildProperty('appiumShadeServer', 'false');
-      if (shadeArg) {
-        args.push(shadeArg);
-      }
+      addProperty('appiumShadeServer', 'false');
     } else {
       // The classes of these dependencies are not relocated, so they keep working as they do without shading
-      const sharedArg = buildProperty('appiumSharedDependencies', this.getSharedDependencyCoordinates().join(','));
-      if (sharedArg) {
-        args.push(sharedArg);
-      }
+      addProperty('appiumSharedDependencies', this.getSharedDependencyCoordinates().join(','));
     }
-    args.push('app:assembleAndroidTest');
-
-    return {cmd, args};
+    return properties;
   }
 
   /** `group:module` of the user declared dependencies, without versions */
@@ -183,6 +170,10 @@ export class ServerBuilder {
   }
 
   private async setGradleWrapperVersion(version: string): Promise<void> {
+    // The version becomes a part of the distribution URL in a properties file
+    if (!GRADLE_VERSION_RE.test(version)) {
+      throw new Error(`Invalid Gradle version in toolsVersions: ${JSON.stringify(version)}`);
+    }
     const propertiesPath = path.resolve(this.serverPath, 'gradle', 'wrapper', 'gradle-wrapper.properties');
     const originalProperties = await fs.readFile(propertiesPath, 'utf8');
     const newProperties = this.updateGradleDistUrl(originalProperties, version);
@@ -237,10 +228,15 @@ export class ServerBuilder {
   }
 
   private async runBuildProcess(): Promise<void> {
-    const {cmd, args} = this.getCommand();
+    const {cmd, args, env} = this.getCommand();
     this.log.debug(`Beginning build with command '${cmd} ${args.join(' ')}' in directory '${this.serverPath}'`);
+    const printableEnv = Object.entries(env).map(
+      ([key, value]) => `${key}=${key.endsWith('Password') ? '***' : value}`,
+    );
+    this.log.debug(`Gradle project properties: ${printableEnv.join(', ') || 'none'}`);
     const gradlebuild = new SubProcess(cmd, args, {
       cwd: this.serverPath,
+      env: {...process.env, ...env},
       stdio: ['ignore', 'pipe', 'pipe'],
       // https://github.com/nodejs/node/issues/52572
       shell: system.isWindows(),
