@@ -180,13 +180,16 @@ export class ServerBuilder {
   private async setGradleWrapperVersion(version?: string): Promise<void> {
     // The version becomes a part of the distribution URL in a properties file
     // The value comes from JSON, and `test` would stringify arrays and objects
-    if (version && (!['string', 'number'].includes(typeof version) || !GRADLE_VERSION_RE.test(version))) {
+    if (
+      version !== undefined &&
+      (!['string', 'number'].includes(typeof version) || Number(version) === 0 || !GRADLE_VERSION_RE.test(version))
+    ) {
       throw new Error(`Invalid Gradle version in toolsVersions: ${JSON.stringify(version)}`);
     }
     const propertiesPath = path.resolve(this.serverPath, 'gradle', 'wrapper', 'gradle-wrapper.properties');
     const originalProperties = await fs.readFile(propertiesPath, 'utf8');
     let newProperties = restoreGradleDistUrl(originalProperties);
-    if (version) {
+    if (version !== undefined) {
       const urlLineRe = new RegExp(`^${escapeRegExp(GRADLE_URL_PREFIX)}.+$`, 'm');
       const backedUpProperties = newProperties.replace(
         urlLineRe,
