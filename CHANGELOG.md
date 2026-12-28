@@ -1,3 +1,9 @@
+## [11.7.4](https://github.com/appium/appium-espresso-driver/compare/v11.7.3...v11.7.4) (2026-12-28)
+
+### Bug Fixes
+
+* include additionalAppDependencies in the server build and harden build inputs ([#1315](https://github.com/appium/appium-espresso-driver/issues/1315)) ([89688ab](https://github.com/appium/appium-espresso-driver/commit/89688ab146fc38d3c1a84bda526c130dfacdb392))
+
 ## [11.7.3](https://github.com/appium/appium-espresso-driver/compare/v11.7.2...v11.7.3) (2026-12-26)
 
 ### Bug Fixes
