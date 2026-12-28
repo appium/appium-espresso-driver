@@ -11,6 +11,20 @@ const GRADLE_VERSION_KEY = 'gradle';
 const GRADLE_URL_PREFIX = 'distributionUrl=';
 export const GRADLE_URL_TEMPLATE = 'https\\://services.gradle.org/distributions/gradle-VERSION-all.zip';
 const DEPENDENCY_PROP_NAMES = ['additionalAppDependencies', 'additionalAndroidTestDependencies'] as const;
+const GRADLE_VERSION_RE = /^\d+(\.\d+)*(-[\w.+-]+)?$/;
+// The module holding the placeholder of each list
+const DEPENDENCY_TARGETS = {
+  additionalAppDependencies: {module: 'library', configuration: 'api'},
+  additionalAndroidTestDependencies: {module: 'app', configuration: 'androidTestImplementation'},
+} as const;
+// Keeps the replaced URL line, so later builds in the same folder can restore it
+const GRADLE_URL_BACKUP_PREFIX = '# replaced by the Espresso driver: ';
+// Marks the inserted lines, so later builds in the same folder can drop them
+const DEPENDENCY_MARKER = '// added by the Espresso driver';
+// Characters of Maven coordinates and Gradle version ranges
+const DEPENDENCY_RE = /^[\w.+:@!,()[\]-]*$/;
+// Gradle reads project properties from environment variables having this prefix
+const GRADLE_PROPERTY_ENV_PREFIX = 'ORG_GRADLE_PROJECT_';
 
 export const VERSION_KEYS = [
   GRADLE_VERSION_KEY,
@@ -108,69 +122,49 @@ export class ServerBuilder {
   }
 
   async build(): Promise<void> {
-    const gradleVersion = this.serverVersions[GRADLE_VERSION_KEY];
-    if (gradleVersion) {
-      await this.setGradleWrapperVersion(gradleVersion);
-    }
-
+    await this.setGradleWrapperVersion(this.serverVersions[GRADLE_VERSION_KEY]);
     await this.insertAdditionalDependencies();
 
     await this.runBuildProcess();
   }
 
-  private getCommand(): {cmd: string; args: string[]} {
+  private getCommand(): {cmd: string; args: string[]; env: Record<string, string>} {
     const cmd = system.isWindows() ? 'gradlew.bat' : path.resolve(this.serverPath, 'gradlew');
-    const buildProperty = (key: string, value?: string): string | null => (value ? `-P${key}=${value}` : null);
-    const args: string[] = VERSION_KEYS.filter((key) => key !== GRADLE_VERSION_KEY)
-      .map((key) => {
-        const serverVersion = this.serverVersions[key];
-        const gradleProperty = `appium${key.charAt(0).toUpperCase()}${key.slice(1)}`;
-        return buildProperty(gradleProperty, serverVersion);
-      })
-      .filter((arg): arg is string => typeof arg === 'string' && Boolean(arg));
+    // Never pass properties as arguments: cmd.exe would interpret their values on Windows
+    const env = Object.fromEntries(
+      Object.entries(this.getProjectProperties()).map(([key, value]) => [`${GRADLE_PROPERTY_ENV_PREFIX}${key}`, value]),
+    );
+    return {cmd, args: ['app:assembleAndroidTest'], env};
+  }
 
-    const signingConfig = this.signingConfig;
-    if (signingConfig) {
-      args.push(
-        ...Object.keys(signingConfig)
-          .map((key) => {
-            const propKey = key as keyof ServerSigningConfig;
-            const propValue = signingConfig[propKey];
-            const k = `appium${key.charAt(0).toUpperCase()}${key.slice(1)}`;
-            const v: string | undefined = propValue != null ? String(propValue) : undefined;
-            return buildProperty(k, v);
-          })
-          .filter((arg): arg is string => typeof arg === 'string' && Boolean(arg)),
-      );
-    }
+  private getProjectProperties(): Record<string, string> {
+    const properties: Record<string, string> = {};
+    const addProperty = (key: string, value?: string | boolean) => {
+      if (value) {
+        properties[key] = String(value);
+      }
+    };
+    const toPropertyName = (key: string) => `appium${key.charAt(0).toUpperCase()}${key.slice(1)}`;
 
-    if (this.testAppPackage) {
-      const targetPackageArg = buildProperty('appiumTargetPackage', this.testAppPackage);
-      if (targetPackageArg) {
-        args.push(targetPackageArg);
+    for (const key of VERSION_KEYS) {
+      if (key !== GRADLE_VERSION_KEY) {
+        addProperty(toPropertyName(key), this.serverVersions[key]);
       }
     }
+    for (const [key, value] of Object.entries(this.signingConfig ?? {})) {
+      addProperty(toPropertyName(key), String(value ?? ''));
+    }
+    addProperty('appiumTargetPackage', this.testAppPackage);
     if (!this.composeSupport) {
-      const composeArg = buildProperty('appiumComposeSupport', 'false');
-      if (composeArg) {
-        args.push(composeArg);
-      }
+      addProperty('appiumComposeSupport', 'false');
     }
     if (!this.shadeServer) {
-      const shadeArg = buildProperty('appiumShadeServer', 'false');
-      if (shadeArg) {
-        args.push(shadeArg);
-      }
+      addProperty('appiumShadeServer', 'false');
     } else {
       // The classes of these dependencies are not relocated, so they keep working as they do without shading
-      const sharedArg = buildProperty('appiumSharedDependencies', this.getSharedDependencyCoordinates().join(','));
-      if (sharedArg) {
-        args.push(sharedArg);
-      }
+      addProperty('appiumSharedDependencies', this.getSharedDependencyCoordinates().join(','));
     }
-    args.push('app:assembleAndroidTest');
-
-    return {cmd, args};
+    return properties;
   }
 
   /** `group:module` of the user declared dependencies, without versions */
@@ -182,11 +176,27 @@ export class ServerBuilder {
     return [...new Set(coordinates)];
   }
 
-  private async setGradleWrapperVersion(version: string): Promise<void> {
+  /** Applies the given version, or restores the URL replaced by a previous build */
+  private async setGradleWrapperVersion(version?: string): Promise<void> {
+    // The version becomes a part of the distribution URL in a properties file
+    // The value comes from JSON, and `test` would stringify arrays and objects
+    if (version && (!['string', 'number'].includes(typeof version) || !GRADLE_VERSION_RE.test(version))) {
+      throw new Error(`Invalid Gradle version in toolsVersions: ${JSON.stringify(version)}`);
+    }
     const propertiesPath = path.resolve(this.serverPath, 'gradle', 'wrapper', 'gradle-wrapper.properties');
     const originalProperties = await fs.readFile(propertiesPath, 'utf8');
-    const newProperties = this.updateGradleDistUrl(originalProperties, version);
-    await fs.writeFile(propertiesPath, newProperties, 'utf8');
+    let newProperties = restoreGradleDistUrl(originalProperties);
+    if (version) {
+      const urlLineRe = new RegExp(`^${escapeRegExp(GRADLE_URL_PREFIX)}.+$`, 'm');
+      const backedUpProperties = newProperties.replace(
+        urlLineRe,
+        (line) => `${GRADLE_URL_BACKUP_PREFIX}${line}\n${line}`,
+      );
+      newProperties = this.updateGradleDistUrl(backedUpProperties, version);
+    }
+    if (newProperties !== originalProperties) {
+      await fs.writeFile(propertiesPath, newProperties, 'utf8');
+    }
   }
 
   private updateGradleDistUrl(propertiesContent: string, version: string): string {
@@ -197,7 +207,6 @@ export class ServerBuilder {
   }
 
   private async insertAdditionalDependencies(): Promise<void> {
-    let hasAdditionalDeps = false;
     for (const propName of DEPENDENCY_PROP_NAMES) {
       const deps = this[propName];
       if (!Array.isArray(deps)) {
@@ -208,39 +217,48 @@ export class ServerBuilder {
       }
 
       for (const dep of deps) {
-        if (/[\s'\\$]/.test(dep)) {
-          throw new Error(
-            'Single quotes, dollar characters and whitespace characters' +
-              ` are disallowed in additional dependencies: ${dep}`,
-          );
+        // The value becomes a part of a Kotlin string literal in the build script
+        if (!DEPENDENCY_RE.test(dep)) {
+          throw new Error(`Unsupported characters in additional dependency: ${JSON.stringify(dep)}`);
         }
       }
-      hasAdditionalDeps = true;
-    }
-    if (!hasAdditionalDeps) {
-      return;
     }
 
-    const buildPath = path.resolve(this.serverPath, 'app', 'build.gradle.kts');
-    let configuration = await fs.readFile(buildPath, 'utf8');
     for (const propName of DEPENDENCY_PROP_NAMES) {
-      const prefix = propName === DEPENDENCY_PROP_NAMES[0] ? 'api' : 'androidTestImplementation';
-      const deps = this[propName].filter((line) => line.trim()).map((line) => `${prefix}("${line}")`);
-      if (deps.length === 0) {
-        continue;
-      }
+      const {module, configuration} = DEPENDENCY_TARGETS[propName];
+      const deps = this[propName].filter((line) => line.trim()).map((line) => `${configuration}("${line}")`);
+      const buildPath = path.resolve(this.serverPath, module, 'build.gradle.kts');
+      const content = await fs.readFile(buildPath, 'utf8');
+      const cleanContent = content
+        .split('\n')
+        .filter((line) => !line.trimEnd().endsWith(DEPENDENCY_MARKER))
+        .join('\n');
 
-      this.log.info(`Adding the following ${propName} to build.gradle.kts: ${deps.join(', ')}`);
-      configuration = updateDependencyLines(configuration, propName, deps);
+      let updatedContent = cleanContent;
+      if (deps.length > 0) {
+        const markedDeps = deps.map((dep) => `${dep} ${DEPENDENCY_MARKER}`);
+        updatedContent = updateDependencyLines(cleanContent, propName, markedDeps);
+        if (updatedContent === cleanContent) {
+          throw new Error(`Cannot find the '${propName}' placeholder in '${buildPath}'`);
+        }
+        this.log.info(`Adding the following ${propName} to ${module}/build.gradle.kts: ${deps.join(', ')}`);
+      }
+      if (updatedContent !== content) {
+        await fs.writeFile(buildPath, updatedContent, 'utf8');
+      }
     }
-    await fs.writeFile(buildPath, configuration, 'utf8');
   }
 
   private async runBuildProcess(): Promise<void> {
-    const {cmd, args} = this.getCommand();
+    const {cmd, args, env} = this.getCommand();
     this.log.debug(`Beginning build with command '${cmd} ${args.join(' ')}' in directory '${this.serverPath}'`);
+    const printableEnv = Object.entries(env).map(
+      ([key, value]) => `${key}=${key.endsWith('Password') ? '***' : value}`,
+    );
+    this.log.debug(`Gradle project properties: ${printableEnv.join(', ') || 'none'}`);
     const gradlebuild = new SubProcess(cmd, args, {
       cwd: this.serverPath,
+      env: {...process.env, ...env},
       stdio: ['ignore', 'pipe', 'pipe'],
       // https://github.com/nodejs/node/issues/52572
       shell: system.isWindows(),
@@ -312,4 +330,18 @@ export function updateDependencyLines(
     ...dependencyLines.map((line) => `${' '.repeat(indentLen)}${line}`),
   );
   return configurationLines.join('\n');
+}
+
+function restoreGradleDistUrl(propertiesContent: string): string {
+  const lines = propertiesContent.split('\n');
+  const backup = lines.find((line) => line.startsWith(GRADLE_URL_BACKUP_PREFIX));
+  if (!backup) {
+    return propertiesContent;
+  }
+
+  const originalLine = backup.slice(GRADLE_URL_BACKUP_PREFIX.length).trimEnd();
+  return lines
+    .filter((line) => !line.startsWith(GRADLE_URL_BACKUP_PREFIX))
+    .map((line) => (line.startsWith(GRADLE_URL_PREFIX) ? `${originalLine}${line.endsWith('\r') ? '\r' : ''}` : line))
+    .join('\n');
 }

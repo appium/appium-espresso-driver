@@ -5,7 +5,7 @@ pluginManagement {
         gradlePluginPortal()
     }
 
-    // When Espresso driver passes -PappiumAndroidGradlePlugin, override the AGP version from the
+    // When Espresso driver sets appiumAndroidGradlePlugin, override the AGP version from the
     // version catalog. Otherwise keep Gradle's catalog-resolved requested version (no regex/TOML parse).
     resolutionStrategy {
         eachPlugin {
