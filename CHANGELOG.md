@@ -1,3 +1,9 @@
+## [11.7.5](https://github.com/appium/appium-espresso-driver/compare/v11.7.4...v11.7.5) (2026-12-28)
+
+### Bug Fixes
+
+* reject falsy Gradle versions in toolsVersions ([#1316](https://github.com/appium/appium-espresso-driver/issues/1316)) ([716821d](https://github.com/appium/appium-espresso-driver/commit/716821d00a97760a99fa3d802206036e856201ea))
+
 ## [11.7.4](https://github.com/appium/appium-espresso-driver/compare/v11.7.3...v11.7.4) (2026-12-28)
 
 ### Bug Fixes
