@@ -78,4 +78,19 @@ describe('copyGradleProjectRecursively', function () {
     await expectCorrectFileContentIn(path.join(baseDestDir, 'foo', 'build'));
     await expectCorrectFileContentIn(path.join(baseDestDir, 'dir', 'foo', 'build'));
   });
+
+  it('copies the project if the source lives below a folder named "build"', async function () {
+    const srcDir = path.join(baseSrcDir, 'build', 'espresso-server');
+    await fs.mkdirp(path.join(srcDir, 'app', 'build'));
+
+    await createTestFile(path.join(srcDir, 'gradlew'));
+    await createTestFile(path.join(srcDir, 'app', 'file'));
+    await createTestFile(path.join(srcDir, 'app', 'build', 'file'));
+
+    await copyGradleProjectRecursively(srcDir, baseDestDir);
+
+    await expectCorrectFileContentIn(path.join(baseDestDir, 'gradlew'));
+    await expectCorrectFileContentIn(path.join(baseDestDir, 'app', 'file'));
+    await expectNotExist(path.join(baseDestDir, 'app', 'build', 'file'));
+  });
 });
