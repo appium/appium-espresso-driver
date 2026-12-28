@@ -37,6 +37,7 @@ class MultiTouchState {
         }
     }
 
+    /** Only queues the cancel for [perform]. It ends the gesture of all pressed fingers, not only of this source. */
     fun pointerCancel(sourceId: String) {
         touchStates[sourceId]?.let { pendingTouches.add(TouchPhase.CANCEL to it) }
     }

@@ -59,8 +59,9 @@ class ActiveInputSources {
             return globalInputStateTable!!
         }
 
+        /** Forgets the input sources of the session, and so their types. */
         @Synchronized
-        fun reset(sessionId: String) {
+        internal fun reset(sessionId: String) {
             activeInputSources.remove(sessionId)
         }
     }

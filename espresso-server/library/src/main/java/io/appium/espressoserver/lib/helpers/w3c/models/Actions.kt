@@ -66,7 +66,7 @@ class Actions : AppiumParams() {
 
     /** Lifts what is pressed. The input sources keep their types and positions. */
     @Throws(AppiumException::class)
-    fun undo(sessionId: String) {
+    internal fun undo(sessionId: String) {
         if (adapter == null) {
             throw AppiumException("An internal server error has occurred: Failed to initialize /actions adapter")
         }

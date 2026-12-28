@@ -46,7 +46,7 @@ class InputStateTable {
     }
 
     /** Android cancels the gesture of all fingers together. A mouse is sent as a finger. */
-    fun clearPressedTouches() {
+    internal fun clearPressedTouches() {
         stateTable.values.filterIsInstance<PointerInputState>()
                 .filter { isTouch(it.type) }
                 .forEach { it.clearPressed() }
@@ -100,8 +100,9 @@ class InputStateTable {
             return globalInputStateTable!!
         }
 
+        /** Drops all input states of the session, for Release Actions. */
         @Synchronized
-        fun reset(sessionId: String) {
+        internal fun reset(sessionId: String) {
             inputStateTables.remove(sessionId)
         }
     }
