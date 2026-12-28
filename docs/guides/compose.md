@@ -41,9 +41,5 @@ issues.
 
 ## More Resources
 
-For more information on Compose-based driver usage and capability setup, refer to end-to-end tests:
-
-- <https://github.com/appium/appium-espresso-driver/blob/master/test/functional/commands/jetpack-componse-element-values-e2e-specs.ts>
-- <https://github.com/appium/appium-espresso-driver/blob/master/test/functional/commands/jetpack-compose-attributes-e2e-specs.ts>
-- <https://github.com/appium/appium-espresso-driver/blob/master/test/functional/commands/jetpack-compose-e2e-specs.ts>
-- <https://github.com/appium/appium-espresso-driver/blob/master/test/functional/commands/jetpack-compose-e2e-specs.ts>
+See the [Jetpack Compose end-to-end tests](https://github.com/appium/appium-espresso-driver/blob/master/test/functional/commands/jetpack-compose-e2e-specs.ts)
+for capability setup and examples of reading element values and attributes.
