@@ -171,6 +171,31 @@ describe('server-builder', function () {
 
   describe('setGradleWrapperVersion', function () {
     const serverPath = 'server';
+    it('should restore the replaced URL in a later build without a version', async function () {
+      const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'espresso-builder-'));
+      try {
+        const propertiesPath = path.join(tmpDir, 'gradle', 'wrapper', 'gradle-wrapper.properties');
+        await fs.mkdir(path.dirname(propertiesPath), {recursive: true});
+        const serverBuilder = new ServerBuilder(log, {serverPath: tmpDir}) as any;
+
+        for (const eol of ['\n', '\r\n']) {
+          const original = ['foo=1', 'distributionUrl=abc', 'bar=2', ''].join(eol);
+          await fs.writeFile(propertiesPath, original);
+
+          await serverBuilder.setGradleWrapperVersion('8.5');
+          await serverBuilder.setGradleWrapperVersion('9.0');
+          const updated = await fs.readFile(propertiesPath, 'utf8');
+          assert.ok(updated.includes('gradle-9.0-all.zip'));
+          assert.ok(!updated.includes('gradle-8.5-all.zip'));
+
+          await serverBuilder.setGradleWrapperVersion(undefined);
+          assert.strictEqual(await fs.readFile(propertiesPath, 'utf8'), original);
+        }
+      } finally {
+        await fs.rm(tmpDir, {recursive: true, force: true});
+      }
+    });
+
     it('should reject a malformed version', async function () {
       const serverBuilder = new ServerBuilder(log, {serverPath});
       for (const version of ['8.5\nfoo=bar', '8.5\n', '../8.5', '8.5 ', 'latest', ['8.5'], {}, true]) {

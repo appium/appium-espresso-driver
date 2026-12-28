@@ -17,6 +17,8 @@ const DEPENDENCY_TARGETS = {
   additionalAppDependencies: {module: 'library', configuration: 'api'},
   additionalAndroidTestDependencies: {module: 'app', configuration: 'androidTestImplementation'},
 } as const;
+// Keeps the replaced URL line, so later builds in the same folder can restore it
+const GRADLE_URL_BACKUP_PREFIX = '# replaced by the Espresso driver: ';
 // Marks the inserted lines, so later builds in the same folder can drop them
 const DEPENDENCY_MARKER = '// added by the Espresso driver';
 // Characters of Maven coordinates and Gradle version ranges
@@ -120,11 +122,7 @@ export class ServerBuilder {
   }
 
   async build(): Promise<void> {
-    const gradleVersion = this.serverVersions[GRADLE_VERSION_KEY];
-    if (gradleVersion) {
-      await this.setGradleWrapperVersion(gradleVersion);
-    }
-
+    await this.setGradleWrapperVersion(this.serverVersions[GRADLE_VERSION_KEY]);
     await this.insertAdditionalDependencies();
 
     await this.runBuildProcess();
@@ -178,16 +176,27 @@ export class ServerBuilder {
     return [...new Set(coordinates)];
   }
 
-  private async setGradleWrapperVersion(version: string): Promise<void> {
+  /** Applies the given version, or restores the URL replaced by a previous build */
+  private async setGradleWrapperVersion(version?: string): Promise<void> {
     // The version becomes a part of the distribution URL in a properties file
     // The value comes from JSON, and `test` would stringify arrays and objects
-    if (!['string', 'number'].includes(typeof version) || !GRADLE_VERSION_RE.test(version)) {
+    if (version && (!['string', 'number'].includes(typeof version) || !GRADLE_VERSION_RE.test(version))) {
       throw new Error(`Invalid Gradle version in toolsVersions: ${JSON.stringify(version)}`);
     }
     const propertiesPath = path.resolve(this.serverPath, 'gradle', 'wrapper', 'gradle-wrapper.properties');
     const originalProperties = await fs.readFile(propertiesPath, 'utf8');
-    const newProperties = this.updateGradleDistUrl(originalProperties, version);
-    await fs.writeFile(propertiesPath, newProperties, 'utf8');
+    let newProperties = restoreGradleDistUrl(originalProperties);
+    if (version) {
+      const urlLineRe = new RegExp(`^${escapeRegExp(GRADLE_URL_PREFIX)}.+$`, 'm');
+      const backedUpProperties = newProperties.replace(
+        urlLineRe,
+        (line) => `${GRADLE_URL_BACKUP_PREFIX}${line}\n${line}`,
+      );
+      newProperties = this.updateGradleDistUrl(backedUpProperties, version);
+    }
+    if (newProperties !== originalProperties) {
+      await fs.writeFile(propertiesPath, newProperties, 'utf8');
+    }
   }
 
   private updateGradleDistUrl(propertiesContent: string, version: string): string {
@@ -291,6 +300,20 @@ export function buildServerSigningConfig(args: BuildServerSigningConfigArgs): Se
     keyAlias: args.keyAlias,
     keyPassword: args.keyPassword,
   };
+}
+
+function restoreGradleDistUrl(propertiesContent: string): string {
+  const lines = propertiesContent.split('\n');
+  const backup = lines.find((line) => line.startsWith(GRADLE_URL_BACKUP_PREFIX));
+  if (!backup) {
+    return propertiesContent;
+  }
+
+  const originalLine = backup.slice(GRADLE_URL_BACKUP_PREFIX.length).trimEnd();
+  return lines
+    .filter((line) => !line.startsWith(GRADLE_URL_BACKUP_PREFIX))
+    .map((line) => (line.startsWith(GRADLE_URL_PREFIX) ? `${originalLine}${line.endsWith('\r') ? '\r' : ''}` : line))
+    .join('\n');
 }
 
 /**
