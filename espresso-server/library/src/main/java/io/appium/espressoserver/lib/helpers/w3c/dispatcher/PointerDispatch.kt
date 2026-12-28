@@ -5,6 +5,7 @@ import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.handlers.exceptions.MoveTargetOutOfBoundsException
 import io.appium.espressoserver.lib.helpers.Rect
 import io.appium.espressoserver.lib.helpers.w3c.adapter.W3CActionAdapter
+import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.isTouch
 import io.appium.espressoserver.lib.helpers.w3c.models.*
 import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
 import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
@@ -111,14 +112,24 @@ object PointerDispatch {
      * @param dispatcherAdapter ActionsPerformer adapter
      * @param actionObject Action object
      * @param pointerInputState Current state of the input source
+     * @param inputStateTable Input states for this session
      * @throws AppiumException
      */
     @Throws(AppiumException::class)
     fun dispatchPointerCancel(dispatcherAdapter: W3CActionAdapter,
                               actionObject: ActionObject,
-                              pointerInputState: PointerInputState) {
+                              pointerInputState: PointerInputState,
+                              inputStateTable: InputStateTable) {
+        val isTouch = isTouch(pointerInputState.type)
+        if (isTouch && !pointerInputState.hasPressedButtons()) {
+            return
+        }
         dispatcherAdapter.pointerCancel(actionObject.id!!, actionObject.pointer!!)
-        pointerInputState.clearPressed()
+        if (isTouch) {
+            inputStateTable.clearPressedTouches()
+        } else {
+            pointerInputState.clearPressed()
+        }
     }
 
     /**

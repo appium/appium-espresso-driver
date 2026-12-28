@@ -37,12 +37,8 @@ class MultiTouchState {
         }
     }
 
-    @Throws(AppiumException::class)
-    fun pointerCancel(uiController: UiController) {
-        if (pressedTouches.isNotEmpty()) {
-            pointerEvent(uiController, MotionEvent.ACTION_CANCEL, pressedTouches)
-            pressedTouches.clear()
-        }
+    fun pointerCancel(sourceId: String) {
+        touchStates[sourceId]?.let { pendingTouches.add(TouchPhase.CANCEL to it) }
     }
 
     @Throws(AppiumException::class)
@@ -63,20 +59,15 @@ class MultiTouchState {
             when (phase) {
                 TouchPhase.DOWN -> pointerDown(uiController, touchState)
                 TouchPhase.UP -> pointerUp(uiController, touchState)
+                TouchPhase.CANCEL -> pointerCancel(uiController)
             }
         }
     }
 
-    /** Lifts all pressed fingers. If one of them cannot be lifted, the others are cancelled. */
-    fun releaseAll(uiController: UiController) {
+    /** Ends the gesture of all pressed fingers without a click. */
+    fun cancelAll(uiController: UiController) {
         pendingTouches.clear()
-        for (touchState in pressedTouches.toList()) {
-            try {
-                pointerUp(uiController, touchState)
-            } catch (e: Exception) {
-                AndroidLogger.info("Could not lift the finger at ${touchState.x}, ${touchState.y}: ${e.message}")
-            }
-        }
+        cancelTouches(uiController, pressedTouches.toList())
     }
 
     @Throws(AppiumException::class)
@@ -110,12 +101,20 @@ class MultiTouchState {
     }
 
     @Throws(AppiumException::class)
+    private fun pointerCancel(uiController: UiController) {
+        if (pressedTouches.isNotEmpty()) {
+            pointerEvent(uiController, MotionEvent.ACTION_CANCEL, pressedTouches)
+            pressedTouches.clear()
+        }
+    }
+
+    @Throws(AppiumException::class)
     private fun pointerEvent(uiController: UiController, action: Int, touches: List<TouchState>,
                              actionIndex: Int = 0): MotionEvent =
         try {
             injectEvent(uiController, action, touches, actionIndex)
         } catch (e: Exception) {
-            cancelAfterError(uiController, touches, touches - touches[actionIndex])
+            cancelTouches(uiController, touches, touches - touches[actionIndex])
             throw e
         }
 
@@ -123,7 +122,7 @@ class MultiTouchState {
      * Android refuses a cancel if its fingers are not the ones that Android knows. After a failed event it is
      * not clear if Android knows the changed finger, so the cancel is tried with and without it.
      */
-    private fun cancelAfterError(uiController: UiController, vararg possibleTouches: List<TouchState>) {
+    private fun cancelTouches(uiController: UiController, vararg possibleTouches: List<TouchState>) {
         for (touches in possibleTouches.filter { it.isNotEmpty() }) {
             try {
                 injectEvent(uiController, MotionEvent.ACTION_CANCEL, touches)
@@ -144,6 +143,6 @@ class MultiTouchState {
                 touches.map { it.pointerId }, actionIndex)
 
     private enum class TouchPhase {
-        DOWN, UP
+        DOWN, UP, CANCEL
     }
 }

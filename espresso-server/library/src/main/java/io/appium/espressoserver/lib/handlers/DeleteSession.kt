@@ -28,7 +28,7 @@ class DeleteSession(private val server: ServerBase) : RequestHandler<AppiumParam
 
     override fun handleInternal(params: AppiumParams): AppiumResponse {
         // Android refuses the actions of the next session if a finger stays down
-        EspressoW3CActionAdapter(UiAutomationController()).releasePressedTouches()
+        EspressoW3CActionAdapter(UiAutomationController()).cancelPressedTouches()
         NotificationListener.stop()
         GlobalSession.delete()
         server.makeRequestForServerToStop()

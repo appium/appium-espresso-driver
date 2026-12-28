@@ -9,8 +9,10 @@ import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.EspressoW3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.models.Actions
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.PointerType.TOUCH
+import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -60,14 +62,20 @@ class MultiTouchTest {
         val sources = fingers.joinToString { (finger, actions) ->
             """{"type": "pointer", "id": "$finger", "parameters": {"pointerType": "touch"}, "actions": [$actions]}"""
         }
+        perform(sources)
+    }
+
+    private fun perform(sources: String) {
         val actions = Gson().fromJson("""{"actions": [$sources]}""", Actions::class.java)
         adapter = newAdapter()
         actions.adapter = adapter
         actions.perform(sessionId)
     }
 
+    private fun release() = Actions.ActionsBuilder().withAdapter(newAdapter()).build().release(sessionId)
+
     @After
-    fun releaseTouches() = adapter.releasePressedTouches()
+    fun releaseTouches() = adapter.cancelPressedTouches()
 
     @Test
     fun `should tap with one finger after the other`() {
@@ -137,7 +145,7 @@ class MultiTouchTest {
         assertThrows(AppiumException::class.java) {
             tick({ down("a", 10, 20) }, { down("b", 30, 40) })
         }
-        adapter.releasePressedTouches()
+        adapter.cancelPressedTouches()
 
         assertEquals(listOf(
             "ACTION_DOWN 0@10,20",
@@ -152,7 +160,7 @@ class MultiTouchTest {
         assertThrows(AppiumException::class.java) {
             tick({ down("a", 10, 20) }, { down("b", 30, 40) })
         }
-        adapter.releasePressedTouches()
+        adapter.cancelPressedTouches()
 
         assertEquals(listOf(
             "ACTION_DOWN 0@10,20",
@@ -186,7 +194,7 @@ class MultiTouchTest {
     }
 
     @Test
-    fun `should lift the finger if the target of a move does not exist`() {
+    fun `should cancel the finger if the target of a move does not exist`() {
         assertThrows(NoSuchElementException::class.java) {
             request("a" to "${moveTo(10, 20)}, $DOWN, $MOVE_TO_UNKNOWN_ELEMENT, $UP")
         }
@@ -194,9 +202,25 @@ class MultiTouchTest {
 
         assertEquals(listOf(
             "ACTION_DOWN 0@10,20",
-            "ACTION_UP 0@10,20",
+            "ACTION_CANCEL 0@10,20",
             "ACTION_DOWN 0@30,40",
             "ACTION_UP 0@30,40",
+        ), events)
+    }
+
+    @Test
+    fun `should tap with a finger that was cancelled because of a key that cannot be pressed`() {
+        request("a" to "${moveTo(10, 20)}, $DOWN")
+        assertThrows(AppiumException::class.java) {
+            perform("""{"type": "key", "id": "keys", "actions": [{"type": "keyDown", "value": "z"}]}""")
+        }
+        request("a" to "$DOWN, $UP")
+
+        assertEquals(listOf(
+            "ACTION_DOWN 0@10,20",
+            "ACTION_CANCEL 0@10,20",
+            "ACTION_DOWN 0@10,20",
+            "ACTION_UP 0@10,20",
         ), events)
     }
 
@@ -218,7 +242,7 @@ class MultiTouchTest {
     @Test
     fun `should lift the fingers of an earlier request if the actions are released`() {
         request("a" to "${moveTo(10, 20)}, $DOWN", "b" to "${moveTo(30, 40)}, $DOWN")
-        Actions.ActionsBuilder().withAdapter(newAdapter()).build().release(sessionId)
+        release()
 
         assertEquals(listOf(
             "ACTION_DOWN 0@10,20",
@@ -253,6 +277,61 @@ class MultiTouchTest {
         ), events)
     }
 
+    @Test
+    fun `should tap with a finger whose gesture another finger cancelled`() {
+        request("a" to "${moveTo(10, 20)}, $DOWN, $CANCEL", "b" to "${moveTo(30, 40)}, $DOWN")
+        request("b" to "$DOWN, $UP")
+
+        assertEquals(listOf(
+            "ACTION_DOWN 0@10,20",
+            "ACTION_POINTER_DOWN(1) 0@10,20 1@30,40",
+            "ACTION_CANCEL 0@10,20 1@30,40",
+            "ACTION_DOWN 0@30,40",
+            "ACTION_UP 0@30,40",
+        ), events)
+    }
+
+    @Test
+    fun `should cancel a finger that is pressed in the same tick`() {
+        request("b" to "${moveTo(30, 40)}, $PAUSE, $DOWN", "a" to "${moveTo(10, 20)}, $DOWN, $CANCEL")
+        request("b" to "$DOWN, $UP")
+
+        assertEquals(listOf(
+            "ACTION_DOWN 0@10,20",
+            "ACTION_POINTER_DOWN(1) 0@10,20 1@30,40",
+            "ACTION_CANCEL 0@10,20 1@30,40",
+            "ACTION_DOWN 0@30,40",
+            "ACTION_UP 0@30,40",
+        ), events)
+    }
+
+    @Test
+    fun `should ignore the cancel of a finger that is not pressed`() {
+        request("a" to "${moveTo(10, 20)}, $DOWN, $PAUSE, $UP", "b" to "${moveTo(30, 40)}, $PAUSE, $CANCEL")
+
+        assertEquals(listOf(
+            "ACTION_DOWN 0@10,20",
+            "ACTION_UP 0@10,20",
+        ), events)
+    }
+
+    @Test
+    fun `should forget the input sources if the actions are released`() {
+        request("a" to "${moveTo(10, 20)}, $DOWN")
+        release()
+        assertFalse(InputStateTable.getInputStateTableOfSession(sessionId).hasInputState("a"))
+        perform("""{"type": "key", "id": "a", "actions": [$PAUSE]}""")
+        release()
+        request("a" to "$MOVE_FROM_POINTER, $DOWN, $UP")
+
+        assertEquals(listOf(
+            "ACTION_DOWN 0@10,20",
+            "ACTION_UP 0@10,20",
+            "ACTION_DOWN 0@30,40",
+            "ACTION_UP 0@30,40",
+        ), events)
+    }
+
     private fun moveTo(x: Int, y: Int) = """{"type": "pointerMove", "duration": 0, "x": $x, "y": $y}"""
 
     companion object {
@@ -261,6 +340,8 @@ class MultiTouchTest {
         private const val UP = """{"type": "pointerUp", "button": 0}"""
         private const val CANCEL = """{"type": "pointerCancel"}"""
         private const val PAUSE = """{"type": "pause", "duration": 0}"""
+        private const val MOVE_FROM_POINTER =
+            """{"type": "pointerMove", "duration": 0, "x": 30, "y": 40, "origin": "pointer"}"""
         private const val MOVE_TO_UNKNOWN_ELEMENT =
             """{"type": "pointerMove", "duration": 0, "x": 0, "y": 0, "origin": {"element-6066-11e4-a52e-4f735466cecf": "unknown"}}"""
     }

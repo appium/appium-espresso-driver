@@ -59,6 +59,14 @@ class Actions : AppiumParams() {
      */
     @Throws(AppiumException::class)
     fun release(sessionId: String) {
+        undo(sessionId)
+        ActiveInputSources.reset(sessionId)
+        InputStateTable.reset(sessionId)
+    }
+
+    /** Lifts what is pressed. The input sources keep their types and positions. */
+    @Throws(AppiumException::class)
+    fun undo(sessionId: String) {
         if (adapter == null) {
             throw AppiumException("An internal server error has occurred: Failed to initialize /actions adapter")
         }
@@ -73,9 +81,10 @@ class Actions : AppiumParams() {
 
     private fun releaseAfterError(sessionId: String) {
         // Android refuses the next actions if a finger stays down
-        adapter!!.releasePressedTouches()
+        adapter!!.cancelPressedTouches()
+        InputStateTable.getInputStateTableOfSession(sessionId).clearPressedTouches()
         try {
-            release(sessionId)
+            undo(sessionId)
         } catch (e: Exception) {
             adapter!!.logger.info("Could not release the actions: ${e.message}")
         }

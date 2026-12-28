@@ -54,7 +54,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         androidKeyEvent.keyUp(keyUpEvent)
     }
 
-    override fun releasePressedTouches() = multiTouchState.releaseAll(uiController)
+    override fun cancelPressedTouches() = multiTouchState.cancelAll(uiController)
 
     override fun releasePressedKeys() = androidKeyEvent.releasePressedKeys()
 
@@ -118,7 +118,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
     @Throws(AppiumException::class)
     override fun pointerCancel(sourceId: String, pointerType: PointerType) {
         if (isTouch(pointerType)) {
-            multiTouchState.pointerCancel(uiController)
+            multiTouchState.pointerCancel(sourceId)
         } else {
             AndroidMotionEvent.getMotionEvent(sourceId, uiController).pointerCancel()
         }

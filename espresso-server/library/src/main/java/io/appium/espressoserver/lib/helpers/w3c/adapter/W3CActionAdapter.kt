@@ -69,8 +69,8 @@ interface W3CActionAdapter {
     @Throws(AppiumException::class)
     fun sychronousTickActionsComplete()
 
-    /** Lifts the fingers that are still down after a failed request. */
-    fun releasePressedTouches()
+    /** Cancels the fingers that are still down, because lifting them can click a control. */
+    fun cancelPressedTouches()
 
     /** Lifts the keys that are still down after a failed request. */
     fun releasePressedKeys()

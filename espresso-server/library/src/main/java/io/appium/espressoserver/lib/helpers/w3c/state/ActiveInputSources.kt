@@ -58,5 +58,10 @@ class ActiveInputSources {
             }
             return globalInputStateTable!!
         }
+
+        @Synchronized
+        fun reset(sessionId: String) {
+            activeInputSources.remove(sessionId)
+        }
     }
 }
