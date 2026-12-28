@@ -302,20 +302,6 @@ export function buildServerSigningConfig(args: BuildServerSigningConfigArgs): Se
   };
 }
 
-function restoreGradleDistUrl(propertiesContent: string): string {
-  const lines = propertiesContent.split('\n');
-  const backup = lines.find((line) => line.startsWith(GRADLE_URL_BACKUP_PREFIX));
-  if (!backup) {
-    return propertiesContent;
-  }
-
-  const originalLine = backup.slice(GRADLE_URL_BACKUP_PREFIX.length).trimEnd();
-  return lines
-    .filter((line) => !line.startsWith(GRADLE_URL_BACKUP_PREFIX))
-    .map((line) => (line.startsWith(GRADLE_URL_PREFIX) ? `${originalLine}${line.endsWith('\r') ? '\r' : ''}` : line))
-    .join('\n');
-}
-
 /**
  * Insert Gradle dependency lines after a `// placeholder` marker in a Gradle file.
  *
@@ -344,4 +330,18 @@ export function updateDependencyLines(
     ...dependencyLines.map((line) => `${' '.repeat(indentLen)}${line}`),
   );
   return configurationLines.join('\n');
+}
+
+function restoreGradleDistUrl(propertiesContent: string): string {
+  const lines = propertiesContent.split('\n');
+  const backup = lines.find((line) => line.startsWith(GRADLE_URL_BACKUP_PREFIX));
+  if (!backup) {
+    return propertiesContent;
+  }
+
+  const originalLine = backup.slice(GRADLE_URL_BACKUP_PREFIX.length).trimEnd();
+  return lines
+    .filter((line) => !line.startsWith(GRADLE_URL_BACKUP_PREFIX))
+    .map((line) => (line.startsWith(GRADLE_URL_PREFIX) ? `${originalLine}${line.endsWith('\r') ? '\r' : ''}` : line))
+    .join('\n');
 }
