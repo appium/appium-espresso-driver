@@ -307,12 +307,15 @@ describe('server-builder', function () {
         // Use the real scripts, so a moved placeholder is noticed
         const readBuildScript = async (root: string, module: string) =>
           await fs.readFile(path.join(root, module, 'build.gradle.kts'), 'utf8');
+        const originals: Record<string, string> = {};
         for (const module of ['app', 'library']) {
+          // A local build-espresso run leaves its dependencies in the repository scripts
+          originals[module] = (await readBuildScript('espresso-server', module))
+            .split('\n')
+            .filter((line) => !line.includes('// added by the Espresso driver'))
+            .join('\n');
           await fs.mkdir(path.join(tmpDir, module));
-          await fs.writeFile(
-            path.join(tmpDir, module, 'build.gradle.kts'),
-            await readBuildScript('espresso-server', module),
-          );
+          await fs.writeFile(path.join(tmpDir, module, 'build.gradle.kts'), originals[module]);
         }
         const serverBuilder = new ServerBuilder(log, {
           serverPath: tmpDir,
@@ -338,7 +341,7 @@ describe('server-builder', function () {
 
         await (new ServerBuilder(log, {serverPath: tmpDir}) as any).insertAdditionalDependencies();
         for (const module of ['app', 'library']) {
-          assert.strictEqual(await readBuildScript(tmpDir, module), await readBuildScript('espresso-server', module));
+          assert.strictEqual(await readBuildScript(tmpDir, module), originals[module]);
         }
       } finally {
         await fs.rm(tmpDir, {recursive: true, force: true});
