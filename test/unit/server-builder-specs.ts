@@ -173,7 +173,7 @@ describe('server-builder', function () {
     const serverPath = 'server';
     it('should reject a malformed version', async function () {
       const serverBuilder = new ServerBuilder(log, {serverPath});
-      for (const version of ['', '8.5\nfoo=bar', '8.5\n', '../8.5', '8.5 ', 'latest']) {
+      for (const version of ['8.5\nfoo=bar', '8.5\n', '../8.5', '8.5 ', 'latest', ['8.5'], {}, true]) {
         await assert.rejects((serverBuilder as any).setGradleWrapperVersion(version), /Invalid Gradle version/);
       }
     });

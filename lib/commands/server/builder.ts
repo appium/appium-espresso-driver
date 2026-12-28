@@ -173,7 +173,8 @@ export class ServerBuilder {
 
   private async setGradleWrapperVersion(version: string): Promise<void> {
     // The version becomes a part of the distribution URL in a properties file
-    if (!GRADLE_VERSION_RE.test(version)) {
+    // The value comes from JSON, and `test` would stringify arrays and objects
+    if (!['string', 'number'].includes(typeof version) || !GRADLE_VERSION_RE.test(version)) {
       throw new Error(`Invalid Gradle version in toolsVersions: ${JSON.stringify(version)}`);
     }
     const propertiesPath = path.resolve(this.serverPath, 'gradle', 'wrapper', 'gradle-wrapper.properties');
