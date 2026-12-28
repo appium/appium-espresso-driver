@@ -598,7 +598,8 @@ export async function copyGradleProjectRecursively(sourceBaseDir: string, target
     const relativePath = path.relative(sourceBaseDir, itemPath);
     const targetPath = path.resolve(targetBaseDir, relativePath);
 
-    const isInGradleBuildDir = `${path.sep}${itemPath}`.includes(`${path.sep}build${path.sep}`);
+    // Only the path inside the project matters. A parent folder of the driver may be named "build" too
+    const isInGradleBuildDir = `${path.sep}${relativePath}`.includes(`${path.sep}build${path.sep}`);
     if (isInGradleBuildDir) {
       return false;
     }
