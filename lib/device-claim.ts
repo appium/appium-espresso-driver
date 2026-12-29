@@ -13,6 +13,7 @@ export class DeviceClaim {
   private readonly replaced = Promise.withResolvers<void>();
   private phase: 'waiting' | 'starting' | 'active' | 'releasing' = 'waiting';
   private replacementError?: Error;
+  private shutdown?: Promise<void>;
   private readonly key: string;
 
   constructor(
@@ -73,15 +74,24 @@ export class DeviceClaim {
     this.released.resolve();
   }
 
-  private replace(): Promise<void> {
-    if (!this.replacementError && this.phase !== 'releasing') {
-      const message = `This session was replaced by a newer one on device '${this.udid}'`;
-      this.replacementError = new errors.SessionNotCreatedError(message);
-      this.replaced.resolve();
-      if (this.phase === 'active') {
-        return this.stopActiveSession(new errors.NoSuchDriverError(message));
-      }
+  private async replace(): Promise<void> {
+    if (this.phase === 'releasing' || this.replacementError) {
+      return this.released.promise;
     }
+    const message = `This session was replaced by a newer one on device '${this.udid}'`;
+    if (this.phase === 'active') {
+      // A shutdown listener can fail before deleteSession begins. Let a later request retry.
+      this.shutdown ??= this.stopActiveSession(new errors.NoSuchDriverError(message));
+      try {
+        await this.shutdown;
+      } catch (err) {
+        this.shutdown = undefined;
+        throw err;
+      }
+      return;
+    }
+    this.replacementError = new errors.SessionNotCreatedError(message);
+    this.replaced.resolve();
     return this.released.promise;
   }
 

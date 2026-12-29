@@ -68,6 +68,37 @@ describe('Espresso device ownership', function () {
     assert.equal(first.driver.sessionId, null);
   });
 
+  it('allows retry if shutdown failed before teardown started', async function () {
+    const first = makeDriver();
+    const failed = makeDriver();
+    const retry = makeDriver();
+    await first.driver.createSession(caps);
+    const shutdown = sandbox.spy(first.driver, 'startUnexpectedShutdown');
+    first.driver.eventEmitter.once('onUnexpectedShutdown', () => {
+      throw new Error('shutdown failed');
+    });
+    await assert.rejects(failed.driver.createSession(caps), /shutdown failed/);
+    sinon.assert.notCalled(failed.create);
+    await retry.driver.createSession(caps);
+    sinon.assert.calledTwice(shutdown);
+    assert.equal(first.driver.sessionId, null);
+    sinon.assert.callOrder(first.adb.removePortForward, retry.create);
+  });
+
+  it('stops WebView and Espresso before handing the device to the next session', async function () {
+    const first = makeDriver();
+    const second = makeDriver();
+    await first.driver.createSession(caps);
+    const stop = sandbox.stub().resolves();
+    const deleteSession = sandbox.stub().resolves();
+    first.driver.espresso = {deleteSession, proxyReqRes: sandbox.stub(), proxyCommand: sandbox.stub()} as any;
+    first.driver.sessionChromedrivers.webview = {stop, removeAllListeners: sandbox.stub()} as any;
+    first.driver.jwpProxyActive = true;
+    await second.driver.createSession(caps);
+    sinon.assert.callOrder(stop, deleteSession, first.adb.removePortForward, second.create);
+    sinon.assert.calledOnce(deleteSession);
+  });
+
   it('cleans up host resources once even when device teardown fails', async function () {
     const {driver, adb} = makeDriver();
     await driver.createSession(caps);
@@ -108,9 +139,11 @@ describe('Espresso device ownership', function () {
     const first = makeDriver();
     const other = makeDriver('emulator-5556');
     const remote = makeDriver();
+    const modern = makeDriver();
     await Promise.all([
       first.driver.createSession(caps),
       other.driver.createSession(caps),
+      modern.driver.createSession({...caps, alwaysMatch: {...caps.alwaysMatch, 'appium:adbHost': 'modern'}}),
       remote.driver.createSession({...caps, alwaysMatch: {...caps.alwaysMatch, 'appium:remoteAdbHost': 'other'}}),
     ]);
     assert.ok(drivers.every((driver) => driver.sessionId));
