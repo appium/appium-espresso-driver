@@ -114,7 +114,7 @@ The server log output should include a line like the following:
 ### Real Devices
 
 * [USB or Wireless debugging must be enabled](https://developer.android.com/studio/debug/dev-options)
-* The device must appear in the output of `adb devices` as `online`
+* The device must appear in the output of `adb devices` as `device`
 
 ## Creating a Session
 
