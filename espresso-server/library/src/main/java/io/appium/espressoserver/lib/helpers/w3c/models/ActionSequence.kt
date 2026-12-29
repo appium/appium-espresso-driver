@@ -29,18 +29,26 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
     private var tickCounter = 0
 
     init {
-        // Check if null to keep Codacy happy. It will never make it this far if it's null though.
-        actions.actions?.let {
-            for (inputSource in it) {
-                val actionObjects = processSourceActionSequence(inputSource, activeInputSources, inputStateTable)
-                for ((tickIndex, action) in actionObjects.withIndex()) {
-                    if (ticks.size == tickIndex) {
-                        ticks.add(Tick())
+        val sources = actions.actions.orEmpty()
+        val newIds = sources.mapNotNull { it.id }.filterNot { activeInputSources.hasInputSource(it) }
+        try {
+            for (source in sources) {
+                val items = processSourceActionSequence(source, activeInputSources, inputStateTable)
+                for ((index, action) in items.withIndex()) {
+                    if (action.subType == InputSource.ActionType.POINTER_MOVE && action.origin.type == Origin.ELEMENT) {
+                        action.origin.elementId?.let { actions.adapter?.validateElementOrigin(it) }
                     }
-                    val tick = ticks[tickIndex]
-                    tick.addAction(action)
+                    if (ticks.size == index) ticks.add(Tick())
+                    ticks[index].addAction(action)
                 }
             }
+        } catch (e: Exception) {
+            // Extraction registers sources before validating every action in the request.
+            for (id in newIds) {
+                activeInputSources.removeInputSource(id)
+                inputStateTable.removeInputState(id)
+            }
+            throw e
         }
     }
 

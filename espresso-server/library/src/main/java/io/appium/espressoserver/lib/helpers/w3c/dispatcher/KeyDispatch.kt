@@ -23,6 +23,7 @@ private fun dispatchKeyEvent(dispatcherAdapter: W3CActionAdapter,
                              down: Boolean): W3CKeyEvent {
     // Get the base Key Event
     val keyEvent = getKeyEvent(dispatcherAdapter, actionObject.value!!)
+    keyEvent.source = inputState
     val key = keyEvent.key!!
 
     // 3. If the input state's pressed property contains key, let repeat be true, otherwise let repeat be false.

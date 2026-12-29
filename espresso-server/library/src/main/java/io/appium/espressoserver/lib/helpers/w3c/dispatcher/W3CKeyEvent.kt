@@ -1,6 +1,9 @@
 package io.appium.espressoserver.lib.helpers.w3c.dispatcher
 
+import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
+
 class W3CKeyEvent {
+    internal var source: KeyInputState? = null
     var key: String? = null
     var code: String? = null
     var location = 0

@@ -63,6 +63,8 @@ interface W3CActionAdapter {
 
     fun waitForUiThread()
 
+    fun validateElementOrigin(elementId: String) {}
+
     @Throws(AppiumException::class)
     fun getElementCenterPoint(elementId: String?): Point
 

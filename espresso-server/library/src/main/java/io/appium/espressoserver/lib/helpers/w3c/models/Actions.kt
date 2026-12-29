@@ -72,6 +72,18 @@ class Actions : AppiumParams() {
         inputStateTable.undoAll(adapter!!, System.currentTimeMillis())
     }
 
+    // The legacy keys command owns only its temporary keyboard.
+    internal fun performIsolatedKeys() {
+        val keyboard = requireNotNull(adapter)
+        val state = InputStateTable()
+        val sequence = ActionSequence(this, ActiveInputSources(), state)
+        try {
+            sequence.dispatch(keyboard, state)
+        } finally {
+            state.undoAll(keyboard, System.currentTimeMillis())
+        }
+    }
+
     class ActionsBuilder {
         private var actions: List<InputSource>? = null
         private var adapter: W3CActionAdapter? = null
