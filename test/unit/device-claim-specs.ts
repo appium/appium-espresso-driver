@@ -3,7 +3,6 @@ import {afterEach, describe, it} from 'node:test';
 
 import sinon from 'sinon';
 
-import {DeviceClaim} from '../../lib/device-claim.js';
 import {EspressoDriver} from '../../lib/driver.js';
 
 describe('Espresso device ownership', function () {
@@ -16,6 +15,7 @@ describe('Espresso device ownership', function () {
     drivers.push(driver);
     sandbox.stub(driver, 'getDeviceInfoFromCaps').resolves({udid, emPort: 5554});
     const adb = {
+      isAppInstalled: sandbox.stub().resolves(false),
       getApiLevel: sandbox.stub().resolves(27),
       stopLogcat: sandbox.stub().resolves(),
       removePortForward: sandbox.stub().resolves(),
@@ -35,7 +35,7 @@ describe('Espresso device ownership', function () {
     sandbox.restore();
   });
 
-  it('waits for the replaced startup to release its port before preparing the next session', async function () {
+  it('allows startup to finish before replacing the session', async function () {
     const first = makeDriver();
     const second = makeDriver();
     const started = Promise.withResolvers<void>();
@@ -44,18 +44,18 @@ describe('Espresso device ownership', function () {
       started.resolve();
       await resume.promise;
     });
-    const old = assert.rejects(first.driver.createSession(caps), /replaced by a newer one/);
+    const old = first.driver.createSession(caps);
     await started.promise;
     const latest = second.driver.createSession(caps);
     await new Promise((resolve) => setImmediate(resolve));
     sinon.assert.notCalled(first.adb.removePortForward);
-    sinon.assert.notCalled(second.create);
+    sinon.assert.notCalled(second.start);
     resume.resolve();
     const [, [id]] = await Promise.all([old, latest]);
     assert.equal(first.driver.sessionId, null);
     assert.equal(second.driver.sessionId, id);
     sinon.assert.calledOnce(first.adb.removePortForward);
-    sinon.assert.callOrder(first.adb.removePortForward, second.create, second.start);
+    sinon.assert.callOrder(first.adb.removePortForward, second.start);
   });
 
   it('shuts down an active session before starting its replacement', async function () {
@@ -64,7 +64,7 @@ describe('Espresso device ownership', function () {
     const shutdown = sandbox.spy(first.driver, 'startUnexpectedShutdown');
     await first.driver.createSession(caps);
     await second.driver.createSession(caps);
-    sinon.assert.callOrder(shutdown, first.adb.removePortForward, second.create);
+    sinon.assert.callOrder(shutdown, first.adb.removePortForward, second.start);
     assert.equal(first.driver.sessionId, null);
   });
 
@@ -78,11 +78,11 @@ describe('Espresso device ownership', function () {
       throw new Error('shutdown failed');
     });
     await assert.rejects(failed.driver.createSession(caps), /shutdown failed/);
-    sinon.assert.notCalled(failed.create);
+    sinon.assert.notCalled(failed.start);
     await retry.driver.createSession(caps);
     sinon.assert.calledTwice(shutdown);
     assert.equal(first.driver.sessionId, null);
-    sinon.assert.callOrder(first.adb.removePortForward, retry.create);
+    sinon.assert.callOrder(first.adb.removePortForward, retry.start);
   });
 
   it('stops WebView and Espresso before handing the device to the next session', async function () {
@@ -95,7 +95,7 @@ describe('Espresso device ownership', function () {
     first.driver.sessionChromedrivers.webview = {stop, removeAllListeners: sandbox.stub()} as any;
     first.driver.jwpProxyActive = true;
     await second.driver.createSession(caps);
-    sinon.assert.callOrder(stop, deleteSession, first.adb.removePortForward, second.create);
+    sinon.assert.callOrder(stop, deleteSession, first.adb.removePortForward, second.start);
     sinon.assert.calledOnce(deleteSession);
   });
 
@@ -117,7 +117,7 @@ describe('Espresso device ownership', function () {
     sinon.assert.callOrder(stop, adb.stopLogcat, adb.removePortForward);
   });
 
-  it('lets a third request supersede a waiter without bypassing a pending teardown', async function () {
+  it('queues three requests in order without bypassing a pending teardown', async function () {
     const first = makeDriver();
     const middle = makeDriver();
     const last = makeDriver();
@@ -125,13 +125,14 @@ describe('Espresso device ownership', function () {
     await first.driver.createSession(caps);
     first.adb.removePortForward.returns(cleanup.promise);
     const teardown = first.driver.deleteSession();
-    const rejected = assert.rejects(middle.driver.createSession(caps), /replaced/);
+    const queued = middle.driver.createSession(caps);
     const latest = last.driver.createSession(caps);
-    await rejected;
-    sinon.assert.notCalled(middle.create);
-    sinon.assert.notCalled(last.create);
+    await new Promise((resolve) => setImmediate(resolve));
+    sinon.assert.notCalled(middle.start);
+    sinon.assert.notCalled(last.start);
     cleanup.resolve();
-    await Promise.all([teardown, latest]);
+    await Promise.all([teardown, queued, latest]);
+    sinon.assert.callOrder(middle.start, middle.adb.removePortForward, last.start);
     sinon.assert.calledOnce(last.start);
   });
 
@@ -149,24 +150,62 @@ describe('Espresso device ownership', function () {
     assert.ok(drivers.every((driver) => driver.sessionId));
   });
 
-  it('fails closed on timeout and keeps the original owner visible to subsequent requests', async function () {
-    const makeClaim = () => new DeviceClaim('busy', undefined, 5037, sandbox.stub().resolves());
-    const owner = makeClaim();
-    await owner.waitForDevice();
-    owner.beginSetup();
+  it('removes an expired waiter without shutting down the starting session', async function () {
+    const owner = makeDriver();
+    const next = makeDriver();
+    const started = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    owner.start.callsFake(async () => {
+      started.resolve();
+      await resume.promise;
+    });
+    const first = owner.driver.createSession(caps);
+    await started.promise;
     try {
-      for (let i = 0; i < 2; i++) {
-        const next = makeClaim();
-        try {
-          await assert.rejects(next.waitForDevice(10), /Timed out/);
-          assert.equal(next.beginTeardown(), false);
-        } finally {
-          next.release();
-        }
-      }
-      assert.throws(() => owner.activate(), /replaced/);
+      await assert.rejects(
+        next.driver.createSession({...caps, alwaysMatch: {...caps.alwaysMatch, 'appium:deviceClaimTimeout': 20}}),
+        /Timed out after 20ms/,
+      );
     } finally {
-      owner.release();
+      resume.resolve();
     }
+    const [id] = await first;
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(owner.driver.sessionId, id);
+    sinon.assert.notCalled(next.start);
+    sinon.assert.notCalled(next.adb.removePortForward);
+  });
+
+  it('keeps the owner when the requested app is missing', async function () {
+    const owner = makeDriver();
+    const next = makeDriver();
+    const [id] = await owner.driver.createSession(caps);
+    await assert.rejects(
+      next.driver.createSession({
+        ...caps,
+        alwaysMatch: {...caps.alwaysMatch, 'appium:appPackage': 'io.appium.missing'},
+      }),
+      /Could not find the package/,
+    );
+    assert.equal(owner.driver.sessionId, id);
+    sinon.assert.notCalled(next.adb.removePortForward);
+  });
+
+  it('does not propagate an old session cleanup failure after release', async function () {
+    const owner = makeDriver();
+    const next = makeDriver();
+    await owner.driver.createSession(caps);
+    owner.adb.getApiLevel.rejects(new Error('old session failed'));
+    await next.driver.createSession(caps);
+    sinon.assert.callOrder(owner.adb.removePortForward, next.start);
+  });
+
+  it('rejects invalid claim timeouts before taking ownership', async function () {
+    const next = makeDriver();
+    await assert.rejects(
+      next.driver.createSession({...caps, alwaysMatch: {...caps.alwaysMatch, 'appium:deviceClaimTimeout': -1}}),
+      /deviceClaimTimeout/,
+    );
+    sinon.assert.notCalled(next.start);
   });
 });

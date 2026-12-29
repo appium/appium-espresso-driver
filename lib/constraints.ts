@@ -12,6 +12,9 @@ export const ESPRESSO_CONSTRAINTS = {
   forceEspressoRebuild: {
     isBoolean: true,
   },
+  deviceClaimTimeout: {
+    isNumber: true,
+  },
   espressoServerLaunchTimeout: {
     isNumber: true,
   },

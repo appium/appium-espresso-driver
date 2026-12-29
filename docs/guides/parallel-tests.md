@@ -9,11 +9,16 @@ The Espresso driver supports running multiple sessions in parallel. This can be 
 
 Note that a single device under test should only be used in one session at a time.
 
-Within one Espresso driver process, a newer request for the same ADB host, port and device UDID
-replaces the previous session. If the previous request is still starting, it finishes its startup
-work and cleanup before the new request can use the device. The replaced request fails. If the
-device is still busy after 15 seconds, the new request also fails. Wait for cleanup before retrying.
-Separate Appium processes must coordinate access to devices themselves.
+Within one driver process, session requests for the same ADB host, port and serial wait in
+claim order. Each startup can finish before the next request replaces its session. A successful
+session can therefore be short-lived. Use a separate device for each concurrent test.
+
+`appium:deviceClaimTimeout` (default `120000` ms) limits the combined wait for earlier startups
+and device release. A request that expires in the queue cannot later stop the owner. Once
+shutdown starts it runs to completion, even if the requester times out. A timeout fails the waiting
+request instead of letting it use a busy device. If cleanup hangs, investigate the driver logs
+and recover the device before restarting the affected server. Separate Appium processes must
+coordinate access themselves.
 
 !!! tip
 

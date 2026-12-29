@@ -245,18 +245,19 @@ export class EspressoDriver
         }
       }
 
-      this.opts.systemPort = this.opts.systemPort || (await net.getFreePort({port: SYSTEM_PORT_RANGE}));
       this.opts.adbPort = this.opts.adbPort || DEFAULT_ADB_PORT;
       // get device udid for this session
       const {udid, emPort} = await this.getDeviceInfoFromCaps();
       this.opts.udid = udid;
       (this.opts as EspressoDriverOpts & {emPort: typeof emPort}).emPort = emPort;
-      const claim = new DeviceClaim(udid, this.getAdbHost(), this.opts.adbPort, (err) =>
-        this.startUnexpectedShutdown(err),
+      const claim = new DeviceClaim(
+        udid,
+        this.getAdbHost(),
+        this.opts.adbPort,
+        (err) => this.startUnexpectedShutdown(err),
+        (message) => this.log.warn(message),
       );
       this.deviceClaim = claim;
-      await claim.waitForDevice();
-      claim.beginSetup();
       // now that we know our java version and device info, we can create our
       // ADB instance
       this.adb = await this.createADB();
@@ -280,8 +281,10 @@ export class EspressoDriver
         }
       }
 
-      await this.startEspressoSession();
-      claim.activate();
+      await claim.start(async () => {
+        this.opts.systemPort = this.opts.systemPort || (await net.getFreePort({port: SYSTEM_PORT_RANGE}));
+        await this.startEspressoSession();
+      }, this.opts.deviceClaimTimeout);
       return [sessionId, caps];
     } catch (e: unknown) {
       await this.deleteSession();
@@ -299,6 +302,84 @@ export class EspressoDriver
 
   override async deleteSession(): Promise<void> {
     return (this.deletion ??= this.releaseSession());
+  }
+
+  /**
+   * Turn on or off animation scale.
+   * '--no-window-animation' instrument argument for Espresso disables window animations,
+   * but it does not bring the animation scale back to the pre-instrument process start state in Espresso
+   * unlike Appium UIA2 driver case. We want to disable/enable the animation scale only in an appium espresso session as possible.
+   * @param isEnabled
+   */
+  async setWindowAnimationState(isEnabled: boolean): Promise<void> {
+    const isAnimationOn = await this.adb.isAnimationOn();
+    const shouldDisableAnimation = !isEnabled && isAnimationOn;
+    const shouldEnableAnimation = isEnabled && !isAnimationOn;
+
+    if (shouldDisableAnimation) {
+      this.log.debug(
+        'Disabling window animation as "disableWindowAnimation" capability is set to true/fallback to default value "true"',
+      );
+      await this.settingsApp.setAnimationState(false);
+      this.wasAnimationEnabled = true;
+    } else if (shouldEnableAnimation) {
+      this.log.debug('Enabling window animation as "disableWindowAnimation" capability is set to false');
+      await this.settingsApp.setAnimationState(true);
+      this.wasAnimationEnabled = false;
+    } else {
+      this.log.debug(`Window animation is already ${isEnabled ? 'enabled' : 'disabled'}`);
+    }
+  }
+
+  async initWebview(): Promise<void> {
+    const viewName = this.defaultWebviewName();
+    const timeout = this.opts.autoWebviewTimeout || 2000;
+    this.log.info(`Setting webview to context '${viewName}' with timeout ${timeout}ms`);
+    await retryInterval(timeout / 500, 500, this.setContext.bind(this), viewName);
+  }
+
+  async addDeviceInfoToCaps(): Promise<void> {
+    const {apiVersion, platformVersion, manufacturer, model, realDisplaySize, displayDensity} =
+      await this.mobileGetDeviceInfo();
+    this.caps.deviceApiLevel = parseInt(apiVersion, 10);
+    this.caps.platformVersion = platformVersion;
+    this.caps.deviceScreenSize = realDisplaySize;
+    this.caps.deviceScreenDensity = displayDensity;
+    this.caps.deviceModel = model;
+    this.caps.deviceManufacturer = manufacturer;
+  }
+
+  async onSettingsUpdate(key: string, value: unknown): Promise<void> {
+    if (key === 'driver') {
+      this.locatorStrategies =
+        String(value).toLowerCase() === 'compose'
+          ? LOCATOR_STRATEGIES_COMPOSE_CONTEXT
+          : LOCATOR_STRATEGIES_ESPRESSO_CONTEXT;
+    }
+  }
+
+  override proxyActive(sessionId?: string | null): boolean {
+    void sessionId;
+    // we always have an active proxy to the espresso server
+    return true;
+  }
+
+  override canProxy(sessionId?: string | null): boolean {
+    void sessionId;
+    // we can always proxy to the espresso server
+    return true;
+  }
+
+  override getProxyAvoidList(sessionId?: string | null): RouteMatcher[] {
+    void sessionId;
+    // we are maintaining two sets of NO_PROXY lists, one for chromedriver(CHROME_NO_PROXY)
+    // and one for Espresso(NO_PROXY), based on current context will return related NO_PROXY list
+    this.jwpProxyAvoid = this.chromedriver == null ? NO_PROXY : CHROME_NO_PROXY;
+    if (this.opts.nativeWebScreenshot) {
+      this.jwpProxyAvoid = [...this.jwpProxyAvoid, ['GET', new RegExp('^/session/[^/]+/screenshot')]];
+    }
+
+    return this.jwpProxyAvoid;
   }
 
   private async releaseSession(): Promise<void> {
@@ -387,84 +468,6 @@ export class EspressoDriver
         await this.adb.setDefaultHiddenApiPolicy(!!this.opts.ignoreHiddenApiPolicyError);
       }
     }
-  }
-
-  /**
-   * Turn on or off animation scale.
-   * '--no-window-animation' instrument argument for Espresso disables window animations,
-   * but it does not bring the animation scale back to the pre-instrument process start state in Espresso
-   * unlike Appium UIA2 driver case. We want to disable/enable the animation scale only in an appium espresso session as possible.
-   * @param isEnabled
-   */
-  async setWindowAnimationState(isEnabled: boolean): Promise<void> {
-    const isAnimationOn = await this.adb.isAnimationOn();
-    const shouldDisableAnimation = !isEnabled && isAnimationOn;
-    const shouldEnableAnimation = isEnabled && !isAnimationOn;
-
-    if (shouldDisableAnimation) {
-      this.log.debug(
-        'Disabling window animation as "disableWindowAnimation" capability is set to true/fallback to default value "true"',
-      );
-      await this.settingsApp.setAnimationState(false);
-      this.wasAnimationEnabled = true;
-    } else if (shouldEnableAnimation) {
-      this.log.debug('Enabling window animation as "disableWindowAnimation" capability is set to false');
-      await this.settingsApp.setAnimationState(true);
-      this.wasAnimationEnabled = false;
-    } else {
-      this.log.debug(`Window animation is already ${isEnabled ? 'enabled' : 'disabled'}`);
-    }
-  }
-
-  async initWebview(): Promise<void> {
-    const viewName = this.defaultWebviewName();
-    const timeout = this.opts.autoWebviewTimeout || 2000;
-    this.log.info(`Setting webview to context '${viewName}' with timeout ${timeout}ms`);
-    await retryInterval(timeout / 500, 500, this.setContext.bind(this), viewName);
-  }
-
-  async addDeviceInfoToCaps(): Promise<void> {
-    const {apiVersion, platformVersion, manufacturer, model, realDisplaySize, displayDensity} =
-      await this.mobileGetDeviceInfo();
-    this.caps.deviceApiLevel = parseInt(apiVersion, 10);
-    this.caps.platformVersion = platformVersion;
-    this.caps.deviceScreenSize = realDisplaySize;
-    this.caps.deviceScreenDensity = displayDensity;
-    this.caps.deviceModel = model;
-    this.caps.deviceManufacturer = manufacturer;
-  }
-
-  async onSettingsUpdate(key: string, value: unknown): Promise<void> {
-    if (key === 'driver') {
-      this.locatorStrategies =
-        String(value).toLowerCase() === 'compose'
-          ? LOCATOR_STRATEGIES_COMPOSE_CONTEXT
-          : LOCATOR_STRATEGIES_ESPRESSO_CONTEXT;
-    }
-  }
-
-  override proxyActive(sessionId?: string | null): boolean {
-    void sessionId;
-    // we always have an active proxy to the espresso server
-    return true;
-  }
-
-  override canProxy(sessionId?: string | null): boolean {
-    void sessionId;
-    // we can always proxy to the espresso server
-    return true;
-  }
-
-  override getProxyAvoidList(sessionId?: string | null): RouteMatcher[] {
-    void sessionId;
-    // we are maintaining two sets of NO_PROXY lists, one for chromedriver(CHROME_NO_PROXY)
-    // and one for Espresso(NO_PROXY), based on current context will return related NO_PROXY list
-    this.jwpProxyAvoid = this.chromedriver == null ? NO_PROXY : CHROME_NO_PROXY;
-    if (this.opts.nativeWebScreenshot) {
-      this.jwpProxyAvoid = [...this.jwpProxyAvoid, ['GET', new RegExp('^/session/[^/]+/screenshot')]];
-    }
-
-    return this.jwpProxyAvoid;
   }
 }
 
