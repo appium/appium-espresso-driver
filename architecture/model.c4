@@ -4,7 +4,7 @@ model {
   appium-espresso-driver = container 'appium-espresso-driver' {
     driver = component 'driver.ts' {
       description 'The EspressoDriver class: session lifecycle and capabilities, with the commands mixed in.'
-      metadata { paths 'lib/driver.ts' }
+      metadata { paths ['lib/driver.ts', 'lib/device-claim.ts'] }
     }
     commands = component 'commands' {
       description 'The driver commands (elements, contexts, app management, server startup and build, ...), written as functions bound to the driver instance.'

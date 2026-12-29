@@ -9,6 +9,12 @@ The Espresso driver supports running multiple sessions in parallel. This can be 
 
 Note that a single device under test should only be used in one session at a time.
 
+Within one Espresso driver process, a newer request for the same ADB host, port and device UDID
+replaces the previous session. If the previous request is still starting, it finishes its startup
+work and cleanup before the new request can use the device. The replaced request fails. If the
+device is still busy after 15 seconds, the new request also fails. Wait for cleanup before retrying.
+Separate Appium processes must coordinate access to devices themselves.
+
 !!! tip
 
     If testing in parallel is _not_ required, consider enabling the [`--session-override`](https://appium.io/docs/en/latest/reference/cli/server/)

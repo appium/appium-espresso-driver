@@ -22,6 +22,7 @@ import * as serverCmds from './commands/server/startup.js';
 import * as servicesCmds from './commands/services.js';
 import type {EspressoConstraints} from './constraints.js';
 import {ESPRESSO_CONSTRAINTS} from './constraints.js';
+import {DeviceClaim} from './device-claim.js';
 import {executeMethodMap} from './execute-method-map.js';
 import {newMethodMap} from './method-map.js';
 import type {EspressoDriverCaps, EspressoDriverOpts, W3CEspressoDriverCaps} from './types.js';
@@ -172,6 +173,9 @@ export class EspressoDriver
 
   override desiredCapConstraints: EspressoConstraints;
 
+  private deviceClaim?: DeviceClaim;
+  private deletion?: Promise<void>;
+
   constructor(opts: InitialOpts = {} as InitialOpts, shouldValidateCaps = true) {
     // `shell` overwrites adb.shell, so remove
     if ('shell' in opts) {
@@ -198,6 +202,7 @@ export class EspressoDriver
   override async createSession(
     w3cCapabilities: W3CEspressoDriverCaps,
   ): Promise<DefaultCreateSessionResult<EspressoConstraints>> {
+    this.deletion = undefined;
     try {
       const [sessionId, caps] = await super.createSession(w3cCapabilities);
 
@@ -246,6 +251,12 @@ export class EspressoDriver
       const {udid, emPort} = await this.getDeviceInfoFromCaps();
       this.opts.udid = udid;
       (this.opts as EspressoDriverOpts & {emPort: typeof emPort}).emPort = emPort;
+      const claim = new DeviceClaim(udid, this.getAdbHost(), this.opts.adbPort, (err) =>
+        this.startUnexpectedShutdown(err),
+      );
+      this.deviceClaim = claim;
+      await claim.waitForDevice();
+      claim.beginSetup();
       // now that we know our java version and device info, we can create our
       // ADB instance
       this.adb = await this.createADB();
@@ -270,6 +281,7 @@ export class EspressoDriver
       }
 
       await this.startEspressoSession();
+      claim.activate();
       return [sessionId, caps];
     } catch (e: unknown) {
       await this.deleteSession();
@@ -286,6 +298,31 @@ export class EspressoDriver
   }
 
   override async deleteSession(): Promise<void> {
+    return (this.deletion ??= this.releaseSession());
+  }
+
+  private async releaseSession(): Promise<void> {
+    const claim = this.deviceClaim;
+    try {
+      if (claim && !claim.beginTeardown()) {
+        return await super.deleteSession();
+      }
+      try {
+        await this.teardownSession();
+      } finally {
+        try {
+          await super.deleteSession();
+        } finally {
+          await serverCmds.removePortForward(this);
+        }
+      }
+    } finally {
+      claim?.release();
+      this.deviceClaim = undefined;
+    }
+  }
+
+  private async teardownSession(): Promise<void> {
     this.log.debug('Deleting espresso session');
 
     const screenRecordingStopTasks = [
@@ -306,6 +343,9 @@ export class EspressoDriver
       },
     ];
 
+    if (this.espresso && Object.keys(this.sessionChromedrivers).length) {
+      await this.stopChromedriverProxies();
+    }
     await serverCmds.teardown(this);
 
     if (this.adb) {
@@ -347,8 +387,6 @@ export class EspressoDriver
         await this.adb.setDefaultHiddenApiPolicy(!!this.opts.ignoreHiddenApiPolicyError);
       }
     }
-    await super.deleteSession();
-    await serverCmds.removePortForward(this);
   }
 
   /**
