@@ -120,28 +120,35 @@ class EspressoElement private constructor(
             false
         }
 
+        /** Fails unless [elementId] is in the cache, without checking staleness or resolving bounds. */
+        @Throws(InvalidArgumentException::class, NoSuchElementException::class)
+        internal fun requireCachedId(elementId: String?): String {
+            val id = elementId ?: throw InvalidArgumentException("Cannot find 'null' element")
+            if (!EspressoViewsCache.has(id)) {
+                throw NoSuchElementException(
+                    "The element identified by '$id' does not exist in the cache " +
+                            "or has expired. Try to find it again"
+                )
+            }
+            return id
+        }
+
         /**
          * @param checkStaleness if false, a detached view is returned as is. A view that has been
          * collected is always reported as stale, since there is nothing to return.
          */
         @Throws(NoSuchElementException::class, StaleElementException::class)
         fun getCachedViewStateById(elementId: String?, checkStaleness: Boolean = true): ViewState {
-            elementId ?: throw InvalidArgumentException("Cannot find 'null' element")
-            if (!EspressoViewsCache.has(elementId)) {
-                throw NoSuchElementException(
-                    "The element identified by '$elementId' does not exist in the cache " +
-                            "or has expired. Try to find it again"
-                )
-            }
+            val id = requireCachedId(elementId)
 
             // The cache holds views weakly, so a collected view is stale by definition
-            val resultState = EspressoViewsCache.get(elementId)
-                ?: throw StaleElementException(elementId)
+            val resultState = EspressoViewsCache.get(id)
+                ?: throw StaleElementException(id)
 
             // If the cached view is gone, throw stale element exception
             if (!resultState.view.isShown) {
                 if (checkStaleness) {
-                    throw StaleElementException(elementId)
+                    throw StaleElementException(id)
                 } else {
                     return resultState
                 }
@@ -158,7 +165,7 @@ class EspressoElement private constructor(
 
             try {
                 EspressoViewsCache.put(
-                    elementId,
+                    id,
                     ViewState(
                         lookupOffscreenView(resultState.view, initialContentDescription),
                         rootMatcher = resultState.rootMatcher
@@ -169,7 +176,7 @@ class EspressoElement private constructor(
                     if (!checkStaleness) {
                         return resultState
                     }
-                    throw StaleElementException(elementId)
+                    throw StaleElementException(id)
                 }
                 throw e
             }

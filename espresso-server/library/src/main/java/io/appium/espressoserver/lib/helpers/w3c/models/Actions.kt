@@ -44,6 +44,7 @@ class Actions : AppiumParams() {
         // Let `actions by tick` be the result of trying to extract an action sequence with argument parameters
         adapter!!.logger.info("Performing actions")
         val actionsByTick = ActionSequence(this, activeInputSources, inputStateTable)
+        validateOriginElements(adapter!!)
         try {
             // Dispatch the actions
             actionsByTick.dispatch(adapter!!, inputStateTable)
@@ -90,6 +91,16 @@ class Actions : AppiumParams() {
         }
         // After the release, because the release lifts the last key first
         adapter!!.releasePressedKeys()
+    }
+
+    private fun validateOriginElements(adapter: W3CActionAdapter) {
+        actions.orEmpty()
+            .filter { it.type == InputSource.InputSourceType.POINTER }
+            .flatMap { it.actions.orEmpty() }
+            .filter { it.type == InputSource.ActionType.POINTER_MOVE && it.origin.type == Origin.ELEMENT }
+            .map { it.origin.elementId }
+            .distinct()
+            .forEach { adapter.requireElementExists(it) }
     }
 
     class ActionsBuilder {

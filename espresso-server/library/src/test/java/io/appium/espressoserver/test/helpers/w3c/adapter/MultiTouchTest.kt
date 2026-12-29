@@ -1,11 +1,18 @@
 package io.appium.espressoserver.test.helpers.w3c.adapter
 
+import android.graphics.Point
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.View
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.UiController
 import com.google.gson.Gson
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
+import io.appium.espressoserver.lib.handlers.exceptions.MoveTargetOutOfBoundsException
+import io.appium.espressoserver.lib.handlers.exceptions.StaleElementException
+import io.appium.espressoserver.lib.helpers.EspressoViewsCache
+import io.appium.espressoserver.lib.helpers.ViewState
 import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.EspressoW3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.models.Actions
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.PointerType.TOUCH
@@ -27,7 +34,7 @@ class MultiTouchTest {
     private var isRefused: (MotionEvent) -> Boolean = { false }
     private var adapter = newAdapter()
 
-    private fun newAdapter() = EspressoW3CActionAdapter(object : UiController {
+    private fun newAdapter(elementCenters: Map<String, Point> = emptyMap()) = EspressoW3CActionAdapter(object : UiController {
         override fun injectMotionEvent(event: MotionEvent): Boolean {
             val pointers = (0 until event.pointerCount).joinToString(" ") {
                 "${event.getPointerId(it)}@${event.getX(it).toInt()},${event.getY(it).toInt()}"
@@ -42,7 +49,7 @@ class MultiTouchTest {
         override fun injectString(str: String) = false
         override fun loopMainThreadUntilIdle() {}
         override fun loopMainThreadForAtLeast(millisDelay: Long) {}
-    })
+    }, elementCenters)
 
     private fun down(finger: String, x: Int, y: Int) =
         adapter.pointerDown(0, finger, TOUCH, x.toFloat(), y.toFloat(), emptySet(), null)
@@ -65,9 +72,9 @@ class MultiTouchTest {
         perform(sources)
     }
 
-    private fun perform(sources: String) {
+    private fun perform(sources: String, elementCenters: Map<String, Point> = emptyMap()) {
         val actions = Gson().fromJson("""{"actions": [$sources]}""", Actions::class.java)
-        adapter = newAdapter()
+        adapter = newAdapter(elementCenters)
         actions.adapter = adapter
         actions.perform(sessionId)
     }
@@ -75,7 +82,10 @@ class MultiTouchTest {
     private fun release() = Actions.ActionsBuilder().withAdapter(newAdapter()).build().release(sessionId)
 
     @After
-    fun releaseTouches() = adapter.cancelPressedTouches()
+    fun releaseTouches() {
+        adapter.cancelPressedTouches()
+        EspressoViewsCache.reset()
+    }
 
     @Test
     fun `should tap with one finger after the other`() {
@@ -194,9 +204,49 @@ class MultiTouchTest {
     }
 
     @Test
-    fun `should cancel the finger if the target of a move does not exist`() {
+    fun `should not inject events if a later move targets an unknown element`() {
         assertThrows(NoSuchElementException::class.java) {
-            request("a" to "${moveTo(10, 20)}, $DOWN, $MOVE_TO_UNKNOWN_ELEMENT, $UP")
+            request("a" to "${moveTo(10, 20)}, $DOWN, $UP, $MOVE_TO_UNKNOWN_ELEMENT")
+        }
+
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
+    fun `should keep a held finger down if another source targets an unknown element`() {
+        request("a" to "${moveTo(10, 20)}, $DOWN")
+        assertThrows(NoSuchElementException::class.java) {
+            request("b" to MOVE_TO_UNKNOWN_ELEMENT)
+        }
+        request("a" to "${moveTo(30, 40)}, $UP")
+
+        assertEquals(listOf(
+            "ACTION_DOWN 0@10,20",
+            "ACTION_MOVE 0@30,40",
+            "ACTION_UP 0@30,40",
+        ), events)
+    }
+
+    @Test
+    fun `should accept pre-resolved Compose element origins without checking the view cache`() {
+        perform(
+            """{"type": "pointer", "id": "a", "parameters": {"pointerType": "touch"},
+                "actions": [${moveToElement("compose-node")}, $DOWN, $UP]}""",
+            mapOf("compose-node" to Point(15, 25)),
+        )
+
+        assertEquals(listOf(
+            "ACTION_DOWN 0@15,25",
+            "ACTION_UP 0@15,25",
+        ), events)
+    }
+
+    @Test
+    fun `should cancel the finger if a move targets a stale element`() {
+        EspressoViewsCache.put("stale", ViewState(View(ApplicationProvider.getApplicationContext())))
+        EspressoViewsCache.clearView("stale")
+        assertThrows(StaleElementException::class.java) {
+            request("a" to "${moveTo(10, 20)}, $DOWN, ${moveToElement("stale")}, $UP")
         }
         request("a" to "${moveTo(30, 40)}, $DOWN, $UP")
 
@@ -209,10 +259,10 @@ class MultiTouchTest {
     }
 
     @Test
-    fun `should cancel a finger without a pointer type if the target of a move does not exist`() {
-        assertThrows(NoSuchElementException::class.java) {
+    fun `should cancel a finger without a pointer type if a move fails during dispatch`() {
+        assertThrows(MoveTargetOutOfBoundsException::class.java) {
             perform("""{"type": "pointer", "id": "a", "parameters": {},
-                "actions": [${moveTo(10, 20)}, $DOWN, $MOVE_TO_UNKNOWN_ELEMENT]}""")
+                "actions": [${moveTo(10, 20)}, $DOWN, ${moveTo(5000, 20)}]}""")
         }
 
         assertEquals(listOf(
@@ -371,6 +421,9 @@ class MultiTouchTest {
     }
 
     private fun moveTo(x: Int, y: Int) = """{"type": "pointerMove", "duration": 0, "x": $x, "y": $y}"""
+
+    private fun moveToElement(id: String) =
+        """{"type": "pointerMove", "duration": 0, "x": 0, "y": 0, "origin": {"element-6066-11e4-a52e-4f735466cecf": "$id"}}"""
 
     companion object {
         private const val DOWN = """{"type": "pointerDown", "button": 0}"""

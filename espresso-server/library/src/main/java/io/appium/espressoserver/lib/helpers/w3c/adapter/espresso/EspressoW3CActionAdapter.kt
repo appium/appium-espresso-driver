@@ -135,6 +135,13 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         return keyCodeToEvent(keyValue, location)
     }
 
+    override fun requireElementExists(elementId: String?) {
+        if (elementId in elementCenters) {
+            return
+        }
+        EspressoElement.requireCachedId(elementId)
+    }
+
     override fun getElementCenterPoint(elementId: String?): Point {
         elementCenters[elementId]?.let { return it }
         val viewState = EspressoElement.getCachedViewStateById(elementId)

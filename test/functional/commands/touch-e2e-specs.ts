@@ -576,42 +576,52 @@ describe('touch actions -', {timeout: E2E_TEST_TIMEOUT}, function () {
       assert.strictEqual(await getControl('input_check').getAttribute('checked'), 'true');
     });
 
-    for (const [label, buildBadMove, expectedError] of [
-      ['an out-of-bounds move', () => moveTo(outOfBounds.x, outOfBounds.y), 'move target out of bounds'],
-      [
-        'a move to an unknown element',
-        () => moveTo(0, 0, {origin: {[ELEMENT_KEY]: 'unknown'}}),
+    it('should cancel a pressed finger on an out-of-bounds move without clicking', async function () {
+      await assert.rejects(
+        postActions([buildTouchSource('a', [moveTo(check.x, check.y), DOWN, moveTo(outOfBounds.x, outOfBounds.y)])]),
+        (err: any) => err.response?.data?.value?.error === 'move target out of bounds',
+      );
+
+      const failReport = await updateReport('input_read');
+      assert.deepStrictEqual(
+        failReport.events.map((e) => e.action),
+        ['ACTION_DOWN', 'ACTION_CANCEL'],
+      );
+      assert.strictEqual(failReport.clicks, 0);
+      assert.strictEqual(failReport.activePointers, 0);
+      assert.strictEqual(await getControl('input_check').getAttribute('checked'), 'false');
+
+      await driver.performActions([buildTouchSource('a', [moveTo(check.x, check.y), DOWN, UP])]);
+
+      const recoverReport = await updateReport('input_read');
+      assert.deepStrictEqual(
+        recoverReport.events.map((e) => e.action),
+        ['ACTION_DOWN', 'ACTION_CANCEL', 'ACTION_DOWN', 'ACTION_UP'],
+      );
+      assert.strictEqual(recoverReport.clicks, 1);
+      assert.strictEqual(recoverReport.lastClicked, 'input_check');
+      assert.strictEqual(await getControl('input_check').getAttribute('checked'), 'true');
+    });
+
+    it('should keep a held finger down when another source targets an unknown element', async function () {
+      await driver.performActions([buildTouchSource('a', [moveTo(check.x, check.y), DOWN])]);
+      await assert.rejects(
+        postActions([buildTouchSource('b', [moveTo(0, 0, {origin: {[ELEMENT_KEY]: 'unknown'}})])]),
         // Espresso server throws java.util.NoSuchElementException, mapped to 'unknown error'
-        'unknown error',
-      ],
-    ] as const) {
-      it(`should cancel a pressed finger on ${label} without clicking`, async function () {
-        await assert.rejects(
-          postActions([buildTouchSource('a', [moveTo(check.x, check.y), DOWN, buildBadMove()])]),
-          (err: any) => err.response?.data?.value?.error === expectedError,
-        );
+        (err: any) => err.response?.data?.value?.error === 'unknown error',
+      );
+      await driver.performActions([buildTouchSource('a', [moveTo(check.x + 1, check.y), UP])]);
 
-        const failReport = await updateReport('input_read');
-        assert.deepStrictEqual(
-          failReport.events.map((e) => e.action),
-          ['ACTION_DOWN', 'ACTION_CANCEL'],
-        );
-        assert.strictEqual(failReport.clicks, 0);
-        assert.strictEqual(failReport.activePointers, 0);
-        assert.strictEqual(await getControl('input_check').getAttribute('checked'), 'false');
-
-        await driver.performActions([buildTouchSource('a', [moveTo(check.x, check.y), DOWN, UP])]);
-
-        const recoverReport = await updateReport('input_read');
-        assert.deepStrictEqual(
-          recoverReport.events.map((e) => e.action),
-          ['ACTION_DOWN', 'ACTION_CANCEL', 'ACTION_DOWN', 'ACTION_UP'],
-        );
-        assert.strictEqual(recoverReport.clicks, 1);
-        assert.strictEqual(recoverReport.lastClicked, 'input_check');
-        assert.strictEqual(await getControl('input_check').getAttribute('checked'), 'true');
-      });
-    }
+      const report = await updateReport('input_read');
+      assert.deepStrictEqual(
+        report.events.map((e) => e.action),
+        ['ACTION_DOWN', 'ACTION_MOVE', 'ACTION_UP'],
+      );
+      assert.strictEqual(report.clicks, 1);
+      assert.strictEqual(report.lastClicked, 'input_check');
+      assert.strictEqual(report.activePointers, 0);
+      assert.strictEqual(await getControl('input_check').getAttribute('checked'), 'true');
+    });
 
     it('should keep a pressed finger down when a later request is rejected before dispatch', async function () {
       await driver.performActions([buildTouchSource('a', [moveTo(check.x, check.y), DOWN])]);

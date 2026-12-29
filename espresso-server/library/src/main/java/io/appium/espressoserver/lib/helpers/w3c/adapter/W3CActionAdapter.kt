@@ -63,6 +63,10 @@ interface W3CActionAdapter {
 
     fun waitForUiThread()
 
+    /** Fails before dispatch if [elementId] is not known, without resolving its coordinates. */
+    @Throws(AppiumException::class)
+    fun requireElementExists(elementId: String?)
+
     @Throws(AppiumException::class)
     fun getElementCenterPoint(elementId: String?): Point
 
