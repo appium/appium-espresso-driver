@@ -63,6 +63,8 @@ class InputSource {
     }
 
     class Action {
+        var pressure: com.google.gson.JsonElement? = null
+        var size: com.google.gson.JsonElement? = null
         var type // type of action
                 : ActionType? = null
         var duration // time in milliseconds

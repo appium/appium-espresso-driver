@@ -12,6 +12,7 @@ import io.appium.espressoserver.lib.helpers.w3c.models.InputSource
 
 class MotionEventBuilder {
     private val motionEventParams: MotionEventParams
+    fun withTouches(touches: List<TouchState>?) = apply { motionEventParams.touches = touches }
     fun withX(x: List<Long>?): MotionEventBuilder = apply { motionEventParams.x = x }
     fun withY(y: List<Long>?): MotionEventBuilder = apply { motionEventParams.y = y }
     fun withX(x: Long): MotionEventBuilder = apply { motionEventParams.x = listOf(x) }
@@ -35,6 +36,7 @@ class MotionEventBuilder {
     class MotionEventParams {
         var downTime: Long = 0
         var action = 0
+        var touches: List<TouchState>? = null
         var x: List<Long>? = null
         var y: List<Long>? = null
         var metaState = 0
@@ -64,8 +66,9 @@ class MotionEventBuilder {
                 pointerCoords[pointerIndex] = MotionEvent.PointerCoords()
                 pointerCoords[pointerIndex]!!.let {
                     it.clear()
-                    it.pressure = 1f
-                    it.size = 1f
+                    val properties = motionEventParams.touches?.get(pointerIndex)?.properties
+                    it.pressure = properties?.pressure ?: 1f
+                    it.size = properties?.size ?: 1f
                     it.x = motionEventParams.x!![pointerIndex].toFloat()
                     it.y = motionEventParams.y!![pointerIndex].toFloat()
                 }

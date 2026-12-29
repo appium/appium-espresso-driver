@@ -18,6 +18,7 @@ import java.util.UUID
 class InputLifetimeTest {
     private val keys = mutableListOf<KeyEvent>()
     private val keyActions get() = keys.map { it.action }
+    private val contacts = mutableListOf<Pair<Float, Float>>()
     private val events = mutableListOf<String>()
     private val sessionId = UUID.randomUUID().toString()
 
@@ -26,6 +27,7 @@ class InputLifetimeTest {
             val pointers = (0 until event.pointerCount).joinToString(" ") {
                 "${event.getPointerId(it)}@${event.getX(it).toInt()},${event.getY(it).toInt()}"
             }
+            contacts.add(event.pressure to event.size)
             events.add("${MotionEvent.actionToString(event.action)} $pointers")
             return true
         }
@@ -65,8 +67,22 @@ class InputLifetimeTest {
 
     @Test
     fun secondButtonMustNotLiftFirst() {
-        request("a" to "${moveTo(10, 20)}, $DOWN, $SECOND_DOWN, $SECOND_UP, ${moveTo(20, 40)}, $UP")
+        val down = """{"type":"pointerDown","button":0,"pressure":0.5,"size":0.25}"""
+        val move = """{"type":"pointerMove","x":20,"y":40,"duration":0,"pressure":0.75,"size":0.5}"""
+        request("a" to "${moveTo(10, 20)}, $down, $SECOND_DOWN, $SECOND_UP, $move, $UP")
+        assertEquals(listOf(0.5f to 0.25f, 0.75f to 0.5f, 1f to 1f), contacts)
         assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_MOVE 0@20,40", "ACTION_UP 0@20,40"), events)
+    }
+
+    @Test
+    fun invalidPressureRejectsTheEntireRequest() {
+        for (pressure in listOf("-0.01", "1.01", "1.000000001", "true", "\"0.5\"")) {
+            val invalid = """{"type":"pointerDown","button":0,"pressure":$pressure}"""
+            assertThrows(InvalidArgumentException::class.java) {
+                request("a" to "${moveTo(10, 20)}, $DOWN, $UP, $invalid")
+            }
+        }
+        assertEquals(emptyList<String>(), events)
     }
 
     @Test

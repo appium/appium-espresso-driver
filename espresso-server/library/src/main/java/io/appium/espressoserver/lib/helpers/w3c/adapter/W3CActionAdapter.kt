@@ -1,5 +1,7 @@
 package io.appium.espressoserver.lib.helpers.w3c.adapter
 
+import io.appium.espressoserver.lib.helpers.w3c.models.TouchProperties
+
 import android.graphics.Point
 
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
@@ -62,6 +64,8 @@ interface W3CActionAdapter {
     fun sleep(duration: Float)
 
     fun waitForUiThread()
+
+    fun setTouchProperties(sourceId: String, properties: TouchProperties) {}
 
     fun validateElementOrigin(elementId: String) {}
 

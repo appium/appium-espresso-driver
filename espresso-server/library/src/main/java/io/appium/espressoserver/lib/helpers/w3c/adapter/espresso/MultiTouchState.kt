@@ -1,5 +1,7 @@
 package io.appium.espressoserver.lib.helpers.w3c.adapter.espresso
 
+import io.appium.espressoserver.lib.helpers.w3c.models.TouchProperties
+
 import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.test.espresso.UiController
@@ -14,12 +16,14 @@ class MultiTouchState {
     private var globalKeyInputState: KeyInputState? = null
     private var button = 0
     private var downEvent: MotionEvent? = null
+    private val touchStates get() = touchStateSet.values.toList()
     private var touchPhase: TouchPhase? = null
     fun updateTouchState(actionType: Int,
                          sourceId: String,
                          x: Long?, y: Long?,
                          globalKeyInputState: KeyInputState?,
-                         button: Int?) {
+                         button: Int?,
+                         properties: TouchProperties = TouchProperties()) {
 
         // Lazily get the touch state of the input with given sourceId
         if (!touchStateSet.containsKey(sourceId)) {
@@ -29,6 +33,7 @@ class MultiTouchState {
 
         // Update x and y coordinates
         val touchState = touchStateSet[sourceId]!!
+        touchState.properties = properties
         touchState.x = x!!
         touchState.y = y!!
 
@@ -68,10 +73,10 @@ class MultiTouchState {
         val yCoords = yCoords
         downEvent = androidMotionEvent.pointerEvent(
                 xCoords, yCoords,
-                MotionEvent.ACTION_DOWN, button, InputSource.PointerType.TOUCH, globalKeyInputState!!, null, eventTime)
+                MotionEvent.ACTION_DOWN, button, InputSource.PointerType.TOUCH, globalKeyInputState!!, null, eventTime, touchStates)
         if (xCoords.size > 1) {
             androidMotionEvent.pointerEvent(xCoords, yCoords,
-                    MotionEvent.ACTION_POINTER_DOWN, button, InputSource.PointerType.TOUCH, globalKeyInputState!!, downEvent, eventTime)
+                    MotionEvent.ACTION_POINTER_DOWN, button, InputSource.PointerType.TOUCH, globalKeyInputState!!, downEvent, eventTime, touchStates)
         }
     }
 
@@ -84,11 +89,11 @@ class MultiTouchState {
         if (xCoords.size > 1) {
             androidMotionEvent.pointerEvent(
                     xCoords, yCoords,
-                    MotionEvent.ACTION_POINTER_UP, button, InputSource.PointerType.TOUCH, globalKeyInputState!!, downEvent, eventTime)
+                    MotionEvent.ACTION_POINTER_UP, button, InputSource.PointerType.TOUCH, globalKeyInputState!!, downEvent, eventTime, touchStates)
         }
         androidMotionEvent.pointerEvent(
                 xCoords, yCoords,
-                MotionEvent.ACTION_UP, button, InputSource.PointerType.TOUCH, globalKeyInputState!!, downEvent, eventTime)
+                MotionEvent.ACTION_UP, button, InputSource.PointerType.TOUCH, globalKeyInputState!!, downEvent, eventTime, touchStates)
         downEvent = null
     }
 
@@ -98,7 +103,7 @@ class MultiTouchState {
         val yCoords = yCoords
         getTouchMotionEvent(uiController).pointerEvent(
                 xCoords, yCoords,
-                MotionEvent.ACTION_CANCEL, button, InputSource.PointerType.TOUCH, globalKeyInputState!!, downEvent, SystemClock.uptimeMillis()
+                MotionEvent.ACTION_CANCEL, button, InputSource.PointerType.TOUCH, globalKeyInputState!!, downEvent, SystemClock.uptimeMillis(), touchStates
         )
         downEvent = null
         touchPhase = TouchPhase.NONE
@@ -109,7 +114,7 @@ class MultiTouchState {
         if (isDown) {
             val androidMotionEvent = getTouchMotionEvent(uiController)
             androidMotionEvent.pointerMove(
-                    xCoords, yCoords, InputSource.PointerType.TOUCH, globalKeyInputState!!, downEvent)
+                    xCoords, yCoords, InputSource.PointerType.TOUCH, globalKeyInputState!!, downEvent, touchStates)
         }
     }
 

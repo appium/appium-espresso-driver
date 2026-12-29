@@ -15,6 +15,8 @@
  */
 package io.appium.espressoserver.lib.helpers.w3c.processor
 
+import io.appium.espressoserver.lib.helpers.w3c.models.TouchProperties
+
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.helpers.w3c.models.ActionObject
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource
@@ -53,6 +55,17 @@ object PointerProcessor {
             InputSource.ActionType.POINTER_MOVE -> processPointerMoveAction(action, inputSource.type, id, index)
             InputSource.ActionType.POINTER_CANCEL -> processPointerCancelAction(action, inputSource.type, id, index)
             else -> throw InvalidArgumentException(String.format("Invalid pointer type %s", subType))
+        }
+        if (subType != InputSource.ActionType.POINTER_CANCEL) {
+            fun property(name: String, value: com.google.gson.JsonElement?): Float {
+                if (value == null) return 1f
+                if (!value.isJsonPrimitive || !value.asJsonPrimitive.isNumber || value.asDouble !in 0.0..1.0) {
+                    throw InvalidArgumentException("Pointer $name must be a number between 0 and 1 for '$id'")
+                }
+                return value.asFloat
+            }
+            actionObject.touchProperties = TouchProperties(
+                    property("pressure", action.pressure), property("size", action.size))
         }
         actionObject.pointer = inputSource.pointerType
         return actionObject
