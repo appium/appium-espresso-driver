@@ -18,6 +18,7 @@ package io.appium.espressoserver.lib.handlers
 
 import androidx.test.espresso.UiController
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
+import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.EspressoW3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.models.Actions
 import io.appium.espressoserver.lib.model.AppiumParams
 import io.appium.espressoserver.lib.viewaction.UiControllerPerformer
@@ -30,7 +31,10 @@ class ReleaseActions : RequestHandler<AppiumParams, Void?> {
 
         val runnable = object : UiControllerRunnable<Void?> {
             override fun run(uiController: UiController): Void? {
-                Actions().release(params.sessionId!!)
+                Actions.ActionsBuilder()
+                        .withAdapter(EspressoW3CActionAdapter(uiController))
+                        .build()
+                        .release(params.sessionId!!)
                 return null
             }
         }
