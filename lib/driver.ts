@@ -258,6 +258,7 @@ export class EspressoDriver
         (message) => this.log.warn(message),
       );
       this.deviceClaim = claim;
+      appInstallCmds.validateResetOptions(this);
       // now that we know our java version and device info, we can create our
       // ADB instance
       this.adb = await this.createADB();

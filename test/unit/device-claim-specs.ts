@@ -193,6 +193,25 @@ describe('Espresso device ownership', function () {
     sinon.assert.notCalled(next.adb.removePortForward);
   });
 
+  it('rejects fullReset without an app before replacing the installed app session', async function () {
+    const owner = makeDriver();
+    const next = makeDriver();
+    next.adb.isAppInstalled.resolves(true);
+    const [id] = await owner.driver.createSession(caps);
+    next.start.callsFake(async () => await next.driver.initAUT());
+    await assert.rejects(
+      next.driver.createSession({
+        ...caps,
+        alwaysMatch: {...caps.alwaysMatch, 'appium:appPackage': 'io.appium.example', 'appium:fullReset': true},
+      }),
+      /Full reset requires an app/,
+    );
+    assert.equal(owner.driver.sessionId, id);
+    sinon.assert.notCalled(next.start);
+    sinon.assert.notCalled(owner.adb.removePortForward);
+    sinon.assert.notCalled(next.adb.removePortForward);
+  });
+
   it('keeps the owner when the requested app is missing', async function () {
     const owner = makeDriver();
     const next = makeDriver();
