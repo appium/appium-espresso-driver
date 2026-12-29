@@ -3,6 +3,9 @@ import {setImmediate as nextTurn} from 'node:timers/promises';
 import {errors} from 'appium/driver.js';
 import {AsyncLock, LockTimeoutError, withTimeout} from 'asyncbox';
 
+const DEFAULT_DEVICE_CLAIM_TIMEOUT_MS = 120000;
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
 const startups = new AsyncLock();
 const owners = new Map<string, DeviceClaim>();
 
@@ -24,8 +27,8 @@ export class DeviceClaim {
   }
 
   /** Queue only the startup. A later request can replace a fully started session. */
-  async start(setup: () => Promise<void>, timeout = 120000): Promise<void> {
-    if (!Number.isInteger(timeout) || timeout <= 0 || timeout > 2147483647) {
+  async start(setup: () => Promise<void>, timeout = DEFAULT_DEVICE_CLAIM_TIMEOUT_MS): Promise<void> {
+    if (!Number.isInteger(timeout) || timeout <= 0 || timeout > MAX_TIMER_MS) {
       throw new errors.InvalidArgumentError('appium:deviceClaimTimeout must be an integer from 1 to 2147483647 ms');
     }
     const deadline = performance.now() + timeout;
@@ -52,18 +55,20 @@ export class DeviceClaim {
         {timeout},
       );
     } catch (err) {
-      if (err instanceof LockTimeoutError) {
+      if (err instanceof LockTimeoutError && owners.get(this.key) !== this) {
         throw timedOut;
       }
       throw err;
     }
   }
 
+  /** Only the current owner may stop instrumentation or remove port forwards. */
   beginTeardown(): boolean {
     this.releasing = true;
     return owners.get(this.key) === this;
   }
 
+  /** Wake waiters after host resources are cleaned up. */
   release(): void {
     if (owners.get(this.key) === this) {
       owners.delete(this.key);
