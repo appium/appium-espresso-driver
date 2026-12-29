@@ -35,6 +35,13 @@ export class DeviceClaim {
     const timedOut = new errors.SessionNotCreatedError(
       `Timed out after ${timeout}ms waiting for device '${this.udid}' to be released`,
     );
+    const remaining = () => {
+      const ms = Math.ceil(deadline - performance.now());
+      if (ms <= 0) {
+        throw timedOut;
+      }
+      return ms;
+    };
     try {
       await startups.acquire(
         this.key,
@@ -43,12 +50,11 @@ export class DeviceClaim {
           if (previous) {
             // Let Appium register the session and attach its shutdown listener first.
             await nextTurn();
-            const remaining = Math.ceil(deadline - performance.now());
-            if (remaining <= 0) {
-              throw timedOut;
-            }
-            await withTimeout(previous.stop(), remaining, timedOut);
+            const waitMs = remaining();
+            await withTimeout(previous.stop(), waitMs, timedOut);
           }
+          // Cleanup can finish after the deadline but before the timer callback runs.
+          remaining();
           owners.set(this.key, this);
           await setup();
         },

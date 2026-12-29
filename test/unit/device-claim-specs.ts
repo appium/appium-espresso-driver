@@ -150,6 +150,23 @@ describe('Espresso device ownership', function () {
     assert.ok(drivers.every((driver) => driver.sessionId));
   });
 
+  it('checks the deadline again if cleanup finishes before the timeout callback runs', async function () {
+    const owner = makeDriver();
+    const next = makeDriver();
+    await owner.driver.createSession(caps);
+    const clock = sandbox.useFakeTimers({toFake: ['performance']});
+    owner.adb.removePortForward.callsFake(async () => {
+      clock.tick(100);
+    });
+    await assert.rejects(
+      next.driver.createSession({...caps, alwaysMatch: {...caps.alwaysMatch, 'appium:deviceClaimTimeout': 100}}),
+      /Timed out after 100ms/,
+    );
+    sinon.assert.notCalled(next.start);
+    sinon.assert.notCalled(next.adb.removePortForward);
+    assert.equal(next.driver.sessionId, null);
+  });
+
   it('removes an expired waiter without shutting down the starting session', async function () {
     const owner = makeDriver();
     const next = makeDriver();
