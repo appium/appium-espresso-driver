@@ -26,13 +26,17 @@ object PointerDispatch {
         }
         val x = left + action.x!!
         val y = top + action.y!!
+        requireInViewport(adapter, x, y)
+        return x to y
+    }
+
+    internal fun requireInViewport(adapter: W3CActionAdapter, x: Float, y: Float) {
         val bounds = Rect(adapter.viewportLeft, adapter.viewportTop,
                 adapter.viewportLeft + adapter.viewportWidth.toInt(),
                 adapter.viewportTop + adapter.viewportHeight.toInt())
         if (x < 0 || y < 0 || !bounds.contains(x.toInt(), y.toInt())) {
             throw MoveTargetOutOfBoundsException(x, y, bounds)
         }
-        return x to y
     }
 
     @Throws(AppiumException::class)

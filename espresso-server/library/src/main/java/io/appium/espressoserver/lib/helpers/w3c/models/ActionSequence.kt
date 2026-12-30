@@ -85,7 +85,7 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
             // 1. Dispatch all of the events
             adapter.logger.info("Dispatching tick #${tickIndex + 1} of ${ticks.size}")
             try {
-                tick.prepareMoves(adapter, inputStateTable)
+                tick.preparePointerTargets(adapter, inputStateTable)
             } catch (e: Exception) {
                 failedBeforeInjection = adapter.injectionCount == initialCount
                 throw e

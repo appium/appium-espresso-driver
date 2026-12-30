@@ -14,6 +14,7 @@ import io.appium.espressoserver.lib.handlers.exceptions.StaleElementException
 import io.appium.espressoserver.lib.helpers.EspressoViewsCache
 import io.appium.espressoserver.lib.helpers.ViewState
 import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.EspressoW3CActionAdapter
+import io.appium.espressoserver.lib.helpers.w3c.dispatcher.W3CKeyEvent
 import io.appium.espressoserver.lib.helpers.w3c.models.Actions
 import io.appium.espressoserver.lib.helpers.w3c.adapter.DummyW3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
@@ -503,6 +504,32 @@ class InputLifetimeTest {
         assertEquals(listOf(KeyEvent.KEYCODE_META_RIGHT, KeyEvent.KEYCODE_DPAD_LEFT,
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_META_RIGHT), keys.map { it.keyCode })
         assertEquals(listOf(true, true, true, false), keys.map { it.isMetaPressed })
+    }
+
+    @Test
+    fun stalePositionCannotStartAPressInAnotherPaneOrDispatchEarlierKeys() {
+        val adapter = object : DummyW3CActionAdapter() {
+            override var viewportTop = 0
+            var keyDowns = 0
+            override fun keyDown(keyDownEvent: W3CKeyEvent) { keyDowns++ }
+        }
+        fun performInPane(kind: String, actions: String, keyboard: String = "") {
+            val command = Gson().fromJson("""{"actions":[$keyboard{"type":"pointer","id":"$kind",
+                "parameters":{"pointerType":"$kind"},"actions":[$actions]}]}""", Actions::class.java)
+            command.adapter = adapter
+            command.perform(sessionId)
+        }
+
+        val key = """{"type":"key","id":"k","actions":[{"type":"keyDown","value":"a"}]},"""
+        for (kind in listOf("touch", "pen")) {
+            adapter.viewportTop = 0
+            performInPane(kind, moveTo(20, 30))
+            adapter.viewportTop = 500
+            assertThrows(MoveTargetOutOfBoundsException::class.java) { performInPane(kind, DOWN, key) }
+            assertEquals(0, adapter.keyDowns)
+            assertEquals(0, InputStateTable.getInputStateTableOfSession(sessionId).cancelList.size)
+            performInPane(kind, "${moveTo(20, 530)}, $DOWN, $UP")
+        }
     }
 
     @Test

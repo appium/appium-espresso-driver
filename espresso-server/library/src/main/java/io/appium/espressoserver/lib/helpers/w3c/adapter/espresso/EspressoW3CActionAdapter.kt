@@ -57,15 +57,17 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
 
     // Element centers and MotionEvents use screen coordinates. Display metrics may
     // describe either the whole display or just the pane, and omit its offset.
-    private val pane by lazy {
-        if (Looper.myLooper() != Looper.getMainLooper()) return@lazy null
+    private fun currentPane(): Rect? {
+        if (Looper.myLooper() != Looper.getMainLooper()) return null
         val activities = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
         val activity = activities.singleOrNull() ?: activities.singleOrNull { it.hasWindowFocus() }
-        if (activity?.isInMultiWindowMode != true) return@lazy null
+        if (activity?.isInMultiWindowMode != true) return null
         val view = activity.window.decorView
         val origin = view.windowOriginOnScreen()
-        Rect(origin.x, origin.y, origin.x + view.width, origin.y + view.height)
+        return Rect(origin.x, origin.y, origin.x + view.width, origin.y + view.height)
     }
+
+    private var pane = currentPane()
     override val viewportLeft get() = pane?.left ?: 0
     override val viewportTop get() = pane?.top ?: 0
 
@@ -201,6 +203,8 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
     override fun waitForUiThread() {
         uiController.loopMainThreadUntilIdle()
         cancelDetachedPointers()
+        // A resize during a pause can move the pane between ticks in one request.
+        pane = currentPane()
     }
 
     override fun sleep(duration: Float) {

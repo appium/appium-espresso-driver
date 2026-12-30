@@ -20,7 +20,8 @@ A second button on a touch source does not create another contact. The last butt
 
 Use screen coordinates in split screen. For example, the center of an element in the
 lower pane includes the pane's vertical offset. Read the element bounds again after
-rotating or resizing a window.
+rotating or resizing a window. A new press at a stored position outside the current
+pane fails with `move target out of bounds`. Move into the pane before pressing again.
 
 If Android removes the window that received a press, Espresso cancels the interrupted
 contact when it can identify the lost window. Releasing the old button then has no
