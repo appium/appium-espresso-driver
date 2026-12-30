@@ -36,19 +36,14 @@ internal class ActionsDeserializer : JsonDeserializer<Actions> {
             item.number("duration", 0.0, 9_007_199_254_740_991.0, integer = true)
         }
         when (type) {
-            "pointerDown", "pointerUp" -> item.number("button", 0.0, Int.MAX_VALUE.toDouble(), integer = true, required = true)
+            "pointerDown", "pointerUp" -> item.number("button", 0.0, Int.MAX_VALUE.toDouble(), integer = true)
             "pointerMove", "scroll" -> {
-                item.number("x", required = true)
-                item.number("y", required = true)
-                item["origin"]?.let { origin ->
-                    if (origin.isJsonObject) {
-                        origin.asJsonObject.string(Origin.ELEMENT)
-                    } else if (item.string("origin") != Origin.VIEWPORT &&
-                            (type == "scroll" || origin.asString != Origin.POINTER)) {
-                        invalid("origin")
-                    }
-                }
-                if (type == "scroll") {
+                val scroll = type == "scroll"
+                val viewport = item.hasViewportOrigin(allowPointer = !scroll)
+                // Only relative pointer moves can omit offsets.
+                item.number("x", required = viewport || scroll)
+                item.number("y", required = viewport || scroll)
+                if (scroll) {
                     for (axis in listOf("deltaX", "deltaY")) {
                         item.number(axis, Int.MIN_VALUE.toDouble(), Int.MAX_VALUE.toDouble(), integer = true, required = true)
                     }
@@ -73,6 +68,19 @@ internal class ActionsDeserializer : JsonDeserializer<Actions> {
         item.number("twist", 0.0, 359.0, integer = true)
         item.number("altitudeAngle", 0.0, PI / 2)
         item.number("azimuthAngle", 0.0, 2 * PI)
+    }
+
+    private fun JsonObject.hasViewportOrigin(allowPointer: Boolean): Boolean {
+        val origin = get("origin") ?: return true
+        if (origin.isJsonObject) {
+            origin.asJsonObject.string(Origin.ELEMENT)
+            return false
+        }
+        return when (string("origin")) {
+            Origin.VIEWPORT -> true
+            Origin.POINTER -> if (allowPointer) false else invalid("origin")
+            else -> invalid("origin")
+        }
     }
 
     private fun JsonElement.obj(name: String) = if (isJsonObject) asJsonObject else invalid(name)
