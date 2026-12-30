@@ -36,6 +36,9 @@ fun getGlobalKeyState(keyInputStates: List<KeyInputState>): KeyInputState {
     return outputState
 }
 
+// Modifiers required by the character map are independent of held WebDriver modifiers.
+internal data class PhysicalKey(val code: Int, val modifiers: Int, val downTime: Long)
+
 /**
  * Key input state specified in 17.2 of spec
  *
@@ -43,7 +46,7 @@ fun getGlobalKeyState(keyInputStates: List<KeyInputState>): KeyInputState {
  */
 class KeyInputState : InputState {
     // A new adapter handles each request. Keep the physical downs with their logical source.
-    internal val androidDowns = mutableMapOf<String?, List<KeyEvent>>()
+    internal val androidDowns = mutableMapOf<String?, MutableList<PhysicalKey>>()
     val pressed: MutableSet<String> = HashSet()
     var isAlt = false
     var isShift = false

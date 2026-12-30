@@ -10,7 +10,6 @@ import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
 import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
 import io.appium.espressoserver.lib.helpers.w3c.state.PointerInputState
 import java.util.concurrent.Callable
-import kotlin.math.roundToInt
 
 object PointerDispatch {
     internal fun resolveTarget(adapter: W3CActionAdapter, action: ActionObject,
@@ -234,10 +233,10 @@ object PointerDispatch {
             //    let last be true. Otherwise let last be false
             isLast = 1 - durationRatio <= dispatcherAdapter.getPointerMoveDurationMargin(pointerInputState)
 
-            // 5. If last is true, let x equal target x and y equal target y
-            // 6. Otherwise let x equal an approximation to duration ratio × (target x - start x) + start x,, ...
-            val x = if (isLast) targetX else (durationRatio * (targetX - startX)).roundToInt() + startX
-            val y = if (isLast) targetY else (durationRatio * (targetY - startY)).roundToInt() + startY
+            // Keep fractional positions until injection. Rounding just the displacement
+            // can overshoot a fractional origin and send an intermediate sample off screen.
+            val x = if (isLast) targetX else startX + durationRatio * (targetX - startX)
+            val y = if (isLast) targetY else startY + durationRatio * (targetY - startY)
 
             // 7-8: Let currentX and currentY be pointer input state
             val currentX = pointerInputState.x

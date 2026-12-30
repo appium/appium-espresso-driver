@@ -91,7 +91,6 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
                 throw e
             }
             var pending = tick.dispatchAll(adapter, inputStateTable, tickDuration, timeAtBeginningOfTick)
-            adapter.sychronousTickActionsComplete()
 
             // Interleave all sources on the UI thread, sharing one monotonic tick clock.
             // UiController processes the main queue while waiting for the next sample.
