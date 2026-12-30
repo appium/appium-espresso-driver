@@ -70,7 +70,7 @@ class Keys : RequestHandler<TextValueParams, Unit> {
                 try {
                     actions.perform(params.sessionId!!)
                 } finally {
-                    actions.release(params.sessionId!!)
+                    actions.undo(params.sessionId!!)
                 }
 
                 return null

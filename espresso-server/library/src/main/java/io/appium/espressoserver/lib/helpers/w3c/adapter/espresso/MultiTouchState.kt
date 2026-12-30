@@ -4,129 +4,146 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.test.espresso.UiController
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
-import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.AndroidMotionEvent.Companion.getTouchMotionEvent
+import io.appium.espressoserver.lib.helpers.AndroidLogger
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource
 import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
-import java.util.*
 
 class MultiTouchState {
-    private val touchStateSet: MutableMap<String, TouchState> = LinkedHashMap()
+    private val touchStates: MutableMap<String, TouchState> = LinkedHashMap()
+    private val pressedTouches: MutableList<TouchState> = mutableListOf()
+    private val pendingTouches: MutableList<Pair<TouchPhase, TouchState>> = mutableListOf()
     private var globalKeyInputState: KeyInputState? = null
     private var button = 0
     private var downEvent: MotionEvent? = null
-    private var touchPhase: TouchPhase? = null
+
     fun updateTouchState(actionType: Int,
                          sourceId: String,
-                         x: Long?, y: Long?,
+                         x: Long, y: Long,
                          globalKeyInputState: KeyInputState?,
                          button: Int?) {
+        val touchState = touchStates.getOrPut(sourceId) { TouchState() }
+        touchState.x = x
+        touchState.y = y
 
-        // Lazily get the touch state of the input with given sourceId
-        if (!touchStateSet.containsKey(sourceId)) {
-            val touchState = TouchState()
-            touchStateSet[sourceId] = touchState
-        }
-
-        // Update x and y coordinates
-        val touchState = touchStateSet[sourceId]!!
-        touchState.x = x!!
-        touchState.y = y!!
-
-        // Update to global key input state
         this.globalKeyInputState = globalKeyInputState
         if (button != null) {
             this.button = button
         }
 
-        // Record if we're in the TOUCH_DOWN or TOUCH_UP phase
         if (actionType == MotionEvent.ACTION_DOWN) {
-            touchPhase = TouchPhase.DOWN
+            pendingTouches.add(TouchPhase.DOWN to touchState)
         } else if (actionType == MotionEvent.ACTION_UP) {
-            touchPhase = TouchPhase.UP
+            pendingTouches.add(TouchPhase.UP to touchState)
         }
     }
 
-    /**
-     * Get the x coordinates for all inputs in the same order they were entered
-     * @return X coordinates as a list
-     */
-    private val xCoords: List<Long>
-        get() { return touchStateSet.values.map { it.x } }
-
-    /**
-     * Get the y coordinates for all inputs in the same order they were entered
-     * @return Y coordinates as a list
-     */
-    private val yCoords: List<Long>
-        get() { return touchStateSet.values.map { it.y } }
+    /** Only queues the cancel for [perform]. It ends the gesture of all pressed fingers, not only of this source. */
+    fun pointerCancel(sourceId: String) {
+        touchStates[sourceId]?.let { pendingTouches.add(TouchPhase.CANCEL to it) }
+    }
 
     @Throws(AppiumException::class)
-    fun pointerDown(uiController: UiController) {
-        val androidMotionEvent = getTouchMotionEvent(uiController)
-        val eventTime = SystemClock.uptimeMillis()
-        val xCoords = xCoords
-        val yCoords = yCoords
-        downEvent = androidMotionEvent.pointerEvent(
-                xCoords, yCoords,
-                MotionEvent.ACTION_DOWN, button, InputSource.PointerType.TOUCH, globalKeyInputState!!, null, eventTime)
-        if (xCoords.size > 1) {
-            androidMotionEvent.pointerEvent(xCoords, yCoords,
-                    MotionEvent.ACTION_POINTER_DOWN, button, InputSource.PointerType.TOUCH, globalKeyInputState!!, downEvent, eventTime)
+    fun pointerMove(uiController: UiController, sourceId: String) {
+        if (touchStates[sourceId] !in pressedTouches) {
+            return
         }
+        AndroidMotionEvent(uiController).pointerMove(
+                pressedTouches.map { it.x }, pressedTouches.map { it.y },
+                InputSource.PointerType.TOUCH, globalKeyInputState, downEvent, pressedTouches.map { it.pointerId })
     }
-
-    @Throws(AppiumException::class)
-    fun pointerUp(uiController: UiController) {
-        val androidMotionEvent = getTouchMotionEvent(uiController)
-        val eventTime = SystemClock.uptimeMillis()
-        val xCoords = xCoords
-        val yCoords = yCoords
-        if (xCoords.size > 1) {
-            androidMotionEvent.pointerEvent(
-                    xCoords, yCoords,
-                    MotionEvent.ACTION_POINTER_UP, button, InputSource.PointerType.TOUCH, globalKeyInputState!!, downEvent, eventTime)
-        }
-        androidMotionEvent.pointerEvent(
-                xCoords, yCoords,
-                MotionEvent.ACTION_UP, button, InputSource.PointerType.TOUCH, globalKeyInputState!!, downEvent, eventTime)
-        downEvent = null
-    }
-
-    @Throws(AppiumException::class)
-    fun pointerCancel(uiController: UiController) {
-        val xCoords = xCoords
-        val yCoords = yCoords
-        getTouchMotionEvent(uiController).pointerEvent(
-                xCoords, yCoords,
-                MotionEvent.ACTION_CANCEL, button, InputSource.PointerType.TOUCH, globalKeyInputState!!, downEvent, SystemClock.uptimeMillis()
-        )
-        downEvent = null
-        touchPhase = TouchPhase.NONE
-    }
-
-    @Throws(AppiumException::class)
-    fun pointerMove(uiController: UiController) {
-        if (isDown) {
-            val androidMotionEvent = getTouchMotionEvent(uiController)
-            androidMotionEvent.pointerMove(
-                    xCoords, yCoords, InputSource.PointerType.TOUCH, globalKeyInputState!!, downEvent)
-        }
-    }
-
-    val isDown: Boolean
-        get() = downEvent != null
 
     @Throws(AppiumException::class)
     fun perform(uiController: UiController) {
-        if (touchPhase == TouchPhase.DOWN) {
-            pointerDown(uiController)
-        } else if (touchPhase == TouchPhase.UP) {
-            pointerUp(uiController)
+        val touches = pendingTouches.toList()
+        pendingTouches.clear()
+        for ((phase, touchState) in touches) {
+            when (phase) {
+                TouchPhase.DOWN -> pointerDown(uiController, touchState)
+                TouchPhase.UP -> pointerUp(uiController, touchState)
+                TouchPhase.CANCEL -> pointerCancel(uiController)
+            }
         }
-        touchPhase = TouchPhase.NONE
     }
 
-    enum class TouchPhase {
-        DOWN, UP, NONE
+    /** Ends the gesture of all pressed fingers without a click. */
+    fun cancelAll(uiController: UiController) {
+        pendingTouches.clear()
+        cancelTouches(uiController, pressedTouches.toList())
+    }
+
+    @Throws(AppiumException::class)
+    private fun pointerDown(uiController: UiController, touchState: TouchState) {
+        if (touchState in pressedTouches) {
+            return
+        }
+        val usedIds = pressedTouches.map { it.pointerId }
+        touchState.pointerId = generateSequence(0) { it + 1 }.first { it !in usedIds }
+        if (pressedTouches.isEmpty()) {
+            downEvent = null
+            downEvent = pointerEvent(uiController, MotionEvent.ACTION_DOWN, listOf(touchState))
+        } else {
+            pointerEvent(uiController, MotionEvent.ACTION_POINTER_DOWN, pressedTouches + touchState, pressedTouches.size)
+        }
+        pressedTouches.add(touchState)
+    }
+
+    @Throws(AppiumException::class)
+    private fun pointerUp(uiController: UiController, touchState: TouchState) {
+        if (touchState !in pressedTouches) {
+            return
+        }
+        val touches = pressedTouches.toList()
+        pressedTouches.remove(touchState)
+        if (pressedTouches.isEmpty()) {
+            pointerEvent(uiController, MotionEvent.ACTION_UP, touches)
+        } else {
+            pointerEvent(uiController, MotionEvent.ACTION_POINTER_UP, touches, touches.indexOf(touchState))
+        }
+    }
+
+    @Throws(AppiumException::class)
+    private fun pointerCancel(uiController: UiController) {
+        if (pressedTouches.isNotEmpty()) {
+            pointerEvent(uiController, MotionEvent.ACTION_CANCEL, pressedTouches)
+            pressedTouches.clear()
+        }
+    }
+
+    @Throws(AppiumException::class)
+    private fun pointerEvent(uiController: UiController, action: Int, touches: List<TouchState>,
+                             actionIndex: Int = 0): MotionEvent =
+        try {
+            injectEvent(uiController, action, touches, actionIndex)
+        } catch (e: Exception) {
+            cancelTouches(uiController, touches, touches - touches[actionIndex])
+            throw e
+        }
+
+    /**
+     * Android refuses a cancel if its fingers are not the ones that Android knows. After a failed event it is
+     * not clear if Android knows the changed finger, so the cancel is tried with and without it.
+     */
+    private fun cancelTouches(uiController: UiController, vararg possibleTouches: List<TouchState>) {
+        for (touches in possibleTouches.filter { it.isNotEmpty() }) {
+            try {
+                injectEvent(uiController, MotionEvent.ACTION_CANCEL, touches)
+                break
+            } catch (e: Exception) {
+                AndroidLogger.info("Could not cancel ${touches.size} fingers: ${e.message}")
+            }
+        }
+        pressedTouches.clear()
+    }
+
+    @Throws(AppiumException::class)
+    private fun injectEvent(uiController: UiController, action: Int, touches: List<TouchState>,
+                            actionIndex: Int = 0): MotionEvent =
+        AndroidMotionEvent(uiController).pointerEvent(
+                touches.map { it.x }, touches.map { it.y },
+                action, button, InputSource.PointerType.TOUCH, globalKeyInputState, downEvent, SystemClock.uptimeMillis(),
+                touches.map { it.pointerId }, actionIndex)
+
+    private enum class TouchPhase {
+        DOWN, UP, CANCEL
     }
 }

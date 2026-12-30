@@ -4,6 +4,7 @@ import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.helpers.w3c.adapter.W3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.models.ActionObject
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.InputSourceType
+import io.appium.espressoserver.lib.helpers.w3c.models.isTouch
 import java.util.*
 
 /**
@@ -42,6 +43,13 @@ class InputStateTable {
 
     fun addActionToCancel(actionObject: ActionObject) {
         cancelList.add(actionObject)
+    }
+
+    /** Android cancels the gesture of all fingers together. A mouse is sent as a finger. */
+    internal fun clearPressedTouches() {
+        stateTable.values.filterIsInstance<PointerInputState>()
+                .filter { isTouch(it.type) }
+                .forEach { it.clearPressed() }
     }
 
     val globalKeyInputState: KeyInputState
@@ -90,6 +98,12 @@ class InputStateTable {
                 globalInputStateTable = inputStateTables[sessionId]
             }
             return globalInputStateTable!!
+        }
+
+        /** Drops all input states of the session, for Release Actions. */
+        @Synchronized
+        internal fun reset(sessionId: String) {
+            inputStateTables.remove(sessionId)
         }
     }
 }

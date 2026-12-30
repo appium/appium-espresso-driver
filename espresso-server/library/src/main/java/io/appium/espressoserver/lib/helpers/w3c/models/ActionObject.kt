@@ -117,7 +117,9 @@ class ActionObject {
                     InputSource.ActionType.POINTER_CANCEL -> {
                         PointerDispatch.dispatchPointerCancel(
                                 adapter,
-                                this
+                                this,
+                                deviceState as PointerInputState,
+                                inputStateTable
                         )
                         return null
                     }

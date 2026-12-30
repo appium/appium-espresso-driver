@@ -6,7 +6,7 @@ import {getComposePlaygroundPath} from '../setup.js';
 export type ComposeCaps = Capabilities.W3CCapabilities;
 
 const APIDEMOS_APK_URL =
-  'https://github.com/appium/appium-android/releases/download/android-apidemos@6.1.2/ApiDemos-debug.apk';
+  'https://github.com/appium/appium-android/releases/download/android-apidemos@6.2.0/ApiDemos-debug.apk';
 
 export function amendCapabilities(baseCaps: ComposeCaps, ...newCaps: Array<Record<string, any>>) {
   return node.deepFreeze({
