@@ -142,6 +142,16 @@ class InputLifetimeTest {
     }
 
     @Test
+    fun splitDragEndsAtTheRequestedPixelAndForgetsReleasedButtons() {
+        request("a" to "${moveTo(10, 20)}, $DOWN")
+        request("a" to """{"type":"pointerMove","duration":50,"x":120,"y":20}""")
+        request("a" to UP)
+        assertEquals("ACTION_UP 0@120,20", events.last())
+        val table = io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable.getInputStateTableOfSession(sessionId)
+        assertEquals(0, table.cancelList.size)
+    }
+
+    @Test
     fun sessionContactsDoNotLeakBetweenAdapters() {
         request("a" to "${moveTo(10,20)}, $DOWN")
         val other = Gson().fromJson("""{"actions":[{"type":"pointer","parameters":{"pointerType":"touch"},
