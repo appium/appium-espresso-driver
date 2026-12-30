@@ -15,6 +15,11 @@ import java.util.*
 class InputStateTable {
     private val stateTable: MutableMap<String, InputState> = HashMap()
     val cancelList: MutableList<ActionObject> = ArrayList()
+
+    internal fun removeInputState(id: String) {
+        stateTable.remove(id)
+    }
+
     fun addInputState(id: String, inputState: InputState) {
         stateTable[id] = inputState
     }

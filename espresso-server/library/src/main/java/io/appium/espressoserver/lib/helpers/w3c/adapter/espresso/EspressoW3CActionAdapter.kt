@@ -139,7 +139,11 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         if (elementId in elementCenters) {
             return
         }
-        EspressoElement.requireCachedId(elementId)
+        try {
+            EspressoElement.requireCachedId(elementId)
+        } catch (e: NoSuchElementException) {
+            throw io.appium.espressoserver.lib.handlers.exceptions.NoSuchElementException(e.message ?: "Unknown element", e)
+        }
     }
 
     override fun getElementCenterPoint(elementId: String?): Point {

@@ -15,6 +15,7 @@
  */
 package io.appium.espressoserver.lib.helpers.w3c.models
 
+import com.google.gson.annotations.JsonAdapter
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.helpers.w3c.adapter.W3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.state.ActiveInputSources
@@ -22,6 +23,7 @@ import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
 import io.appium.espressoserver.lib.model.AppiumParams
 import java.util.concurrent.ExecutionException
 
+@JsonAdapter(ActionsDeserializer::class)
 class Actions : AppiumParams() {
     var actions: List<InputSource>? = null
     var adapter: W3CActionAdapter? = null
@@ -44,7 +46,6 @@ class Actions : AppiumParams() {
         // Let `actions by tick` be the result of trying to extract an action sequence with argument parameters
         adapter!!.logger.info("Performing actions")
         val actionsByTick = ActionSequence(this, activeInputSources, inputStateTable)
-        validateOriginElements(adapter!!)
         try {
             // Dispatch the actions
             actionsByTick.dispatch(adapter!!, inputStateTable)
@@ -91,16 +92,6 @@ class Actions : AppiumParams() {
         }
         // After the release, because the release lifts the last key first
         adapter!!.releasePressedKeys()
-    }
-
-    private fun validateOriginElements(adapter: W3CActionAdapter) {
-        actions.orEmpty()
-            .filter { it.type == InputSource.InputSourceType.POINTER }
-            .flatMap { it.actions.orEmpty() }
-            .filter { it.type == InputSource.ActionType.POINTER_MOVE && it.origin.type == Origin.ELEMENT }
-            .map { it.origin.elementId }
-            .distinct()
-            .forEach { adapter.requireElementExists(it) }
     }
 
     class ActionsBuilder {

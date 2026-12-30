@@ -13,7 +13,7 @@ class OriginDeserializer : JsonDeserializer<Origin> {
         val origin = Origin()
         if (json.isJsonPrimitive) {
             origin.type = json.asString
-        } else if (json.isJsonObject && json.asJsonObject[Origin.ELEMENT].isJsonPrimitive) {
+        } else if (json.isJsonObject && json.asJsonObject[Origin.ELEMENT]?.isJsonPrimitive == true) {
             val elementId = json.asJsonObject[Origin.ELEMENT].asString
             origin.elementId = elementId
             origin.type = Origin.ELEMENT
