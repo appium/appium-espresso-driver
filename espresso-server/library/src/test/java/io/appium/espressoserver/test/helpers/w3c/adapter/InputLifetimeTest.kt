@@ -229,6 +229,38 @@ class InputLifetimeTest {
         release()
     }
 
+    @Test
+    fun releaseLiftsTheFingerBeforeTheEarlierShiftKey() {
+        perform("""{"type":"key","id":"k","actions":[{"type":"keyDown","value":"\uE008"}]}""")
+        request("a" to DOWN)
+        release()
+        assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), keyActions)
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), motion.map { it.action })
+        assertEquals(listOf(1, 1), keysSeenByMotion)
+    }
+
+    @Test
+    fun mappedKeyUpUsesTheCurrentModifiersAcrossRequests() {
+        perform("""{"type":"key","id":"k","actions":[
+            {"type":"keyDown","value":"\uE008"},{"type":"keyDown","value":"a"}]}""")
+        perform("""{"type":"key","id":"k","actions":[
+            {"type":"keyUp","value":"\uE008"},{"type":"keyUp","value":"a"},
+            {"type":"keyDown","value":"a"},{"type":"keyDown","value":"\uE008"},
+            {"type":"keyUp","value":"a"},{"type":"keyUp","value":"\uE008"}]}""")
+        val letters = keys.filter { it.keyCode == KeyEvent.KEYCODE_A }
+        assertEquals(listOf(true, false, false, true), letters.map { it.isShiftPressed })
+    }
+
+    @Test
+    fun rightMetaIsAppliedToArrowKeysAndReleasedOnTheRight() {
+        perform("""{"type":"key","id":"k","actions":[{"type":"keyDown","value":"\uE053"},
+            {"type":"keyDown","value":"\uE012"},{"type":"keyUp","value":"\uE012"}]}""")
+        release()
+        assertEquals(listOf(KeyEvent.KEYCODE_META_RIGHT, KeyEvent.KEYCODE_DPAD_LEFT,
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_META_RIGHT), keys.map { it.keyCode })
+        assertEquals(listOf(true, true, true, false), keys.map { it.isMetaPressed })
+    }
+
     private fun moveTo(x: Int, y: Int) = """{"type": "pointerMove", "duration": 0, "x": $x, "y": $y}"""
 
     companion object {
