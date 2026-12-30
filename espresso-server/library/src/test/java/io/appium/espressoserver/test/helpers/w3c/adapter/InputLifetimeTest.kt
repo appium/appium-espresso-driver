@@ -80,12 +80,54 @@ class InputLifetimeTest {
     }
 
     @Test
+    fun keyReleaseAcrossRequests() {
+        perform("""{"type":"key","id":"k","actions":[{"type":"keyDown","value":"z"}]}""")
+        release()
+        assertEquals(listOf(0, 1), keyActions)
+    }
+
+    @Test
+    fun keyUpAcrossRequests() {
+        perform("""{"type":"key","id":"k","actions":[{"type":"keyDown","value":"z"}]}""")
+        perform("""{"type":"key","id":"k","actions":[{"type":"keyUp","value":"z"}]}""")
+        assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), keyActions)
+        assertEquals(keys.first().keyCode, keys.last().keyCode)
+        assertEquals(keys.first().downTime, keys.last().downTime)
+    }
+
+    @Test
+    fun releasingOneKeyboardDoesNotReleaseAnotherHoldingTheSameKey() {
+        perform("""{"type":"key","id":"a","actions":[{"type":"keyDown","value":"z"}]}""")
+        perform("""{"type":"key","id":"b","actions":[{"type":"keyDown","value":"z"}]}""")
+        perform("""{"type":"key","id":"a","actions":[{"type":"keyUp","value":"z"}]}""")
+        assertEquals(listOf(0, 0, 1), keyActions)
+        release()
+        release()
+        assertEquals(listOf(0, 0, 1, 1), keyActions)
+    }
+
+    @Test
     fun rejectedSourceDoesNotReserveId() {
         assertThrows(InvalidArgumentException::class.java) {
             request("first" to PAUSE, "bad" to """{"type":"pointerDown","button":-1}""")
         }
         perform("""{"type":"key","id":"first","actions":[$PAUSE]}""")
         perform("""{"type":"key","id":"bad","actions":[$PAUSE]}""")
+    }
+
+    @Test
+    fun legacyKeysDoNotReleaseAnExistingKeyboard() {
+        perform("""{"type":"key","id":"keyboard","actions":[{"type":"keyDown","value":"x"}]}""")
+        val actions = Gson().fromJson("""
+            {"actions":[{"type":"key","id":"keyboard","actions":[
+                {"type":"keyDown","value":"z"},{"type":"keyUp","value":"z"}
+            ]}]}
+        """, Actions::class.java)
+        actions.adapter = newAdapter()
+        actions.performIsolatedKeys()
+        assertEquals(listOf(0, 0, 1), keyActions)
+        release()
+        assertEquals(listOf(0, 0, 1, 1), keyActions)
     }
 
     @Test
@@ -151,6 +193,18 @@ class InputLifetimeTest {
         request("a" to UP)
         assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_DOWN 0@30,40",
             "ACTION_UP 0@30,40", "ACTION_UP 0@10,20"), events)
+    }
+
+    @Test
+    fun sessionTeardownCancelsContactsAndReleasesKeysUsingAFreshController() {
+        request("a" to "${moveTo(10, 20)}, $DOWN")
+        perform("""{"type":"key","id":"k","actions":[{"type":"keyDown","value":"z"}]}""")
+        val table = io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
+        table.endSession(sessionId) { newAdapter() }
+        table.endSession(sessionId) { error("Session should already be gone") }
+        assertEquals("ACTION_CANCEL 0@10,20", events.last())
+        assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), keyActions)
+        perform("""{"type":"key","id":"a","actions":[$PAUSE]}""")
     }
 
     private fun moveTo(x: Int, y: Int) = """{"type": "pointerMove", "duration": 0, "x": $x, "y": $y}"""

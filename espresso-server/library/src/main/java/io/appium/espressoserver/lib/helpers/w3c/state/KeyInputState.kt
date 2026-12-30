@@ -42,6 +42,8 @@ fun getGlobalKeyState(keyInputStates: List<KeyInputState>): KeyInputState {
  * https://www.w3.org/TR/webdriver/#input-source-state
  */
 class KeyInputState : InputState {
+    // A new adapter handles each request. Keep the physical downs with their logical source.
+    internal val androidDowns = mutableMapOf<String?, List<KeyEvent>>()
     val pressed: MutableSet<String> = HashSet()
     var isAlt = false
     var isShift = false

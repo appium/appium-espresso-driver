@@ -84,6 +84,18 @@ class Actions : AppiumParams() {
         inputStateTable.undoAll(adapter!!, System.currentTimeMillis())
     }
 
+    // The legacy keys command owns only its temporary keyboard.
+    internal fun performIsolatedKeys() {
+        val keyboard = requireNotNull(adapter)
+        val state = InputStateTable()
+        val sequence = ActionSequence(this, ActiveInputSources(), state)
+        try {
+            sequence.dispatch(keyboard, state)
+        } finally {
+            state.undoAll(keyboard, System.currentTimeMillis())
+        }
+    }
+
     private fun releaseAfterError(sessionId: String) {
         // Android refuses the next actions if a finger stays down
         adapter!!.cancelPressedTouches()

@@ -99,6 +99,19 @@ describe('keyboard', {timeout: E2E_TEST_TIMEOUT}, function () {
       await el.click();
     });
 
+    it('keeps and releases Shift across requests', async function () {
+      const keyboard = (...actions: Record<string, unknown>[]) => ({type: 'key', id: 'held-shift', actions});
+      const post = (source: Record<string, unknown>) =>
+        axios.post(`http://${HOST}:${PORT}/session/${driver.sessionId}/actions`, {actions: [source]});
+      try {
+        await post(keyboard(keyDown(SHIFT)));
+        await post(keyboard(...typeEach('a'), keyUp(SHIFT), ...typeEach('b')));
+        assert.strictEqual(await el.getText(), 'Ab');
+      } finally {
+        await driver.releaseActions();
+      }
+    });
+
     for (const text of ['Привіт', '日本語', 'aжb']) {
       it(`should type per-key down/up: ${text}`, async function () {
         await performActions(typeEach(text));
@@ -155,7 +168,7 @@ describe('keyboard', {timeout: E2E_TEST_TIMEOUT}, function () {
         assert.strictEqual(err.response?.status, 400);
         return true;
       });
-      // The failed request leaves Shift pressed in the session input state of the same source
+      // An explicit keyUp after error cleanup must also be safe.
       await send([keyUp(SHIFT)]);
     });
   });
