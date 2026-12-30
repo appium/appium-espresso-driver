@@ -24,6 +24,7 @@ interface Report {
 
 describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
   let driver: Browser;
+  const elementKey = 'element-6066-11e4-a52e-4f735466cecf';
   const pkg = 'io.appium.android.apis';
   const control = (id: string) => driver.$(`id=${pkg}:id/${id}`);
   const down = {type: 'pointerDown', button: 0};
@@ -79,10 +80,46 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
     await driver.releaseActions();
     assert.equal((await report('input_reset')).events.length, 0);
   });
+  for (const [name, offset, relative, dx, dy] of [
+    ['the element center when both offsets are omitted', {}, {}, 0, 0],
+    ['both supplied offsets when each move omits one axis', {x: 6}, {y: -4}, 6, -4],
+  ] as const) {
+    it(`taps with the default button using ${name}`, async () => {
+      const check = await move('input_check');
+      const origin = {[elementKey]: (await control('input_check')).elementId};
+      await send(
+        {type: 'pointerMove', origin, ...offset},
+        {type: 'pointerMove', origin: 'pointer', ...relative},
+        {type: 'pointerDown'},
+        {type: 'pointerUp'},
+      );
+      const {events, clicks, activePointers} = await report();
+      assert.deepEqual(
+        events.map((e) => e.action),
+        ['ACTION_DOWN', 'ACTION_UP'],
+      );
+      for (const event of events) {
+        assert.equal(event.source, 0x1002); // SOURCE_TOUCHSCREEN
+        assert.equal(event.buttonState, 0);
+        assert.equal(event.downTime, events[0].downTime);
+        assert.equal(event.pointers.length, 1);
+        const [finger] = event.pointers;
+        assert.equal(finger.toolType, 1); // TOOL_TYPE_FINGER
+        assert.equal(finger.id, events[0].pointers[0].id);
+        assert.ok(Math.abs(finger.x - (check.x + dx)) <= 1);
+        assert.ok(Math.abs(finger.y - (check.y + dy)) <= 1);
+      }
+      assert.equal(activePointers, 0);
+      assert.equal(clicks, 1);
+      assert.equal(await control('input_check').getAttribute('checked'), 'true');
+    });
+  }
   for (const [name, invalid] of [
-    ['unknown element', {type: 'pointerMove', x: 0, y: 0, origin: {'element-6066-11e4-a52e-4f735466cecf': 'unknown'}}],
+    ['unknown element', {type: 'pointerMove', x: 0, y: 0, origin: {[elementKey]: 'unknown'}}],
     ['invalid pressure', {...down, pressure: 1.1}],
-    ['missing button', {type: 'pointerDown'}],
+    ['null button', {type: 'pointerDown', button: null}],
+    ['missing viewport coordinate', {type: 'pointerMove', x: 0}],
+    ['non-numeric pointer offset', {type: 'pointerMove', origin: 'pointer', y: '0'}],
     ['fractional duration', {type: 'pause', duration: 1.5}],
   ] as const) {
     it(`rejects ${name} before tapping the checkbox`, async () => {

@@ -9,6 +9,26 @@ Refer to the documentation of your Appium client for how to call specific endpoi
 The driver also defines several additional endpoints listed below. Please note that most of the
 driver-specific functionality is available using [Execute Methods](./execute-methods.md) instead.
 
+## Native W3C actions
+
+`POST /session/:sessionId/actions` accepts the following shortcuts for compatibility
+with UiAutomator2. For portable [WebDriver actions](https://www.w3.org/TR/webdriver2/#pointer-actions),
+send both coordinates on every move and the button on every press and release.
+
+| Action | Behavior when a field is omitted |
+| --- | --- |
+| `pointerMove` with an element origin | Each missing offset defaults to 0. Omit both to target the element center. |
+| `pointerMove` with `origin: "pointer"` | Each missing offset defaults to 0 relative to the current pointer position. |
+| `pointerMove` with `origin: "viewport"` or no origin | Both `x` and `y` are required. Supply 0 explicitly for an axis at the viewport edge. |
+| `pointerDown` or `pointerUp` | A missing `button` defaults to 0 (primary button). |
+
+These defaults apply only to omitted fields. Explicit `null` values and numeric strings
+such as `"0"` are invalid for coordinates and buttons. Use unique string source IDs within
+each request, string key values and nonnegative integer durations in milliseconds.
+Omit optional parameters and durations instead of sending `null`. Invalid field types,
+out-of-range pointer properties and duplicate IDs return HTTP 400 (`invalid argument`)
+before any action in the request is dispatched.
+
 ## JSON Wire Protocol
 
 ### availableIMEEngines

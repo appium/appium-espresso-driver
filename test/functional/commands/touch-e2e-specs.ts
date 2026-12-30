@@ -222,7 +222,7 @@ describe('touch actions -', {timeout: E2E_TEST_TIMEOUT}, function () {
           const yMove = Math.round(height / 2) - 10;
 
           const action = [
-            {type: 'pointerMove', x: 0, y: 0, origin: {'element-6066-11e4-a52e-4f735466cecf': elementId}},
+            {type: 'pointerMove', origin: {'element-6066-11e4-a52e-4f735466cecf': elementId}},
             {type: 'pointerDown', button: 0},
             {
               type: 'pointerMove',
@@ -285,8 +285,6 @@ describe('touch actions -', {timeout: E2E_TEST_TIMEOUT}, function () {
         {
           type: 'pointerMove',
           duration: 0,
-          x: 0,
-          y: 0,
           origin: {'element-6066-11e4-a52e-4f735466cecf': await nextEl.elementId},
         },
         {type: 'pointerDown', button: 0},
