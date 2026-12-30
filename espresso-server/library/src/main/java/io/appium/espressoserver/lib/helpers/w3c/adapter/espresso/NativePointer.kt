@@ -21,9 +21,12 @@ internal class AndroidPointers {
 }
 
 internal class NativePointer(private val type: PointerType) {
+    private var window: PointerWindow? = null
     private var downTime: Long? = null
     private var x = 0f
     private var y = 0f
+
+    val lostWindow get() = window?.disappeared() == true
 
     fun send(controller: UiController, action: Int, x: Float, y: Float, buttons: Set<Int>,
              keys: KeyInputState?, properties: TouchProperties) {
@@ -45,10 +48,16 @@ internal class NativePointer(private val type: PointerType) {
         }
         this.x = x
         this.y = y
-        if (action == MotionEvent.ACTION_DOWN) downTime = time
+        if (action == MotionEvent.ACTION_DOWN) {
+            window = PointerWindow.at(x, y)
+            downTime = time
+        }
         // If Android refuses a press, cleanup still needs the attempted position and time.
         inject(controller, action, downTime ?: time, time, coords, mask, keys, pen)
-        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) downTime = null
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            window = null
+            downTime = null
+        }
     }
 
     fun cancel(controller: UiController) {

@@ -175,6 +175,41 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
       assert.equal(await control('input_check').getAttribute('checked'), 'true');
     });
   }
+  for (const pointerType of ['touch', 'pen']) {
+    it(`drops the old ${pointerType} press when rotation replaces the activity`, async () => {
+      const orientation = await driver.getOrientation();
+      const rotated = orientation === 'PORTRAIT' ? 'LANDSCAPE' : 'PORTRAIT';
+      const device = {type: 'pointer', id: 'held', parameters: {pointerType}};
+      const press = async (...actions: Record<string, unknown>[]) => post({...device, actions});
+      try {
+        await press(await move('input_check'), down);
+        await driver.setOrientation(rotated);
+        await driver.waitUntil(async () => (await driver.getOrientation()) === rotated);
+        await control('input_check').waitForDisplayed();
+        if (pointerType === 'pen') {
+          await press(up);
+        } else {
+          // A retried DELETE can hide a failure if the first attempt already reset the sources.
+          await axios.delete(`http://${HOST}:${PORT}/session/${driver.sessionId}/actions`);
+        }
+        assert.equal(await control('input_check').getAttribute('checked'), 'false');
+        await press(await move('input_check'), down, up);
+        const r = await report();
+        assert.deepEqual(
+          r.events.map((e) => e.action),
+          ['ACTION_DOWN', 'ACTION_UP'],
+        );
+        assert.equal(r.events[0].source, pointerType === 'pen' ? 0x4002 : 0x1002);
+        assert.equal(r.events[0].downTime, r.events[1].downTime);
+        assert.equal(r.activePointers, 0);
+        assert.equal(r.clicks, 1);
+        assert.equal(await control('input_check').getAttribute('checked'), 'true');
+      } finally {
+        await driver.setOrientation(orientation);
+        await driver.waitUntil(async () => (await driver.getOrientation()) === orientation);
+      }
+    });
+  }
   it('keeps W3C touch buttons out of the Android mouse button mask', async () => {
     await send(await move('input_check'), {...down, button: 2}, down, up, {...up, button: 2});
     const r = await report();

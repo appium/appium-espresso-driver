@@ -16,6 +16,18 @@ The Espresso driver treats omitted pointer types, `touch` and `mouse` as finger 
 
 A second button on a touch source does not create another contact. The last button release ends the contact. Android cancels all contacts in the same touch stream together.
 
+### Rotation and split screen
+
+Use screen coordinates in split screen. For example, the center of an element in the
+lower pane includes the pane's vertical offset. Read the element bounds again after
+rotating or resizing a window.
+
+If Android removes the window that received a press, Espresso cancels the interrupted
+contact when it can identify the lost window. Releasing the old button then has no
+effect on the replacement view. Start a new gesture with a move to the new target.
+A change of focus alone does not end a press. When the target is ambiguous, such as
+with overlapping windows, Android can still reject the release.
+
 ### Direct Espresso server requests
 
 When testing the Android server directly, the following mappings apply before Android dispatch. The Appium driver performs the conversion above before requests reach the server.

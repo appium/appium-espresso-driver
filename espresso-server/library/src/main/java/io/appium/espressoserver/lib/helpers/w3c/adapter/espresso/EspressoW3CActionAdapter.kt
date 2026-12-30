@@ -4,9 +4,14 @@ import io.appium.espressoserver.lib.helpers.w3c.models.TouchProperties
 
 import android.content.Context
 import android.graphics.Point
+import android.graphics.Rect
+import android.os.Looper
 
 import androidx.test.espresso.UiController
 import androidx.test.espresso.action.GeneralLocation
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
+import io.appium.espressoserver.lib.helpers.windowOriginOnScreen
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.helpers.AndroidLogger
 import io.appium.espressoserver.lib.helpers.Logger
@@ -50,6 +55,23 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
     private val androidKeyEvent: AndroidKeyEvent = AndroidKeyEvent(uiController)
     private val displayMetrics = getApplicationContext<Context>().resources.displayMetrics
 
+    // Element centers and MotionEvents use screen coordinates. Display metrics may
+    // describe either the whole display or just the pane, and omit its offset.
+    private val pane by lazy {
+        if (Looper.myLooper() != Looper.getMainLooper()) return@lazy null
+        val activities = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+        val activity = activities.singleOrNull() ?: activities.singleOrNull { it.hasWindowFocus() }
+        if (activity?.isInMultiWindowMode != true) return@lazy null
+        val view = activity.window.decorView
+        val origin = view.windowOriginOnScreen()
+        Rect(origin.x, origin.y, origin.x + view.width, origin.y + view.height)
+    }
+    override val viewportLeft get() = pane?.left ?: 0
+    override val viewportTop get() = pane?.top ?: 0
+
+    private fun coordinates(x: Float, y: Float) =
+            toCoordinates(x, y, viewportLeft + viewportWidth, viewportTop + viewportHeight)
+
     private val touchProperties = mutableMapOf<String, TouchProperties>()
 
     override fun setTouchProperties(sourceId: String, properties: TouchProperties) {
@@ -57,10 +79,10 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
     }
 
     override val viewportHeight: Long
-        get() = displayMetrics.heightPixels.toLong()
+        get() = (pane?.height() ?: displayMetrics.heightPixels).toLong()
 
     override val viewportWidth: Long
-        get() = displayMetrics.widthPixels.toLong()
+        get() = (pane?.width() ?: displayMetrics.widthPixels).toLong()
 
     override val logger: Logger
         get() = AndroidLogger
@@ -94,7 +116,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
                     x: Float, y: Float, depressedButtons: Set<Int>,
                     globalKeyInputState: KeyInputState?) {
         this.logger.info("Running pointer down at coordinates: ${x}, ${y}, $pointerType")
-        val roundedCoords = toCoordinates(x, y, viewportWidth, viewportHeight)
+        val roundedCoords = coordinates(x, y)
 
         if (isTouch(pointerType)) {
             // W3C button numbers are logical here. A finger has no Android button mask.
@@ -114,7 +136,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
                   x: Float, y: Float, depressedButtons: Set<Int>,
                   globalKeyInputState: KeyInputState?) {
         this.logger.info("Running pointer up at coordinates: $x $y $pointerType")
-        val roundedCoords = toCoordinates(x, y, viewportWidth, viewportHeight)
+        val roundedCoords = coordinates(x, y)
         if (isTouch(pointerType)) {
             if (depressedButtons.isNotEmpty()) return
             multiTouchState.dispatch(uiController, ACTION_UP, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState,
@@ -131,7 +153,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
                              currentX: Float, currentY: Float, x: Float, y: Float,
                              buttons: Set<Int>?, globalKeyInputState: KeyInputState?) {
         this.logger.info("Running pointer move at coordinates: $x $y $pointerType")
-        val roundedCoords = toCoordinates(x, y, viewportWidth, viewportHeight)
+        val roundedCoords = coordinates(x, y)
         if (isTouch(pointerType)) {
             multiTouchState.dispatch(uiController, ACTION_MOVE, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState,
                     touchProperties[sourceId] ?: TouchProperties())
@@ -178,18 +200,41 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
 
     override fun waitForUiThread() {
         uiController.loopMainThreadUntilIdle()
+        cancelDetachedPointers()
     }
 
     override fun sleep(duration: Float) {
         val roundedDuration = duration.roundToLong()
         uiController.loopMainThreadForAtLeast(roundedDuration)
+        cancelDetachedPointers()
     }
 
-    private var pointers = AndroidPointers()
+    private var states = InputStateTable()
+    private val pointers get() = states.pointers
     private val multiTouchState get() = pointers.touches
 
     override fun bindState(states: InputStateTable) {
-        pointers = states.pointers
+        this.states = states
+        cancelDetachedPointers()
+    }
+
+    // Rotation can replace a window between commands or while Espresso runs the UI queue.
+    // Only send CANCEL through UiAutomation. Espresso cannot inject into a removed window.
+    private fun cancelDetachedPointers() {
+        if (multiTouchState.lostWindow) {
+            multiTouchState.cancelAll(UiAutomationController())
+            states.clearPressedPointers(touchOnly = true)
+        }
+        pointers.native.entries.removeAll { (id, pointer) ->
+            if (!pointer.lostWindow) return@removeAll false
+            try {
+                pointer.cancel(UiAutomationController())
+            } catch (e: Exception) {
+                logger.info("Could not cancel detached pointer: ${e.message}")
+            }
+            states.clearPressedPointer(id)
+            true
+        }
     }
 
     private fun native(id: String, type: PointerType?) =

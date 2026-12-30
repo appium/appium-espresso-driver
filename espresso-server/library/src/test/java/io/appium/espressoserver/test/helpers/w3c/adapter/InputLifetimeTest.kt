@@ -15,6 +15,8 @@ import io.appium.espressoserver.lib.helpers.EspressoViewsCache
 import io.appium.espressoserver.lib.helpers.ViewState
 import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.EspressoW3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.models.Actions
+import io.appium.espressoserver.lib.helpers.w3c.adapter.DummyW3CActionAdapter
+import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
 import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -33,6 +35,7 @@ class InputLifetimeTest {
     private val sessionId = UUID.randomUUID().toString()
 
     private var rejectMouseUp = false
+    private var rejectPenUp = false
 
     private fun newAdapter() = EspressoW3CActionAdapter(object : UiController {
         override fun injectMotionEvent(event: MotionEvent): Boolean {
@@ -43,6 +46,8 @@ class InputLifetimeTest {
             motion.add(MotionEvent.obtain(event))
             contacts.add(event.pressure to event.size)
             events.add("${MotionEvent.actionToString(event.action)} $pointers")
+            if (rejectPenUp && event.actionMasked == MotionEvent.ACTION_UP &&
+                    event.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS) return false
             return !(rejectMouseUp && event.actionMasked == MotionEvent.ACTION_UP &&
                     event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE)
         }
@@ -94,6 +99,37 @@ class InputLifetimeTest {
         request("a" to "${moveTo(10, 20)}, $SECOND_DOWN, $DOWN, $UP, $SECOND_UP")
         assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), motion.map { it.action })
         assertEquals(listOf(0, 0), motion.map { it.buttonState })
+    }
+
+    private fun pen(actions: String) = perform(
+        """{"type":"pointer","id":"stylus","parameters":{"pointerType":"pen"},"actions":[$actions]}""")
+
+    @Test
+    fun rejectedUpWithoutProofOfWindowLossStillFails() {
+        pen("${moveTo(10, 20)}, $DOWN")
+        rejectPenUp = true
+        assertThrows(AppiumException::class.java) { pen(UP) }
+        assertEquals(MotionEvent.ACTION_CANCEL, motion.last().action)
+    }
+
+    @Test
+    fun clearingOneInterruptedPenKeepsOtherReleasesAndItsPosition() {
+        perform("""{"type":"key","id":"k","actions":[{"type":"keyDown","value":"z"}]}""")
+        request("finger" to "${moveTo(10, 20)}, $DOWN")
+        pen("${moveTo(30, 40)}, $DOWN")
+        val states = InputStateTable.getInputStateTableOfSession(sessionId)
+        states.clearPressedPointer("stylus")
+        assertEquals(listOf("k", "finger"), states.cancelList.map { it.id })
+        val count = motion.size
+        pen(UP)
+        assertEquals(count, motion.size)
+        pen("$DOWN, $UP")
+        assertEquals(30f, motion.last().x, 0f)
+        assertEquals(40f, motion.last().y, 0f)
+        release()
+        assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), keyActions)
+        assertEquals(MotionEvent.TOOL_TYPE_FINGER, motion.last().getToolType(0))
+        assertEquals(MotionEvent.ACTION_UP, motion.last().action)
     }
 
     @Test
@@ -467,6 +503,29 @@ class InputLifetimeTest {
         assertEquals(listOf(KeyEvent.KEYCODE_META_RIGHT, KeyEvent.KEYCODE_DPAD_LEFT,
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_META_RIGHT), keys.map { it.keyCode })
         assertEquals(listOf(true, true, true, false), keys.map { it.isMetaPressed })
+    }
+
+    @Test
+    fun splitScreenMovesUseAbsoluteCoordinatesAndRejectTheOtherPane() {
+        val adapter = object : DummyW3CActionAdapter() {
+            override val viewportLeft = 210
+            override val viewportTop = 900
+            override val viewportWidth = 200L
+            override val viewportHeight = 400L
+        }
+        fun move(x: Int, y: Int) {
+            val command = Gson().fromJson("""{"actions":[{"type":"pointer","id":"finger",
+                "parameters":{"pointerType":"touch"},"actions":[${moveTo(x, y)}]}]}""", Actions::class.java)
+            command.adapter = adapter
+            command.perform(sessionId)
+        }
+
+        move(210, 900)
+        move(409, 1299)
+        assertThrows(MoveTargetOutOfBoundsException::class.java) { move(209, 900) }
+        assertThrows(MoveTargetOutOfBoundsException::class.java) { move(210, 899) }
+        assertThrows(MoveTargetOutOfBoundsException::class.java) { move(410, 900) }
+        assertThrows(MoveTargetOutOfBoundsException::class.java) { move(210, 1300) }
     }
 
     @Test
