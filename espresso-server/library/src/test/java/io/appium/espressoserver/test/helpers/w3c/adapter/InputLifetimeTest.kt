@@ -100,7 +100,7 @@ class InputLifetimeTest {
     fun failedMouseReleaseStillReleasesOtherSourcesAndResetsIds() {
         perform("""{"type":"key","id":"k","actions":[{"type":"keyDown","value":"z"}]}""")
         request("finger" to "${moveTo(10, 20)}, $DOWN")
-        perform("""{"type":"pointer","id":"mouse","actions":[$DOWN]}""")
+        perform("""{"type":"pointer","id":"mouse","parameters":{"pointerType":"mouse"},"actions":[$DOWN]}""")
         rejectMouseUp = true
         assertThrows(AppiumException::class.java) { release() }
         assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), keyActions)
@@ -248,8 +248,21 @@ class InputLifetimeTest {
     }
 
     @Test
+    fun omittedPointerTypeContinuesAsTouchAcrossCommands() {
+        perform("""{"type":"pointer","id":"p","actions":[${moveTo(10, 20)},$DOWN]}""")
+        perform("""{"type":"pointer","id":"p","parameters":{},"actions":[${moveTo(30, 40)}]}""")
+        request("p" to UP)
+        assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_MOVE 0@30,40", "ACTION_UP 0@30,40"), events)
+        for (event in motion) {
+            assertEquals(MotionEvent.TOOL_TYPE_FINGER, event.getToolType(0))
+            assertEquals(0, event.buttonState)
+            assertEquals(motion.first().downTime, event.downTime)
+        }
+    }
+
+    @Test
     fun nativeMouseTracksButtonsAcrossCommands() {
-        fun mouse(actions: String) = perform("""{"type":"pointer","id":"m","actions":[$actions]}""")
+        fun mouse(actions: String) = perform("""{"type":"pointer","id":"m","parameters":{"pointerType":"mouse"},"actions":[$actions]}""")
         mouse("${moveTo(10,20)}, $DOWN, $SECOND_DOWN")
         mouse("$UP, ${moveTo(30,40)}")
         release()
@@ -377,7 +390,7 @@ class InputLifetimeTest {
         }
         val command = Gson().fromJson("""{"actions":[
             {"type":"wheel","id":"wheel","actions":[{"type":"scroll","x":10,"y":20,"deltaX":0,"deltaY":51}]},
-            {"type":"pointer","id":"mouse","actions":[{"type":"pointerMove","x":30,"y":40,"duration":20}]},
+            {"type":"pointer","id":"mouse","parameters":{"pointerType":"mouse"},"actions":[{"type":"pointerMove","x":30,"y":40,"duration":20}]},
             {"type":"none","id":"clock","actions":[{"type":"pause","duration":80}]}
         ]}""", Actions::class.java)
         command.adapter = adapter
@@ -393,7 +406,7 @@ class InputLifetimeTest {
     fun sessionTeardownCancelsContactsAndReleasesKeysUsingAFreshController() {
         request("a" to "${moveTo(10, 20)}, $DOWN")
         perform("""{"type":"key","id":"k","actions":[{"type":"keyDown","value":"z"}]}""")
-        perform("""{"type":"pointer","id":"m","actions":[${moveTo(30,40)}, $DOWN]}""")
+        perform("""{"type":"pointer","id":"m","parameters":{"pointerType":"mouse"},"actions":[${moveTo(30,40)}, $DOWN]}""")
         val table = io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
         table.endSession(sessionId) { newAdapter() }
         table.endSession(sessionId) { error("Session should already be gone") }
@@ -465,7 +478,7 @@ class InputLifetimeTest {
             override fun pointerMoveIntervalDuration() = 25
             override fun sleep(duration: Float) { now += duration.toLong() }
         }
-        val command = Gson().fromJson("""{"actions":[{"type":"pointer","id":"m","actions":[
+        val command = Gson().fromJson("""{"actions":[{"type":"pointer","id":"m","parameters":{"pointerType":"mouse"},"actions":[
             {"type":"pointerMove","x":0.75,"y":0,"duration":0},$DOWN,
             {"type":"pointerMove","x":0,"y":0.75,"duration":100}
         ]}]}""", Actions::class.java)

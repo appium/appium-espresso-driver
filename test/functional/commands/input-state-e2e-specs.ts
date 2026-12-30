@@ -143,12 +143,9 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
     assert.deepEqual((await report()).events, []);
     assert.equal(await control('input_check').getAttribute('checked'), 'false');
   });
-  for (const [pointerType, source, tool, buttons] of [
-    ['mouse', 0x2002, 3, 1],
-    ['pen', 0x4002, 2, 0],
-  ] as const) {
-    it(`clicks with a native ${pointerType} across two commands`, async () => {
-      const device = {...pointer(pointerType), parameters: {pointerType}};
+  for (const pointerType of [undefined, 'touch', 'mouse', 'pen']) {
+    it(`treats ${pointerType ?? 'an omitted pointer type'} as touch across two commands`, async () => {
+      const device = {type: 'pointer', id: 'p', ...(pointerType && {parameters: {pointerType}})};
       await post({...device, actions: [await move('input_check'), {...down, pressure: 0.5}]});
       await post({...device, actions: [up]});
       const r = await report();
@@ -158,11 +155,11 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
       );
       assert.deepEqual(
         r.events.map((e) => e.buttonState),
-        [buttons, 0],
+        [0, 0],
       );
       for (const e of r.events) {
-        assert.equal(e.source, source);
-        assert.equal(e.pointers[0].toolType, tool);
+        assert.equal(e.source, 0x1002);
+        assert.equal(e.pointers[0].toolType, 1);
         assert.equal(e.downTime, r.events[0].downTime);
       }
       assert.equal(r.events[0].pointers[0].pressure, 0.5);

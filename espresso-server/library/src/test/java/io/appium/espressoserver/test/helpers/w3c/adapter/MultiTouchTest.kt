@@ -272,14 +272,13 @@ class MultiTouchTest {
     }
 
     @Test
-    fun `should cancel the default mouse if a move fails during dispatch`() {
+    fun `should cancel a finger without a pointer type if a move fails during dispatch`() {
         assertThrows(MoveTargetOutOfBoundsException::class.java) {
             perform("""{"type": "pointer", "id": "a", "parameters": {},
                 "actions": [${moveTo(10, 20)}, $DOWN, ${moveTo(5000, 20)}]}""")
         }
 
         assertEquals(listOf(
-            "ACTION_HOVER_MOVE 0@10,20",
             "ACTION_DOWN 0@10,20",
             "ACTION_CANCEL 0@10,20",
         ), events)

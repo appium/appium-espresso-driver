@@ -21,31 +21,41 @@ describe('actions commands', function () {
     sandbox.restore();
   });
 
-  it('preserves pointer types and wheel deltas for native dispatch', async function () {
-    // Selenium sends an explicit mouse pointer type by default
-    const pointer = {
-      type: 'pointer',
-      id: 'finger',
-      parameters: {pointerType: 'mouse'},
-      actions: [{type: 'pointerDown', button: 0}],
-    };
-    const key = {type: 'key', id: 'kb', actions: [{type: 'keyDown', value: 'a'}]};
-    const wheel = {type: 'wheel', id: 'wheel', actions: [{type: 'scroll', x: 0, y: 0, deltaX: 0, deltaY: 10}]};
-    await driver.performActions([pointer, key, wheel]);
-    assert.deepEqual(command.firstCall.args, ['/actions', 'POST', {actions: [pointer, key, wheel]}]);
+  it('routes only native POST /actions through the driver', function () {
+    const route = '/session/example/actions';
+    assert.equal(driver.proxyRouteIsAvoided('example', 'POST', route), true);
+    assert.equal(driver.proxyRouteIsAvoided('example', 'POST', route + '?test=1'), true);
+    assert.equal(driver.proxyRouteIsAvoided('example', 'DELETE', route), false);
+    driver.chromedriver = {} as any;
+    assert.equal(driver.proxyRouteIsAvoided('example', 'POST', route), false);
   });
 
-  it('passes pen properties and omitted parameters through unchanged', async function () {
-    const actions = [
+  it('normalizes only pointer sources to touch without mutating the request', async function () {
+    const pointers = [
+      {type: 'pointer', id: 'default', actions: []},
+      {type: 'pointer', id: 'empty', parameters: {}, actions: []},
+      {type: 'pointer', id: 'finger', parameters: {pointerType: 'touch'}, actions: []},
+      {type: 'pointer', id: 'mouse', parameters: {pointerType: 'mouse'}, actions: []},
       {
         type: 'pointer',
-        id: 'p',
+        id: 'stylus',
         parameters: {pointerType: 'pen'},
-        actions: [{type: 'pointerDown', button: 0, tiltX: 20}],
+        actions: [{type: 'pointerDown', button: 0, tiltX: 20, pressure: 0.5}],
       },
-      {type: 'pointer', id: 'm', actions: []},
     ];
+    const key = {type: 'key', id: 'kb', actions: [{type: 'keyDown', value: 'a'}]};
+    const wheel = {type: 'wheel', id: 'wheel', actions: [{type: 'scroll', x: 0, y: 0, deltaX: 0, deltaY: 10}]};
+    const pause = {type: 'none', id: 'timer', actions: [{type: 'pause', duration: 10}]};
+    const actions = [key, ...pointers, wheel, pause];
+    const original = structuredClone(actions);
     await driver.performActions(actions);
-    assert.deepEqual(command.firstCall.args, ['/actions', 'POST', {actions}]);
+    assert.deepEqual(actions, original);
+    const touch = pointers.map(({type, id, actions}) => ({type, id, parameters: {pointerType: 'touch'}, actions}));
+    assert.deepEqual(command.firstCall.args, ['/actions', 'POST', {actions: [key, ...touch, wheel, pause]}]);
+  });
+
+  it('rejects a non-array before proxying the request', async function () {
+    await assert.rejects(driver.performActions({} as any), /Expected an array of input sources/);
+    assert.equal(command.callCount, 0);
   });
 });

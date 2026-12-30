@@ -9,9 +9,12 @@ import type {EspressoDriver} from '../driver.js';
  * @returns Promise that resolves when all actions are performed
  */
 export async function performActions(this: EspressoDriver, actions: StringRecord[]): Promise<void> {
-  this.log.debug(`Received the following W3C actions: ${JSON.stringify(actions, null, '  ')}`);
   if (!Array.isArray(actions)) {
     throw new errors.InvalidArgumentError('Expected an array of input sources');
   }
-  await this.espresso.jwproxy.command('/actions', 'POST', {actions});
+  // Like UiAutomator2, keep mobile gestures working when a client defaults to mouse.
+  const normalizedActions = actions.map((action) =>
+    action?.type === 'pointer' ? {...action, parameters: {pointerType: 'touch'}} : action,
+  );
+  await this.espresso.jwproxy.command('/actions', 'POST', {actions: normalizedActions});
 }

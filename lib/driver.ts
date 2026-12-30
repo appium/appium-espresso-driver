@@ -53,6 +53,8 @@ const NO_PROXY: RouteMatcher[] = [
   ['GET', new RegExp('^/session/[^/]+/network_connection')],
   ['GET', new RegExp('^/session/[^/]+/timeouts')],
   ['GET', new RegExp('^/session/[^/]+/url')],
+  // Native pointer normalization runs in performActions before the server sees the request.
+  ['POST', new RegExp('^/session/[^/]+/actions/?(?:[?]|$)')],
   ['POST', new RegExp('^/session/[^/]+/appium/app/background')],
   ['POST', new RegExp('^/session/[^/]+/appium/app/close')],
   ['POST', new RegExp('^/session/[^/]+/appium/app/launch')],

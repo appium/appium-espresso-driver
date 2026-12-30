@@ -25,12 +25,7 @@ internal class ActionsDeserializer : JsonDeserializer<Actions> {
             for (item in source.array("actions")) {
                 validate(item.obj("action"))
             }
-            context.deserialize<InputSource>(source, InputSource::class.java).apply {
-                // Legacy touch builders have their own default.
-                if (sourceType == "pointer" && parameters?.pointerType == null) {
-                    parameters = InputSource.Parameters().apply { pointerType = InputSource.PointerType.MOUSE }
-                }
-            }
+            context.deserialize<InputSource>(source, InputSource::class.java)
         }
         return Actions().apply { actions = sources }
     }

@@ -2,17 +2,23 @@
 
 Use [WebDriver Actions](https://www.w3.org/TR/webdriver2/#actions) to send input from one or more devices. Give each source a unique string ID within a request. Reuse that ID and type across requests to continue a gesture. Call Release Actions to release held inputs and clear the registered sources.
 
-## Choose the pointer type
+## Pointer input through Appium
 
-**For finger gestures, specify `parameters.pointerType: "touch"`.** Earlier Espresso driver versions converted all pointer input to touch. An omitted pointer type now defaults to mouse, including when a client supplies no parameters. Check the JSON sent by your client if a gesture starts producing hover events.
+The Espresso driver treats every pointer source as a finger, including explicit `mouse` and `pen` sources. This keeps touch gestures working for clients that send `mouse` by default. The driver preserves the source ID and action sequence, including pressure and duration. Key, wheel and pause sources pass through unchanged.
 
-| Pointer type | Android behavior |
+A second button on a touch source does not create another contact. The last button release ends the contact. Android cancels all contacts in the same touch stream together.
+
+### Direct Espresso server requests
+
+When testing the Android server directly, the following mappings apply before Android dispatch. The Appium driver performs the conversion above before requests reach the server.
+
+| Pointer type received by the server | Android behavior |
 | --- | --- |
-| `touch` | One contact per active source. Multiple touch sources can form a gesture. Android cancels all contacts in the same touch stream together. |
-| `mouse` | Hover before pressing, drag while pressed. Primary, auxiliary, secondary, back and forward buttons contribute to the Android button state. |
-| `pen` | Stylus hover and contact. Pressure, tilt and orientation are passed to Android. |
+| Omitted or `touch` | Finger input. An omitted type defaults to touch for mobile compatibility, a departure from WebDriver's mouse default. |
+| `mouse` | Hover before pressing and drag while pressed. Button changes during a drag update the button mask on a move event. |
+| `pen` | Stylus hover and contact with pressure, tilt and orientation. |
 
-A second button on one source does not create another contact. The last button release ends the contact. Mouse button changes during a drag use the button state on a move event. Android does not expose a direct equivalent for every WebDriver property, including tangential pressure and twist. Native applications may handle different input sources differently.
+Direct server requests must use a consistent type for each ID across commands. For example, repeat `pointerType: "mouse"` when releasing a mouse button. Android does not expose a direct equivalent for every WebDriver property, including tangential pressure and twist.
 
 ## Scroll an Android view
 
