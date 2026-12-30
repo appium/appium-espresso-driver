@@ -31,9 +31,24 @@ import kotlin.math.roundToLong
  * be looked up on the main thread (Compose)
  */
 class EspressoW3CActionAdapter @JvmOverloads constructor(
-    private val uiController: UiController,
+    controller: UiController,
     private val elementCenters: Map<String, Point> = emptyMap(),
 ) : BaseW3CActionAdapter() {
+
+    override var injectionCount = 0L
+        private set
+
+    private val uiController = object : UiController by controller {
+        override fun injectMotionEvent(event: android.view.MotionEvent): Boolean {
+            injectionCount++
+            return controller.injectMotionEvent(event)
+        }
+
+        override fun injectKeyEvent(event: android.view.KeyEvent): Boolean {
+            injectionCount++
+            return controller.injectKeyEvent(event)
+        }
+    }
 
     private val androidKeyEvent: AndroidKeyEvent = AndroidKeyEvent(uiController)
     private val displayMetrics = getApplicationContext<Context>().resources.displayMetrics
@@ -155,7 +170,11 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         if (elementId in elementCenters) {
             return
         }
-        EspressoElement.requireCachedId(elementId)
+        try {
+            EspressoElement.requireCachedId(elementId)
+        } catch (e: NoSuchElementException) {
+            throw io.appium.espressoserver.lib.handlers.exceptions.NoSuchElementException(e.message ?: "Unknown element", e)
+        }
     }
 
     override fun getElementCenterPoint(elementId: String?): Point {

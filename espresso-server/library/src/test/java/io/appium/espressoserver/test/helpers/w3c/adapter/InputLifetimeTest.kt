@@ -2,17 +2,24 @@ package io.appium.espressoserver.test.helpers.w3c.adapter
 
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.View
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.UiController
 import com.google.gson.Gson
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
+import io.appium.espressoserver.lib.handlers.exceptions.MoveTargetOutOfBoundsException
+import io.appium.espressoserver.lib.handlers.exceptions.NoSuchElementException
+import io.appium.espressoserver.lib.handlers.exceptions.StaleElementException
+import io.appium.espressoserver.lib.helpers.EspressoViewsCache
+import io.appium.espressoserver.lib.helpers.ViewState
 import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.EspressoW3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.models.Actions
+import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class InputLifetimeTest {
@@ -134,6 +141,79 @@ class InputLifetimeTest {
         assertEquals(listOf(0, 0, 1), keyActions)
         release()
         assertEquals(listOf(0, 0, 1, 1), keyActions)
+    }
+
+    @Test
+    fun badMoveBeforeInjectionPreservesHeldInputs() {
+        request("a" to "${moveTo(10, 20)}, $DOWN")
+        perform("""{"type":"key","id":"k","actions":[{"type":"keyDown","value":"z"}]}""")
+        assertThrows(MoveTargetOutOfBoundsException::class.java) {
+            request("c" to "$PAUSE, $DOWN", "b" to "${moveTo(30, 40)}, ${moveTo(-10, 20)}")
+        }
+        EspressoViewsCache.put("stale", ViewState(View(ApplicationProvider.getApplicationContext())))
+        EspressoViewsCache.clearView("stale")
+        assertThrows(StaleElementException::class.java) {
+            request("b" to MOVE_TO_UNKNOWN_ELEMENT.replace("unknown", "stale"))
+        }
+        perform("""{"type":"key","id":"b","actions":[$PAUSE]}""")
+        assertEquals(listOf(KeyEvent.ACTION_DOWN), keyActions)
+        request("a" to UP)
+        release()
+        assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), keyActions)
+        assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_UP 0@10,20"), events)
+    }
+
+    @Test
+    fun rejectMalformedActionsBeforeAnyTap() {
+        val invalid = listOf(
+            """{"type":"POINTER_DOWN","button":0}""", """{"type":"pointerMove","x":0,"y":0,"origin":{}}""",
+            """{"type":"pointerMove","x":1}""", """{"type":"pointerMove","x":"1","y":0}""",
+            """{"type":"pause","duration":-1}""", """{"type":"pause","duration":1.5}""",
+            """{"type":"pause","duration":9007199254740992}""", """{"type":"pointerUp"}""",
+            """{"type":"pointerDown","button":0.5}""", """{"type":"pointerDown","button":"0"}"""
+        )
+        val invalidProperties = listOf(
+            "width" to "-1", "height" to "null", "tiltX" to "-91", "tiltY" to "0.1",
+            "twist" to "360", "tangentialPressure" to "1.1", "altitudeAngle" to "1.6", "azimuthAngle" to "-1"
+        )
+        for (action in invalid + invalidProperties.map { (name, value) ->
+            """{"type":"pointerDown","button":0,"$name":$value}"""
+        }) {
+            assertThrows(action, InvalidArgumentException::class.java) {
+                request("a" to "$DOWN, $UP, $action")
+            }
+        }
+        assertThrows(InvalidArgumentException::class.java) { request("a" to DOWN, "a" to UP) }
+        assertThrows(InvalidArgumentException::class.java) {
+            perform("""{"type":"key","id":"k","actions":[{"type":"keyDown","value":1}]}""")
+        }
+        assertEquals(emptyList<String>(), events)
+        assertEquals(emptyList<Int>(), keyActions)
+    }
+
+    @Test
+    fun validatesSourceTypesAndIdsBeforeDispatch() {
+        for (bad in listOf(
+            """{"type":"pointer","id":1,"actions":[]}""",
+            """{"type":"POINTER","id":"b","actions":[]}""",
+            """{"type":"pointer","id":"b","parameters":{"pointerType":"finger"},"actions":[]}""",
+            """{"type":"none","id":"b","actions":[$DOWN]}"""
+        )) {
+            assertThrows(bad, InvalidArgumentException::class.java) {
+                perform("""{"type":"pointer","id":"a","actions":[$DOWN, $UP]}, $bad""")
+            }
+        }
+        perform("""{"type":"key","id":"a","actions":[$PAUSE]}""")
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
+    fun acceptsPauseOnlySourcesAndPointerBoundaries() {
+        perform("""{"type":"none","id":"clock","actions":[{"type":"pause"}, $PAUSE]}""")
+        request("a" to """{"type":"pointerMove","x":10.25,"y":20.5,"width":0,"height":0,
+            "tiltX":-90,"tiltY":90,"twist":359,"tangentialPressure":-1,
+            "altitudeAngle":0,"azimuthAngle":0}, $DOWN, $UP""")
+        assertEquals(listOf("ACTION_DOWN 0@10,21", "ACTION_UP 0@10,21"), events)
     }
 
     private fun moveTo(x: Int, y: Int) = """{"type": "pointerMove", "duration": 0, "x": $x, "y": $y}"""

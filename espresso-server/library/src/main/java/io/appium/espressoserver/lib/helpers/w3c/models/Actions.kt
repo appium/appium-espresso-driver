@@ -15,6 +15,7 @@
  */
 package io.appium.espressoserver.lib.helpers.w3c.models
 
+import com.google.gson.annotations.JsonAdapter
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.helpers.w3c.adapter.W3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.state.ActiveInputSources
@@ -22,6 +23,7 @@ import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
 import io.appium.espressoserver.lib.model.AppiumParams
 import java.util.concurrent.ExecutionException
 
+@JsonAdapter(ActionsDeserializer::class)
 class Actions : AppiumParams() {
     var actions: List<InputSource>? = null
     var adapter: W3CActionAdapter? = null
@@ -48,7 +50,11 @@ class Actions : AppiumParams() {
             // Dispatch the actions
             actionsByTick.dispatch(adapter!!, inputStateTable)
         } catch (e: Exception) {
-            releaseAfterError(sessionId)
+            if (actionsByTick.failedBeforeInjection) {
+                actionsByTick.discardNewSources(activeInputSources, inputStateTable)
+            } else {
+                releaseAfterError(sessionId)
+            }
             throw if (e is InterruptedException || e is ExecutionException) AppiumException(e.cause.toString()) else e
         }
     }

@@ -57,15 +57,7 @@ object PointerProcessor {
             else -> throw InvalidArgumentException(String.format("Invalid pointer type %s", subType))
         }
         if (subType != InputSource.ActionType.POINTER_CANCEL) {
-            fun property(name: String, value: com.google.gson.JsonElement?): Float {
-                if (value == null) return 1f
-                if (!value.isJsonPrimitive || !value.asJsonPrimitive.isNumber || value.asDouble !in 0.0..1.0) {
-                    throw InvalidArgumentException("Pointer $name must be a number between 0 and 1 for '$id'")
-                }
-                return value.asFloat
-            }
-            actionObject.touchProperties = TouchProperties(
-                    property("pressure", action.pressure), property("size", action.size))
+            actionObject.touchProperties = TouchProperties(action.pressure ?: 1f, action.size ?: 1f)
         }
         actionObject.pointer = inputSource.pointerType
         return actionObject

@@ -13,6 +13,9 @@ import io.appium.espressoserver.lib.helpers.w3c.state.PointerInputState
 
 interface W3CActionAdapter {
 
+    /** Counts requests to inject Android input, including injections Android refuses. */
+    val injectionCount: Long get() = 0
+
     val viewportWidth: Long
 
     val viewportHeight: Long

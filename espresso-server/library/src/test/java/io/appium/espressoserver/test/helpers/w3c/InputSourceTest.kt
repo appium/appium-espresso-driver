@@ -142,12 +142,12 @@ class InputSourceTest {
     }
 
     @Test
-    fun shouldMapNullInputSourceStateToNull() {
+    fun shouldProvideAStateForPauseOnlySources() {
         val actions: MutableList<InputSource.Action> = ArrayList()
         val action = InputSource.Action()
         action.type = InputSource.ActionType.POINTER_DOWN
         actions.add(action)
         val inputSource = InputSource(InputSourceType.NONE, "any", null, actions)
-        Assert.assertNull(inputSource.defaultState)
+        Assert.assertNotNull(inputSource.defaultState)
     }
 }

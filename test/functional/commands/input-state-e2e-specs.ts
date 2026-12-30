@@ -46,11 +46,15 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
       y: Math.floor(r.y + r.height / 2),
     };
   }
-  function send(...actions: Record<string, unknown>[]) {
+  function pointer(id: string, ...actions: Record<string, unknown>[]) {
+    return {type: 'pointer', id, parameters: {pointerType: 'touch'}, actions};
+  }
+  function post(...actions: Record<string, unknown>[]) {
     // Send exactly once, including when checking a rejected sequence.
-    return axios.post(`http://${HOST}:${PORT}/session/${driver.sessionId}/actions`, {
-      actions: [{type: 'pointer', id: 'finger', parameters: {pointerType: 'touch'}, actions}],
-    });
+    return axios.post(`http://${HOST}:${PORT}/session/${driver.sessionId}/actions`, {actions});
+  }
+  function send(...actions: Record<string, unknown>[]) {
+    return post(pointer('finger', ...actions));
   }
   before(async () => {
     const installed = process.env.APPIUM_SKIP_SERVER_INSTALLATION === 'true';
@@ -77,6 +81,8 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
   for (const [name, invalid] of [
     ['unknown element', {type: 'pointerMove', x: 0, y: 0, origin: {'element-6066-11e4-a52e-4f735466cecf': 'unknown'}}],
     ['invalid pressure', {...down, pressure: 1.1}],
+    ['missing button', {type: 'pointerDown'}],
+    ['fractional duration', {type: 'pause', duration: 1.5}],
   ] as const) {
     it(`rejects ${name} before tapping the checkbox`, async () => {
       const check = await move('input_check');
@@ -84,7 +90,8 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
         send(check, down, up, invalid),
         (err: unknown) =>
           axios.isAxiosError(err) &&
-          err.response?.data.value.error === (name === 'invalid pressure' ? 'invalid argument' : 'unknown error'),
+          err.response?.status === (name === 'unknown element' ? 404 : 400) &&
+          err.response.data.value.error === (name === 'unknown element' ? 'no such element' : 'invalid argument'),
       );
       const r = await report();
       assert.deepEqual(r.events, []);
@@ -95,6 +102,31 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
       assert.equal(await control('input_check').getAttribute('checked'), 'true');
     });
   }
+  it('preserves a held finger when another move fails before a queued down', async () => {
+    await send(await move('input_check'), down);
+    await assert.rejects(
+      post(pointer('c', down), pointer('b', {type: 'pointerMove', x: -10, y: 20})),
+      (e: unknown) => axios.isAxiosError(e) && e.response?.data.value.error === 'move target out of bounds',
+    );
+    await send(up);
+    const r = await report();
+    assert.deepEqual(
+      r.events.map((e) => e.action),
+      ['ACTION_DOWN', 'ACTION_UP'],
+    );
+    assert.equal(r.events[0].downTime, r.events[1].downTime);
+    assert.equal(r.clicks, 1);
+    assert.equal(r.activePointers, 0);
+    assert.equal(await control('input_check').getAttribute('checked'), 'true');
+  });
+  it('rejects duplicate source IDs before dispatch', async () => {
+    await assert.rejects(
+      post(pointer('same', await move('input_check'), down, up), pointer('same', down)),
+      (e: unknown) => axios.isAxiosError(e) && e.response?.data.value.error === 'invalid argument',
+    );
+    assert.deepEqual((await report()).events, []);
+    assert.equal(await control('input_check').getAttribute('checked'), 'false');
+  });
   it('moves the first button after releasing the second and preserves touch properties', async () => {
     const end = await move('input_pad');
     await send(
@@ -129,7 +161,12 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
     assert.equal(await control('input_check').getAttribute('checked'), 'false');
   });
   it('holds the long-click target without firing a tap', async () => {
-    await send(await move('input_hold'), down, {type: 'pause', duration: 1200}, up);
+    const pause = {type: 'pause'};
+    await post(pointer('finger', await move('input_hold'), down, pause, up), {
+      type: 'none',
+      id: 'clock',
+      actions: [pause, pause, {...pause, duration: 1200}],
+    });
     const r = await report();
     assert.equal(r.longClicks, 1);
     assert.equal(r.clicks, 0);

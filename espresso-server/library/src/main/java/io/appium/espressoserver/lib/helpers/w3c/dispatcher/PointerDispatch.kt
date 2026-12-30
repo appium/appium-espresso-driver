@@ -13,6 +13,27 @@ import java.util.concurrent.Callable
 import kotlin.math.roundToInt
 
 object PointerDispatch {
+    internal fun resolveTarget(adapter: W3CActionAdapter, action: ActionObject,
+                               state: PointerInputState): Pair<Float, Float> {
+        val origin = action.origin
+        val (left, top) = when (origin.type) {
+            Origin.POINTER -> state.x to state.y
+            Origin.ELEMENT -> {
+                val center = adapter.getElementCenterPoint(origin.elementId)
+                center.x.toFloat() to center.y.toFloat()
+            }
+            Origin.VIEWPORT -> 0f to 0f
+            else -> throw InvalidArgumentException("Invalid pointer origin")
+        }
+        val x = left + action.x!!
+        val y = top + action.y!!
+        val bounds = Rect(0, 0, adapter.viewportWidth.toInt(), adapter.viewportHeight.toInt())
+        if (x < 0 || y < 0 || !bounds.contains(x.toInt(), y.toInt())) {
+            throw MoveTargetOutOfBoundsException(x, y, bounds)
+        }
+        return x to y
+    }
+
     @Throws(AppiumException::class)
     private fun dispatchPointerEvent(dispatcherAdapter: W3CActionAdapter,
                                      actionObject: ActionObject,
@@ -152,51 +173,10 @@ object PointerDispatch {
                             tickDuration: Float,
                             timeAtBeginningOfTick: Long,
                             globalKeyInputState: KeyInputState?): Callable<BaseDispatchResult> {
-        // 1.5 Variable definitions
         dispatcherAdapter.setTouchProperties(requireNotNull(sourceId), actionObject.touchProperties)
-        val xOffset = actionObject.x!!
-        val yOffset = actionObject.y!!
         val startX = pointerInputState.x
         val startY = pointerInputState.y
-        val origin = actionObject.origin
-        dispatcherAdapter.logger.info(String.format(
-                "Dispatching pointer move '%s' on input source with id '%s' with origin '%s' and coordinates [%s, %s]",
-                pointerInputState.type, sourceId, origin, xOffset, yOffset
-        ))
-        val x: Float
-        val y: Float
-
-        // 6. Run the substeps of the first matching value of origin
-        val originType = origin.type ?: Origin.VIEWPORT
-        dispatcherAdapter.logger.info("Origin type is: ", originType)
-        when (origin.type) {
-            Origin.POINTER -> {
-                x = startX + xOffset
-                y = startY + yOffset
-            }
-            Origin.ELEMENT -> {
-                requireNotNull(origin.elementId, { "Element identifier must be present for origin type 'ELEMENT'" })
-                dispatcherAdapter.logger.info("Getting element center point: ", origin.elementId!!)
-                val elementCoordinates = dispatcherAdapter.getElementCenterPoint(origin.elementId)
-                dispatcherAdapter.logger.info(String.format(
-                        "Element center is: %s %s",
-                        elementCoordinates.x, elementCoordinates.y
-                ))
-                x = elementCoordinates.x + xOffset
-                y = elementCoordinates.y + yOffset
-            }
-            Origin.VIEWPORT -> {
-                x = xOffset
-                y = yOffset
-            }
-            else -> throw InvalidArgumentException(String.format("'%s' is not a valid origin type", originType))
-        }
-
-        // 7-8. Bounds check
-        val boundingRect = Rect(0, 0, dispatcherAdapter.viewportWidth.toInt(), dispatcherAdapter.viewportHeight.toInt())
-        if (!boundingRect.contains(x.toInt(), y.toInt())) {
-            throw MoveTargetOutOfBoundsException(x, y, boundingRect)
-        }
+        val (x, y) = actionObject.moveTarget ?: resolveTarget(dispatcherAdapter, actionObject, pointerInputState)
 
         // 9. Let duration be equal to action object's duration property if it is not undefined, or tick duration otherwise
         val duration = actionObject.duration ?: tickDuration

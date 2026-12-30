@@ -1,4 +1,5 @@
 import type {StringRecord} from '@appium/types';
+import {errors} from 'appium/driver.js';
 
 import type {EspressoDriver} from '../driver.js';
 
@@ -10,11 +11,30 @@ import type {EspressoDriver} from '../driver.js';
  */
 export async function performActions(this: EspressoDriver, actions: StringRecord[]): Promise<void> {
   this.log.debug(`Received the following W3C actions: ${JSON.stringify(actions, null, '  ')}`);
-  // This is needed because Selenium API uses MOUSE as the default pointer type
-  const preprocessedActions = actions.map((action) => ({
-    ...action,
-    ...(action.type === 'pointer' ? {parameters: {pointerType: 'touch'}} : {}),
-  }));
+  if (!Array.isArray(actions)) {
+    throw new errors.InvalidArgumentError('Expected an array of input sources');
+  }
+  const preprocessedActions = actions.map((action) => {
+    if (!action || typeof action !== 'object' || Array.isArray(action)) {
+      throw new errors.InvalidArgumentError('Expected an input source object');
+    }
+    if (action.type !== 'pointer') {
+      return action;
+    }
+    const {parameters = {}} = action;
+    if (
+      !parameters ||
+      typeof parameters !== 'object' ||
+      Array.isArray(parameters) ||
+      ('pointerType' in parameters && !['mouse', 'pen', 'touch'].includes(parameters.pointerType))
+    ) {
+      throw new errors.InvalidArgumentError(
+        'Expected pointer parameters with an optional mouse, pen or touch pointerType',
+      );
+    }
+    // Selenium defaults to mouse. Normalize only after checking the original parameters.
+    return {...action, parameters: {pointerType: 'touch'}};
+  });
   this.log.debug(`Preprocessed actions: ${JSON.stringify(preprocessedActions, null, '  ')}`);
   await this.espresso.jwproxy.command('/actions', 'POST', {actions: preprocessedActions});
 }

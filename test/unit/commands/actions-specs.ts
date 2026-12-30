@@ -38,4 +38,14 @@ describe('actions commands', function () {
       {actions: [{...pointer, parameters: {pointerType: 'touch'}}, key, wheel]},
     ]);
   });
+
+  it('rejects invalid pointer parameters before touch conversion', async function () {
+    for (const parameters of [null, [], 1, {pointerType: null}, {pointerType: 'trackpad'}]) {
+      await assert.rejects(
+        driver.performActions([{type: 'pointer', id: 'p', parameters, actions: []}]),
+        /pointer parameters/,
+      );
+    }
+    assert.equal(command.callCount, 0);
+  });
 });

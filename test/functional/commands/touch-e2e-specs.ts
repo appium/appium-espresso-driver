@@ -222,7 +222,7 @@ describe('touch actions -', {timeout: E2E_TEST_TIMEOUT}, function () {
           const yMove = Math.round(height / 2) - 10;
 
           const action = [
-            {type: 'pointerMove', origin: {'element-6066-11e4-a52e-4f735466cecf': elementId}},
+            {type: 'pointerMove', x: 0, y: 0, origin: {'element-6066-11e4-a52e-4f735466cecf': elementId}},
             {type: 'pointerDown', button: 0},
             {
               type: 'pointerMove',
@@ -285,6 +285,8 @@ describe('touch actions -', {timeout: E2E_TEST_TIMEOUT}, function () {
         {
           type: 'pointerMove',
           duration: 0,
+          x: 0,
+          y: 0,
           origin: {'element-6066-11e4-a52e-4f735466cecf': await nextEl.elementId},
         },
         {type: 'pointerDown', button: 0},
@@ -607,8 +609,7 @@ describe('touch actions -', {timeout: E2E_TEST_TIMEOUT}, function () {
       await driver.performActions([buildTouchSource('a', [moveTo(check.x, check.y), DOWN])]);
       await assert.rejects(
         postActions([buildTouchSource('b', [moveTo(0, 0, {origin: {[ELEMENT_KEY]: 'unknown'}})])]),
-        // Espresso server throws java.util.NoSuchElementException, mapped to 'unknown error'
-        (err: any) => err.response?.data?.value?.error === 'unknown error',
+        (err: any) => err.response?.data?.value?.error === 'no such element',
       );
       await driver.performActions([buildTouchSource('a', [moveTo(check.x + 1, check.y), UP])]);
 

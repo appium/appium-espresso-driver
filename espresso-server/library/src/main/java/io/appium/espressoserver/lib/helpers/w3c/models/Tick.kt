@@ -5,6 +5,8 @@ import io.appium.espressoserver.lib.helpers.w3c.adapter.W3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.BaseDispatchResult
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.InputSourceType
 import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
+import io.appium.espressoserver.lib.helpers.w3c.dispatcher.PointerDispatch
+import io.appium.espressoserver.lib.helpers.w3c.state.PointerInputState
 import java.util.*
 import java.util.concurrent.Callable
 
@@ -43,6 +45,16 @@ class Tick : Iterator<ActionObject> {
             }
         }
         return maxDuration
+    }
+
+    // Resolve at the start of this tick, before any of its sources can change
+    // the pressed state or queue a DOWN. Earlier ticks may have moved the view.
+    internal fun prepareMoves(adapter: W3CActionAdapter, states: InputStateTable) {
+        for (action in tickActions) {
+            if (action.subType != InputSource.ActionType.POINTER_MOVE) continue
+            val state = states.getOrCreateInputState(action.id!!, action) as PointerInputState
+            action.moveTarget = PointerDispatch.resolveTarget(adapter, action, state)
+        }
     }
 
     @Throws(AppiumException::class)

@@ -27,10 +27,17 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
 
     private val ticks = arrayListOf<Tick>()
     private var tickCounter = 0
+    internal var failedBeforeInjection = false
+        private set
+    private val newIds: List<String>
 
     init {
         val sources = actions.actions.orEmpty()
-        val newIds = sources.mapNotNull { it.id }.filterNot { activeInputSources.hasInputSource(it) }
+        val ids = sources.mapNotNull { it.id }
+        if (ids.distinct().size != ids.size) {
+            throw InvalidArgumentException("Each input source must have a unique id within a request")
+        }
+        newIds = ids.filterNot { activeInputSources.hasInputSource(it) }
         try {
             for (source in sources) {
                 val items = processSourceActionSequence(source, activeInputSources, inputStateTable)
@@ -44,11 +51,15 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
             }
         } catch (e: Exception) {
             // Extraction registers sources before validating every action in the request.
-            for (id in newIds) {
-                activeInputSources.removeInputSource(id)
-                inputStateTable.removeInputState(id)
-            }
+            discardNewSources(activeInputSources, inputStateTable)
             throw e
+        }
+    }
+
+    internal fun discardNewSources(sources: ActiveInputSources, states: InputStateTable) {
+        for (id in newIds) {
+            sources.removeInputSource(id)
+            states.removeInputState(id)
         }
     }
 
@@ -70,12 +81,19 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
      */
     @Throws(AppiumException::class, InterruptedException::class, ExecutionException::class)
     fun dispatch(adapter: W3CActionAdapter, inputStateTable: InputStateTable) {
+        val initialCount = adapter.injectionCount
         for ((tickIndex, tick) in ticks.withIndex()) {
             val timeAtBeginningOfTick = System.currentTimeMillis()
             val tickDuration = tick.calculateTickDuration()
 
             // 1. Dispatch all of the events
             adapter.logger.info("Dispatching tick #${tickIndex + 1} of ${ticks.size}")
+            try {
+                tick.prepareMoves(adapter, inputStateTable)
+            } catch (e: Exception) {
+                failedBeforeInjection = adapter.injectionCount == initialCount
+                throw e
+            }
             val callables = tick.dispatchAll(adapter, inputStateTable, tickDuration)
             var callableCount = callables.size
 
