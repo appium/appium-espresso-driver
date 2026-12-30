@@ -59,6 +59,8 @@ Send this body to `POST /session/{sessionId}/actions`. Choose a point inside a s
 }
 ```
 
-A wheel accepts viewport and element origins. Pointer moves also accept `"pointer"` for offsets from the source's current position. Include both coordinates even when the offset is zero. Espresso resolves the element center at the move or scroll tick. A Compose node removed by an earlier tick can become stale.
+Wheel scrolls accept viewport and element origins and always require both coordinates. Pointer moves also accept `"pointer"` for offsets from the source's current position. A viewport move requires both coordinates, including when the origin is omitted. For element and pointer moves, each missing offset defaults to zero. See [native action defaults](../reference/endpoints.md#native-w3c-actions).
+
+Espresso resolves the element center at the move or scroll tick. A Compose node removed by an earlier tick can become stale.
 
 Sources advance together by action index. A `none` source can specify a pause. Moves and scrolls with omitted duration inherit the longest duration in that tick. Android may resample fast moves, so use a target away from view edges when testing small controls.
