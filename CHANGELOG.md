@@ -1,3 +1,9 @@
+## [11.7.7](https://github.com/appium/appium-espresso-driver/compare/v11.7.6...v11.7.7) (2026-12-30)
+
+### Bug Fixes
+
+* **server:** press and lift each finger of W3C actions separately ([#1310](https://github.com/appium/appium-espresso-driver/issues/1310)) ([c18e7a5](https://github.com/appium/appium-espresso-driver/commit/c18e7a5cc79239ad89ea58238460f6497d04e15c))
+
 ## [11.7.6](https://github.com/appium/appium-espresso-driver/compare/v11.7.5...v11.7.6) (2026-12-28)
 
 ### Bug Fixes
