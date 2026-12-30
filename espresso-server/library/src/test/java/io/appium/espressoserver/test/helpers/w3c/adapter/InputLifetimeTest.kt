@@ -5,6 +5,7 @@ import android.view.MotionEvent
 import androidx.test.espresso.UiController
 import com.google.gson.Gson
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
+import io.appium.espressoserver.lib.handlers.exceptions.MoveTargetOutOfBoundsException
 import io.appium.espressoserver.lib.handlers.exceptions.NoSuchElementException
 import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.EspressoW3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.models.Actions
@@ -87,6 +88,28 @@ class InputLifetimeTest {
         }
         perform("""{"type":"key","id":"first","actions":[$PAUSE]}""")
         perform("""{"type":"key","id":"bad","actions":[$PAUSE]}""")
+    }
+
+    @Test
+    fun invalidMovePreventsAnEarlierPressAndKeyInTheSameTick() {
+        assertThrows(MoveTargetOutOfBoundsException::class.java) {
+            perform("""{"type":"pointer","id":"a","actions":[${moveTo(10, 20)}, $DOWN]},
+                {"type":"key","id":"k","actions":[$PAUSE, $SHIFT_DOWN]},
+                {"type":"pointer","id":"b","actions":[$PAUSE, ${moveTo(-1, 20)}]}""")
+        }
+        assertEquals(emptyList<String>(), events)
+        assertEquals(emptyList<Int>(), keyActions)
+    }
+
+    @Test
+    fun invalidMoveCancelsAnEarlierTickWithoutDispatchingUpOrShift() {
+        assertThrows(MoveTargetOutOfBoundsException::class.java) {
+            perform("""{"type":"pointer","id":"a","actions":[${moveTo(10, 20)}, $DOWN, $UP]},
+                {"type":"key","id":"k","actions":[$PAUSE, $PAUSE, $SHIFT_DOWN]},
+                {"type":"pointer","id":"b","actions":[$PAUSE, $PAUSE, ${moveTo(-1, 20)}]}""")
+        }
+        assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_CANCEL 0@10,20"), events)
+        assertEquals(emptyList<Int>(), keyActions)
     }
 
     @Test
@@ -193,6 +216,7 @@ class InputLifetimeTest {
     private fun moveTo(x: Int, y: Int) = """{"type": "pointerMove", "duration": 0, "x": $x, "y": $y}"""
 
     companion object {
+        private const val SHIFT_DOWN = """{"type":"keyDown","value":"\uE008"}"""
         private const val DOWN = """{"type": "pointerDown", "button": 0}"""
         private const val UP = """{"type": "pointerUp", "button": 0}"""
         private const val PAUSE = """{"type": "pause", "duration": 0}"""

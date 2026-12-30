@@ -50,7 +50,11 @@ class Actions : AppiumParams() {
             // Dispatch the actions
             actionsByTick.dispatch(adapter!!, inputStateTable)
         } catch (e: Exception) {
-            releaseAfterError(sessionId)
+            if (actionsByTick.failedBeforeInjection) {
+                actionsByTick.discardNewSources(activeInputSources, inputStateTable)
+            } else {
+                releaseAfterError(sessionId)
+            }
             throw if (e is InterruptedException || e is ExecutionException) AppiumException(e.cause.toString()) else e
         }
     }
