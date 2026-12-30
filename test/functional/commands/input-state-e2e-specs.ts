@@ -16,6 +16,7 @@ interface Report {
   events: {
     action: string;
     source: number;
+    buttonState: number;
     downTime: number;
     pointers: {id: number; x: number; y: number; pressure: number; size: number; toolType: number}[];
   }[];
@@ -127,6 +128,34 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
     assert.deepEqual((await report()).events, []);
     assert.equal(await control('input_check').getAttribute('checked'), 'false');
   });
+  for (const [pointerType, source, tool, buttons] of [
+    ['mouse', 0x2002, 3, 1],
+    ['pen', 0x4002, 2, 0],
+  ] as const) {
+    it(`clicks with a native ${pointerType} across two commands`, async () => {
+      const device = {...pointer(pointerType), parameters: {pointerType}};
+      await post({...device, actions: [await move('input_check'), {...down, pressure: 0.5}]});
+      await post({...device, actions: [up]});
+      const r = await report();
+      assert.deepEqual(
+        r.events.map((e) => e.action),
+        ['ACTION_DOWN', 'ACTION_UP'],
+      );
+      assert.deepEqual(
+        r.events.map((e) => e.buttonState),
+        [buttons, 0],
+      );
+      for (const e of r.events) {
+        assert.equal(e.source, source);
+        assert.equal(e.pointers[0].toolType, tool);
+        assert.equal(e.downTime, r.events[0].downTime);
+      }
+      assert.equal(r.events[0].pointers[0].pressure, 0.5);
+      assert.equal(r.clicks, 1);
+      assert.equal(r.activePointers, 0);
+      assert.equal(await control('input_check').getAttribute('checked'), 'true');
+    });
+  }
   it('moves the first button after releasing the second and preserves touch properties', async () => {
     const end = await move('input_pad');
     await send(
@@ -190,5 +219,26 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
     assert.equal(r.clicks, 2);
     assert.equal(r.lastClicked, 'input_target');
     assert.equal(r.activePointers, 0);
+  });
+  it('scrolls a native ScrollView in both directions from a wheel origin', async () => {
+    await driver.execute('mobile:startActivity', {appPackage: pkg, appActivity: '.view.ScrollView2'});
+
+    const view = await driver.$('//android.widget.ScrollView');
+    await view.waitForExist({timeout: 10000});
+    const origin = {'element-6066-11e4-a52e-4f735466cecf': view.elementId};
+    const scroll = (deltaY: number, duration: number) =>
+      post({
+        type: 'wheel',
+        id: 'wheel',
+        actions: [{type: 'scroll', origin, x: 0, y: 0, deltaX: 0, deltaY, duration}],
+      });
+    const layout = await control('layout');
+    const top = async () => (await driver.getElementRect(layout.elementId)).y;
+    const start = await top();
+    await scroll(160, 0);
+    await driver.waitUntil(async () => (await top()) === start - 160);
+
+    await scroll(-160, 120);
+    await driver.waitUntil(async () => (await top()) === start);
   });
 });

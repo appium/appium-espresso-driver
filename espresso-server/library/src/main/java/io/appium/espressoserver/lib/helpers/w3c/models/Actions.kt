@@ -21,7 +21,6 @@ import io.appium.espressoserver.lib.helpers.w3c.adapter.W3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.state.ActiveInputSources
 import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
 import io.appium.espressoserver.lib.model.AppiumParams
-import java.util.concurrent.ExecutionException
 
 @JsonAdapter(ActionsDeserializer::class)
 class Actions : AppiumParams() {
@@ -55,7 +54,7 @@ class Actions : AppiumParams() {
             } else {
                 releaseAfterError(sessionId)
             }
-            throw if (e is InterruptedException || e is ExecutionException) AppiumException(e.cause.toString()) else e
+            throw if (e is InterruptedException) AppiumException(e.cause.toString()) else e
         }
     }
 
@@ -100,7 +99,7 @@ class Actions : AppiumParams() {
     private fun releaseAfterError(sessionId: String) {
         // Android refuses the next actions if a finger stays down
         adapter!!.cancelPressedTouches()
-        InputStateTable.getInputStateTableOfSession(sessionId).clearPressedTouches()
+        InputStateTable.getInputStateTableOfSession(sessionId).clearPressedPointers()
         try {
             undo(sessionId)
         } catch (e: Exception) {

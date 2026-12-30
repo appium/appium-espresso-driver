@@ -5,6 +5,7 @@ import io.appium.espressoserver.lib.helpers.w3c.adapter.W3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.models.ActionObject
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.InputSourceType
 import io.appium.espressoserver.lib.helpers.w3c.models.isTouch
+import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.AndroidPointers
 import java.util.*
 
 /**
@@ -13,6 +14,7 @@ import java.util.*
  * (defined in 17.1 of spec)
  */
 class InputStateTable {
+    internal val pointers by lazy { AndroidPointers() }
     private val stateTable: MutableMap<String, InputState> = HashMap()
     val cancelList: MutableList<ActionObject> = ArrayList()
 
@@ -46,14 +48,23 @@ class InputStateTable {
         return stateTable.containsKey(id)
     }
 
+    internal fun forgetRelease(action: ActionObject) {
+        cancelList.removeAll { it.id == action.id && it.button == action.button && it.value == action.value }
+    }
+
     fun addActionToCancel(actionObject: ActionObject) {
+        forgetRelease(actionObject)
         cancelList.add(actionObject)
     }
 
     /** Android cancels the gesture of all fingers together. A mouse is sent as a finger. */
-    internal fun clearPressedTouches() {
+    internal fun clearPressedPointers(touchOnly: Boolean = false) {
+        cancelList.removeAll { action ->
+            val state = stateTable[action.id]
+            state is PointerInputState && (!touchOnly || isTouch(state.type))
+        }
         stateTable.values.filterIsInstance<PointerInputState>()
-                .filter { isTouch(it.type) }
+                .filter { !touchOnly || isTouch(it.type) }
                 .forEach { it.clearPressed() }
     }
 
@@ -77,8 +88,8 @@ class InputStateTable {
     @Throws(AppiumException::class)
     fun undoAll(adapter: W3CActionAdapter, timeAtBeginningOfTick: Long) {
         // 2-3: Dispatch tick actions with arguments undo actions and duration 0 in reverse order
-        cancelList.reverse()
-        for (actionObject in cancelList) {
+        adapter.bindState(this)
+        for (actionObject in cancelList.reversed()) {
             actionObject.dispatch(adapter, this, 0f, timeAtBeginningOfTick)
         }
         adapter.sychronousTickActionsComplete()

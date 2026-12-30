@@ -5,7 +5,6 @@ import androidx.test.espresso.UiController
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource
 import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
-import java.util.concurrent.ConcurrentHashMap
 
 class AndroidMotionEvent internal constructor(private val uiController: UiController) {
     private var downTime: Long = 0
@@ -60,32 +59,6 @@ class AndroidMotionEvent internal constructor(private val uiController: UiContro
                 .withSource(downEvent?.source ?: 0)
                 .build()
                 .run(uiController)
-    }
-
-    @JvmOverloads
-    @Throws(AppiumException::class)
-    fun pointerCancel(x: List<Long>? = null, y: List<Long>? = null) {
-        MotionEventBuilder()
-                .withAction(MotionEvent.ACTION_CANCEL)
-                .withDownTime(downTime)
-                .withX(x)
-                .withY(y)
-                .withPointerType(InputSource.PointerType.TOUCH)
-                .build()
-                .run(uiController)
-    }
-
-    companion object {
-        private val motionEvents: MutableMap<String, AndroidMotionEvent> = ConcurrentHashMap()
-
-        @Synchronized
-        fun getMotionEvent(
-                sourceId: String, uiController: UiController): AndroidMotionEvent {
-            if (!motionEvents.containsKey(sourceId)) {
-                motionEvents[sourceId] = AndroidMotionEvent(uiController)
-            }
-            return motionEvents[sourceId]!!
-        }
     }
 
 }

@@ -36,7 +36,7 @@ class Tick : Iterator<ActionObject> {
             val type = actionObject.type
             val duration = actionObject.duration
             val subType = actionObject.subType
-            if (duration != null && (subType === InputSource.ActionType.PAUSE
+            if (duration != null && (subType === InputSource.ActionType.PAUSE || subType == InputSource.ActionType.SCROLL
                             || type === InputSourceType.POINTER && subType === InputSource.ActionType.POINTER_MOVE)) {
                 currDuration = duration
             }
@@ -51,15 +51,17 @@ class Tick : Iterator<ActionObject> {
     // the pressed state or queue a DOWN. Earlier ticks may have moved the view.
     internal fun prepareMoves(adapter: W3CActionAdapter, states: InputStateTable) {
         for (action in tickActions) {
-            if (action.subType != InputSource.ActionType.POINTER_MOVE) continue
-            val state = states.getOrCreateInputState(action.id!!, action) as PointerInputState
+            val state = when (action.subType) {
+                InputSource.ActionType.POINTER_MOVE -> states.getOrCreateInputState(action.id!!, action) as PointerInputState
+                InputSource.ActionType.SCROLL -> null
+                else -> continue
+            }
             action.moveTarget = PointerDispatch.resolveTarget(adapter, action, state)
         }
     }
 
     @Throws(AppiumException::class)
-    fun dispatchAll(adapter: W3CActionAdapter, inputStateTable: InputStateTable, tickDuration: Float): List<Callable<BaseDispatchResult>> {
-        val timeAtBeginningOfTick = System.currentTimeMillis()
+    fun dispatchAll(adapter: W3CActionAdapter, inputStateTable: InputStateTable, tickDuration: Float, timeAtBeginningOfTick: Long = adapter.tickTime()): List<Callable<BaseDispatchResult>> {
         val asyncOperations: MutableList<Callable<BaseDispatchResult>> = ArrayList()
         for (actionObject in tickActions) {
             // 2. Run algorithm with arguments source id, action object, device state and tick duration

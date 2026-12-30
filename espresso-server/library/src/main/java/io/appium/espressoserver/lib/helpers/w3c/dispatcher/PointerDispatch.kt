@@ -14,10 +14,10 @@ import kotlin.math.roundToInt
 
 object PointerDispatch {
     internal fun resolveTarget(adapter: W3CActionAdapter, action: ActionObject,
-                               state: PointerInputState): Pair<Float, Float> {
+                               state: PointerInputState?): Pair<Float, Float> {
         val origin = action.origin
         val (left, top) = when (origin.type) {
-            Origin.POINTER -> state.x to state.y
+            Origin.POINTER -> requireNotNull(state).x to state.y
             Origin.ELEMENT -> {
                 val center = adapter.getElementCenterPoint(origin.elementId)
                 center.x.toFloat() to center.y.toFloat()
@@ -80,6 +80,7 @@ object PointerDispatch {
                 // Dispatch implementation specific pointer up
                 dispatcherAdapter.pointerUp(button, actionObject.id!!, pointerType, x, y,
                         pointerInputState.buttons, globalKeyInputState)
+                inputStateTable.forgetRelease(actionObject)
             }
         } finally {
             dispatcherAdapter.unlockAdapter()
@@ -142,14 +143,15 @@ object PointerDispatch {
                               pointerInputState: PointerInputState,
                               inputStateTable: InputStateTable) {
         val isTouch = isTouch(pointerInputState.type)
-        if (isTouch && !pointerInputState.hasPressedButtons()) {
+        if (!pointerInputState.hasPressedButtons()) {
             return
         }
         dispatcherAdapter.pointerCancel(actionObject.id!!, actionObject.pointer!!)
         if (isTouch) {
-            inputStateTable.clearPressedTouches()
+            inputStateTable.clearPressedPointers(touchOnly = true)
         } else {
             pointerInputState.clearPressed()
+            inputStateTable.cancelList.removeAll { it.id == actionObject.id }
         }
     }
 
@@ -223,7 +225,7 @@ object PointerDispatch {
             val isLast: Boolean
 
             // 2. Let time delta be the time since the beginning of the current tick, measured in milliseconds on a monotonic clock
-            val timeDelta = System.currentTimeMillis() - timeAtBeginningOfTick
+            val timeDelta = dispatcherAdapter.tickTime() - timeAtBeginningOfTick
 
             // 3. Let duration ratio be the ratio of time delta and duration, if duration is greater than 0, or 1 otherwise
             val durationRatio: Float = if (duration > 0f) timeDelta / duration else 1f
@@ -258,10 +260,6 @@ object PointerDispatch {
                 pointerInputState.y = y
             }
 
-            // Sleep for a fixed period of time
-            if (duration > 0) {
-                Thread.sleep(dispatcherAdapter.pointerMoveIntervalDuration().toLong())
-            }
             if (!isLast) {
                 // 11. Perform a pointer move with arguments source id, input state, duration, start x, start y, target x, target y)
                 dispatchResult.next = performPointerMove(

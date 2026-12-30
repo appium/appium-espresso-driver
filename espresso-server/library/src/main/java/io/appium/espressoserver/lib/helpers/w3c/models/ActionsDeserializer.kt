@@ -15,7 +15,7 @@ internal class ActionsDeserializer : JsonDeserializer<Actions> {
             val source = raw.obj("input source")
             source.string("id")
             val sourceType = source.string("type")
-            if (sourceType !in setOf("pointer", "key", "none")) invalid("input source type")
+            if (sourceType !in setOf("pointer", "key", "none", "wheel")) invalid("input source type")
             if (sourceType == "pointer" && source.has("parameters")) {
                 val params = source["parameters"].obj("parameters")
                 if (params.has("pointerType") && params.string("pointerType") !in setOf("touch", "mouse", "pen")) {
@@ -25,27 +25,39 @@ internal class ActionsDeserializer : JsonDeserializer<Actions> {
             for (item in source.array("actions")) {
                 validate(item.obj("action"))
             }
-            context.deserialize<InputSource>(source, InputSource::class.java)
+            context.deserialize<InputSource>(source, InputSource::class.java).apply {
+                // Legacy touch builders have their own default.
+                if (sourceType == "pointer" && parameters?.pointerType == null) {
+                    parameters = InputSource.Parameters().apply { pointerType = InputSource.PointerType.MOUSE }
+                }
+            }
         }
         return Actions().apply { actions = sources }
     }
 
     private fun validate(item: JsonObject) {
         val type = item.string("type")
-        if (type == "pause" || type == "pointerMove") {
+        if (type == "pause" || type == "pointerMove" || type == "scroll") {
             item.number("duration", 0.0, 9_007_199_254_740_991.0, integer = true)
         }
         when (type) {
             "pointerDown", "pointerUp" -> item.number("button", 0.0, Int.MAX_VALUE.toDouble(), integer = true, required = true)
-            "pointerMove" -> {
+            "pointerMove", "scroll" -> {
                 item.number("x", required = true)
                 item.number("y", required = true)
                 item["origin"]?.let { origin ->
                     if (origin.isJsonObject) {
                         origin.asJsonObject.string(Origin.ELEMENT)
-                    } else if (item.string("origin") !in setOf(Origin.POINTER, Origin.VIEWPORT)) {
+                    } else if (item.string("origin") != Origin.VIEWPORT &&
+                            (type == "scroll" || origin.asString != Origin.POINTER)) {
                         invalid("origin")
                     }
+                }
+                if (type == "scroll") {
+                    for (axis in listOf("deltaX", "deltaY")) {
+                        item.number(axis, Int.MIN_VALUE.toDouble(), Int.MAX_VALUE.toDouble(), integer = true, required = true)
+                    }
+                    return
                 }
             }
             "keyDown", "keyUp" -> {

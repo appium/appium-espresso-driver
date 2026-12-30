@@ -25,6 +25,7 @@ import org.robolectric.RobolectricTestRunner
 class InputLifetimeTest {
     private val keys = mutableListOf<KeyEvent>()
     private val keyActions get() = keys.map { it.action }
+    private val motion = mutableListOf<MotionEvent>()
     private val contacts = mutableListOf<Pair<Float, Float>>()
     private val events = mutableListOf<String>()
     private val sessionId = UUID.randomUUID().toString()
@@ -34,6 +35,7 @@ class InputLifetimeTest {
             val pointers = (0 until event.pointerCount).joinToString(" ") {
                 "${event.getPointerId(it)}@${event.getX(it).toInt()},${event.getY(it).toInt()}"
             }
+            motion.add(MotionEvent.obtain(event))
             contacts.add(event.pressure to event.size)
             events.add("${MotionEvent.actionToString(event.action)} $pointers")
             return true
@@ -214,6 +216,121 @@ class InputLifetimeTest {
             "tiltX":-90,"tiltY":90,"twist":359,"tangentialPressure":-1,
             "altitudeAngle":0,"azimuthAngle":0}, $DOWN, $UP""")
         assertEquals(listOf("ACTION_DOWN 0@10,21", "ACTION_UP 0@10,21"), events)
+    }
+
+    @Test
+    fun nativeMouseTracksButtonsAcrossCommands() {
+        fun mouse(actions: String) = perform("""{"type":"pointer","id":"m","actions":[$actions]}""")
+        mouse("${moveTo(10,20)}, $DOWN, $SECOND_DOWN")
+        mouse("$UP, ${moveTo(30,40)}")
+        release()
+        assertEquals(listOf(7, 0, 2, 2, 2, 1), motion.map { it.action })
+        assertEquals(listOf(0, 1, 5, 4, 4, 0), motion.map { it.buttonState })
+        assertEquals(1, motion.drop(1).map { it.downTime }.distinct().size)
+        for (event in motion) {
+            assertEquals(android.view.InputDevice.SOURCE_MOUSE, event.source)
+            assertEquals(MotionEvent.TOOL_TYPE_MOUSE, event.getToolType(0))
+        }
+    }
+
+    @Test
+    fun penKeepsTiltAndPressureUntilCancelled() {
+        perform("""{"type":"pointer","id":"pen","parameters":{"pointerType":"pen"},"actions":[
+            ${moveTo(20, 30)}, {"type":"pointerDown","button":0,"pressure":0.25,"tiltX":45},
+            {"type":"pointerMove","x":30,"y":40,"altitudeAngle":0.5,"azimuthAngle":0},
+            {"type":"pointerCancel"}]}""")
+        assertEquals(listOf(7, 0, 2, 3), motion.map { it.action })
+        val down = motion[1]
+        assertEquals(android.view.InputDevice.SOURCE_STYLUS, down.source)
+        assertEquals(MotionEvent.TOOL_TYPE_STYLUS, down.getToolType(0))
+        assertEquals(0.25f, down.pressure, 0.001f)
+        assertEquals(0.785f, down.getAxisValue(MotionEvent.AXIS_TILT), 0.001f)
+        assertEquals(1.571f, down.orientation, 0.001f)
+        assertEquals(1.071f, motion[2].getAxisValue(MotionEvent.AXIS_TILT), 0.001f)
+        assertEquals(30f, motion.last().x, 0f)
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(sdk = [28])
+    fun wheelConservesBothDeltasAndUsesMouseSource() {
+        perform("""{"type":"wheel","id":"w","actions":[
+            {"type":"scroll","x":10,"y":20,"deltaX":31,"deltaY":-93,"duration":60}, $PAUSE]}""")
+        val config = android.view.ViewConfiguration.get(ApplicationProvider.getApplicationContext())
+        for (event in motion) {
+            assertEquals(MotionEvent.ACTION_SCROLL, event.action)
+            assertEquals(android.view.InputDevice.SOURCE_MOUSE, event.source)
+            assertEquals(10f, event.x, 0f)
+            assertEquals(20f, event.y, 0f)
+        }
+        fun pixels(axis: Int, factor: Float) = motion.sumOf { (it.getAxisValue(axis) * factor).toInt() }
+        assertEquals(31, pixels(MotionEvent.AXIS_HSCROLL, config.scaledHorizontalScrollFactor))
+        assertEquals(93, pixels(MotionEvent.AXIS_VSCROLL, config.scaledVerticalScrollFactor))
+    }
+
+    @Test
+    fun wheelRejectsInvalidOriginsAndDeltasBeforeDispatch() {
+        for (bad in listOf(""""deltaY":0.5""", """"deltaY":1,"origin":"pointer"""", """"deltaY":null""")) {
+            assertThrows(InvalidArgumentException::class.java) {
+                perform("""{"type":"wheel","id":"w","actions":[
+                    {"type":"scroll","x":0,"y":0,"deltaX":1,"deltaY":1},
+                    {"type":"scroll","x":0,"y":0,"deltaX":0,$bad}]}""")
+            }
+        }
+        assertEquals(0, motion.size)
+    }
+
+    @Test
+    fun splitDragEndsAtTheRequestedPixelAndForgetsReleasedButtons() {
+        request("a" to "${moveTo(10, 20)}, $DOWN")
+        request("a" to """{"type":"pointerMove","duration":50,"x":120,"y":20}""")
+        request("a" to UP)
+        assertEquals("ACTION_UP 0@120,20", events.last())
+        val table = io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable.getInputStateTableOfSession(sessionId)
+        assertEquals(0, table.cancelList.size)
+    }
+
+    @Test
+    fun sessionContactsDoNotLeakBetweenAdapters() {
+        request("a" to "${moveTo(10,20)}, $DOWN")
+        val other = Gson().fromJson("""{"actions":[{"type":"pointer","parameters":{"pointerType":"touch"},
+            "id":"a","actions":[${moveTo(30,40)},$DOWN,$UP]}]}""", Actions::class.java)
+        other.adapter = newAdapter()
+        other.perform(UUID.randomUUID().toString())
+        request("a" to UP)
+        assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_DOWN 0@30,40",
+            "ACTION_UP 0@30,40", "ACTION_UP 0@10,20"), events)
+    }
+
+    @Test
+    fun wheelAndPointerShareThePauseClockButKeepTheirOwnEndpoints() {
+        val scrolls = mutableListOf<Pair<Long, Int>>()
+        val adapter = object : io.appium.espressoserver.lib.helpers.w3c.adapter.DummyW3CActionAdapter() {
+            var now = 0L
+            override fun tickTime() = now
+            var reachedTargetAt: Long? = null
+            override fun sleep(duration: Float) {
+                if (reachedTargetAt == null && getPointerMoveEvents().lastOrNull()?.x == 30f) {
+                    reachedTargetAt = now
+                }
+                now += duration.toLong()
+            }
+            override fun scroll(x: Float, y: Float, deltaX: Int, deltaY: Int,
+                                keys: io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState) {
+                scrolls.add(now to deltaY)
+            }
+        }
+        val command = Gson().fromJson("""{"actions":[
+            {"type":"wheel","id":"wheel","actions":[{"type":"scroll","x":10,"y":20,"deltaX":0,"deltaY":51}]},
+            {"type":"pointer","id":"mouse","actions":[{"type":"pointerMove","x":30,"y":40,"duration":20}]},
+            {"type":"none","id":"clock","actions":[{"type":"pause","duration":80}]}
+        ]}""", Actions::class.java)
+        command.adapter = adapter
+        command.perform(sessionId)
+        assertEquals(20L, adapter.reachedTargetAt)
+        assertEquals(80L, adapter.now)
+        assertEquals(51, scrolls.sumOf { it.second })
+        assertEquals(80L, scrolls.last().first)
+        assertEquals(30f, adapter.getPointerMoveEvents().last().x, 0f)
     }
 
     private fun moveTo(x: Int, y: Int) = """{"type": "pointerMove", "duration": 0, "x": $x, "y": $y}"""

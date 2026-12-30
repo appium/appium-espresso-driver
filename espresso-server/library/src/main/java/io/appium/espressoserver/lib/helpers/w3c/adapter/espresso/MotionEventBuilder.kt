@@ -73,6 +73,10 @@ class MotionEventBuilder {
                     val properties = motionEventParams.touches?.get(pointerIndex)?.properties
                     it.pressure = properties?.pressure ?: 1f
                     it.size = properties?.size ?: 1f
+                    if (properties?.width != null || properties?.height != null) {
+                        it.touchMajor = maxOf(properties.width ?: 1f, properties.height ?: 1f)
+                        it.touchMinor = minOf(properties.width ?: 1f, properties.height ?: 1f)
+                    }
                     it.x = motionEventParams.x!![pointerIndex].toFloat()
                     it.y = motionEventParams.y!![pointerIndex].toFloat()
                 }

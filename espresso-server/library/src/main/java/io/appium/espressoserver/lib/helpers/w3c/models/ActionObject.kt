@@ -5,6 +5,7 @@ import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.helpers.w3c.adapter.W3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.BaseDispatchResult
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.PointerDispatch
+import io.appium.espressoserver.lib.helpers.w3c.dispatcher.WheelDispatch
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.dispatchKeyDown
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.dispatchKeyUp
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.InputSourceType
@@ -23,6 +24,8 @@ class ActionObject {
         get() { return field ?: 0f }
     var y: Float? = null
         get() { return field ?: 0f }
+    var deltaX = 0
+    var deltaY = 0
     var button = 0
     internal var moveTarget: Pair<Float, Float>? = null
     var touchProperties = TouchProperties()
@@ -79,6 +82,9 @@ class ActionObject {
         // 1.4 Let device state be the input source state corresponding to source id in the current session’s input state table
         val deviceState = inputStateTable.getOrCreateInputState(id!!, this)
         try {
+            if (actionType == InputSource.ActionType.SCROLL) {
+                return WheelDispatch.scroll(adapter, this, tickDuration, timeAtBeginningOfTick, inputStateTable.globalKeyInputState)
+            }
             if (inputSourceType == InputSourceType.KEY) {
                 when (actionType) {
                     InputSource.ActionType.KEY_DOWN -> dispatchKeyDown(adapter, this, (deviceState as KeyInputState), inputStateTable, tickDuration)
@@ -141,4 +147,13 @@ class ActionObject {
     }
 }
 // Android size is the normalized contact size supported by UiAutomator2.
-data class TouchProperties(val pressure: Float = 1f, val size: Float = 1f)
+data class TouchProperties(
+    val pressure: Float = 1f,
+    val size: Float = 1f,
+    val tiltX: Int? = null,
+    val tiltY: Int? = null,
+    val altitudeAngle: Double? = null,
+    val azimuthAngle: Double? = null,
+    val width: Float? = null,
+    val height: Float? = null
+)

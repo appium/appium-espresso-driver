@@ -57,7 +57,10 @@ object PointerProcessor {
             else -> throw InvalidArgumentException(String.format("Invalid pointer type %s", subType))
         }
         if (subType != InputSource.ActionType.POINTER_CANCEL) {
-            actionObject.touchProperties = TouchProperties(action.pressure ?: 1f, action.size ?: 1f)
+            actionObject.touchProperties = TouchProperties(
+                action.pressure ?: 1f, action.size ?: 1f, action.tiltX, action.tiltY,
+                action.altitudeAngle, action.azimuthAngle, action.width, action.height
+            )
         }
         actionObject.pointer = inputSource.pointerType
         return actionObject

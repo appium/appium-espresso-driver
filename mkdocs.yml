@@ -57,6 +57,7 @@ nav:
           - guides/activity-startup.md
           - guides/media-stream.md
       - Driver Actions:
+          - guides/actions.md
           - guides/compose.md
           - guides/datamatcher-selector.md
           - guides/unlock.md

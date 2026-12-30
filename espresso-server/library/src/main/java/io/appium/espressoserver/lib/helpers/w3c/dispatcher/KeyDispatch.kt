@@ -80,6 +80,7 @@ private fun dispatchKeyEvent(dispatcherAdapter: W3CActionAdapter,
         } else {
             // 13: Call implementation specific key-up event
             dispatcherAdapter.keyUp(keyEvent)
+            inputStateTable.forgetRelease(actionObject)
         }
     } finally {
         dispatcherAdapter.unlockAdapter()

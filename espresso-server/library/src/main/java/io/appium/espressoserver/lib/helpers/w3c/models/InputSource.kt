@@ -36,7 +36,7 @@ class InputSource {
         get() = when (type) {
             InputSourceType.POINTER -> PointerInputState(pointerType)
             InputSourceType.KEY -> KeyInputState()
-            InputSourceType.NONE -> NullInputState
+            InputSourceType.WHEEL, InputSourceType.NONE -> NullInputState
             null -> null
         }
 
@@ -52,11 +52,21 @@ class InputSource {
         POINTER,
         @SerializedName("key")
         KEY,
+        @SerializedName("wheel")
+        WHEEL,
         @SerializedName("none")
         NONE
     }
 
     class Action {
+        var deltaX = 0
+        var deltaY = 0
+        var tiltX: Int? = null
+        var tiltY: Int? = null
+        var altitudeAngle: Double? = null
+        var azimuthAngle: Double? = null
+        var width: Float? = null
+        var height: Float? = null
         var pressure: Float? = null
         var size: Float? = null
         var type // type of action
@@ -85,6 +95,8 @@ class InputSource {
     }
 
     enum class ActionType {
+        @SerializedName("scroll")
+        SCROLL,
         @SerializedName("pause")
         PAUSE,
         @SerializedName("pointerDown")
@@ -168,10 +180,4 @@ class InputSource {
     }
 }
 
-// If a 'mouse' event was provided, convert it to 'touch'
-// This is because some clients only send 'mouse' events and the assumption is that if they
-// send 'mouse' events to a device that has a touch screen, it needs to be converted
-fun isTouch(type: InputSource.PointerType?): Boolean {
-    // return type == TOUCH || (type == MOUSE && isTouchScreen); // TODO Revisit this if we wish to support MOUSE on Android
-    return type === InputSource.PointerType.TOUCH || type === InputSource.PointerType.MOUSE
-}
+fun isTouch(type: InputSource.PointerType?) = type == InputSource.PointerType.TOUCH

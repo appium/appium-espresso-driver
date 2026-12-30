@@ -73,6 +73,7 @@ describe('Jetpack Compose', {timeout: E2E_TEST_TIMEOUT}, function () {
         {
           type: 'pointer',
           id: 'touch',
+          parameters: {pointerType: 'touch'},
           actions: [
             {
               type: 'pointerMove',
@@ -189,6 +190,40 @@ describe('Jetpack Compose', {timeout: E2E_TEST_TIMEOUT}, function () {
     await tapElement(clickable.elementId);
 
     await driver.$(dialogMessage).waitForExist({timeout: 5000});
+  });
+
+  it('rejects a Compose origin removed by an earlier tick in the same command', async function () {
+    await openDemo('Clickable Component');
+    await driver.$('=Click to see dialog').click();
+    const ok = await driver.$('=OK');
+    await ok.waitForExist({timeout: 5000});
+    const move = {
+      type: 'pointerMove',
+      x: 0,
+      y: 0,
+      duration: 0,
+      origin: {[util.W3C_WEB_ELEMENT_IDENTIFIER]: ok.elementId},
+    };
+    await assert.rejects(
+      axios.post(`http://${HOST}:${PORT}/session/${driver.sessionId}/actions`, {
+        actions: [
+          {
+            type: 'pointer',
+            id: 'dialog',
+            parameters: {pointerType: 'touch'},
+            actions: [
+              move,
+              {type: 'pointerDown', button: 0},
+              {type: 'pointerUp', button: 0},
+              {type: 'pause', duration: 500},
+              move,
+            ],
+          },
+        ],
+      }),
+      (err: unknown) => axios.isAxiosError(err) && err.response?.data.value.error === 'stale element reference',
+    );
+    await driver.$(dialogMessage).waitForExist({reverse: true, timeout: 5000});
   });
 
   it('should tap an Espresso view using the element origin in compose mode', async function () {
