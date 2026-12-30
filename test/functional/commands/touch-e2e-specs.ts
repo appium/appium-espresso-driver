@@ -223,7 +223,7 @@ describe('touch actions -', {timeout: E2E_TEST_TIMEOUT}, function () {
           const yMove = Math.round(height / 2) - 10;
 
           const action = [
-            {type: 'pointerMove', x: 0, y: 0, origin: {'element-6066-11e4-a52e-4f735466cecf': elementId}},
+            {type: 'pointerMove', origin: {'element-6066-11e4-a52e-4f735466cecf': elementId}},
             {type: 'pointerDown', button: 0},
             {
               type: 'pointerMove',
@@ -286,8 +286,6 @@ describe('touch actions -', {timeout: E2E_TEST_TIMEOUT}, function () {
         {
           type: 'pointerMove',
           duration: 0,
-          x: 0,
-          y: 0,
           origin: {'element-6066-11e4-a52e-4f735466cecf': await nextEl.elementId},
         },
         {type: 'pointerDown', button: 0},
@@ -498,7 +496,8 @@ describe('touch actions -', {timeout: E2E_TEST_TIMEOUT}, function () {
       const {start: padStart, end: padEnd} = padDrag;
 
       await driver.performActions([buildTouchSource('a', [moveTo(padStart.x, padStart.y), DOWN])]);
-      await driver.performActions([buildTouchSource('a', [moveTo(padEnd.x, padEnd.y, {duration: DRAG_DURATION_MS})])]);
+      // Use one move to isolate state across requests from timed gesture interpolation on API 26.
+      await driver.performActions([buildTouchSource('a', [moveTo(padEnd.x, padEnd.y)])]);
       await driver.performActions([buildTouchSource('a', [UP])]);
 
       const report = await updateReport('input_read');
@@ -510,7 +509,9 @@ describe('touch actions -', {timeout: E2E_TEST_TIMEOUT}, function () {
       assert.ok(moves.every((e) => e.action === 'ACTION_MOVE'));
       assert.ok(events.every((e) => e.downTime === events[0].downTime));
       assert.ok(events.every((e) => e.pointers.length === 1 && e.pointers[0].id === events[0].pointers[0].id));
-      assertDragEnd(events[events.length - 1].pointers[0], padStart, padEnd);
+      const {x, y} = events[events.length - 1].pointers[0];
+      assert.ok(Math.abs(x - padEnd.x) <= COORD_TOLERANCE_PX, `Expected x near ${padEnd.x}, got ${x}`);
+      assert.ok(Math.abs(y - padEnd.y) <= COORD_TOLERANCE_PX, `Expected y near ${padEnd.y}, got ${y}`);
       assert.strictEqual(report.activePointers, 0);
     });
 

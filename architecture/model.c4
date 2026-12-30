@@ -6,6 +6,10 @@ model {
       description 'The EspressoDriver class: session lifecycle and capabilities, with the commands mixed in.'
       metadata { paths 'lib/driver.ts' }
     }
+    device-claim = component 'Device claims' {
+      description 'Coordinates startup and release for a single ADB endpoint and device serial.'
+      metadata { paths 'lib/device-claim.ts' }
+    }
     commands = component 'commands' {
       description 'The driver commands (elements, contexts, app management, server startup and build, ...), written as functions bound to the driver instance.'
       metadata { paths 'lib/commands/**' }
@@ -49,6 +53,7 @@ model {
   appium-espresso-driver.commands -> appium-espresso-driver.utils
   appium-espresso-driver.driver -> appium-espresso-driver.bidi-event-map
   appium-espresso-driver.driver -> appium-espresso-driver.commands
+  appium-espresso-driver.driver -> appium-espresso-driver.device-claim
   appium-espresso-driver.driver -> appium-espresso-driver.constraints
   appium-espresso-driver.driver -> appium-espresso-driver.execute-method-map
   appium-espresso-driver.driver -> appium-espresso-driver.method-map
