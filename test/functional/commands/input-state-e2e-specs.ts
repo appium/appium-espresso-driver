@@ -156,6 +156,20 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
       assert.equal(await control('input_check').getAttribute('checked'), 'true');
     });
   }
+  it('keeps W3C touch buttons out of the Android mouse button mask', async () => {
+    await send(await move('input_check'), {...down, button: 2}, down, up, {...up, button: 2});
+    const r = await report();
+    assert.deepEqual(
+      r.events.map((e) => [e.action, e.buttonState]),
+      [
+        ['ACTION_DOWN', 0],
+        ['ACTION_UP', 0],
+      ],
+    );
+    assert.equal(r.clicks, 1);
+    assert.equal(r.activePointers, 0);
+    assert.equal(await control('input_check').getAttribute('checked'), 'true');
+  });
   it('moves the first button after releasing the second and preserves touch properties', async () => {
     const end = await move('input_pad');
     await send(

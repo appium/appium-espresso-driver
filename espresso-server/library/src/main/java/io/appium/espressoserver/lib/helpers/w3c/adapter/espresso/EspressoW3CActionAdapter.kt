@@ -97,10 +97,10 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         val roundedCoords = toCoordinates(x, y)
 
         if (isTouch(pointerType)) {
-            // touch down actions need to be grouped together
+            // W3C button numbers are logical here. A finger has no Android button mask.
             // Android has one contact per touch source, even with multiple W3C buttons.
             if (depressedButtons.size > 1) return
-            multiTouchState.updateTouchState(ACTION_DOWN, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState, button,
+            multiTouchState.updateTouchState(ACTION_DOWN, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState,
                     touchProperties[sourceId] ?: TouchProperties())
         } else {
             native(sourceId, pointerType).send(uiController,
@@ -118,7 +118,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         if (isTouch(pointerType)) {
             // touch up actions need to be grouped together
             if (depressedButtons.isNotEmpty()) return
-            multiTouchState.updateTouchState(ACTION_UP, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState, button,
+            multiTouchState.updateTouchState(ACTION_UP, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState,
                     touchProperties[sourceId] ?: TouchProperties())
         } else {
             native(sourceId, pointerType).send(uiController,
@@ -134,7 +134,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         this.logger.info("Running pointer move at coordinates: $x $y $pointerType")
         val roundedCoords = toCoordinates(x, y)
         if (isTouch(pointerType)) {
-            multiTouchState.updateTouchState(ACTION_MOVE, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState, null,
+            multiTouchState.updateTouchState(ACTION_MOVE, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState,
                     touchProperties[sourceId] ?: TouchProperties())
             multiTouchState.pointerMove(uiController, sourceId)
         } else {

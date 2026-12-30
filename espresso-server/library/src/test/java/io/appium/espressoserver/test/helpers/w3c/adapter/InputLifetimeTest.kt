@@ -6,6 +6,7 @@ import android.view.View
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.UiController
 import com.google.gson.Gson
+import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.handlers.exceptions.MoveTargetOutOfBoundsException
 import io.appium.espressoserver.lib.handlers.exceptions.NoSuchElementException
@@ -30,6 +31,8 @@ class InputLifetimeTest {
     private val events = mutableListOf<String>()
     private val sessionId = UUID.randomUUID().toString()
 
+    private var rejectMouseUp = false
+
     private fun newAdapter() = EspressoW3CActionAdapter(object : UiController {
         override fun injectMotionEvent(event: MotionEvent): Boolean {
             val pointers = (0 until event.pointerCount).joinToString(" ") {
@@ -38,7 +41,8 @@ class InputLifetimeTest {
             motion.add(MotionEvent.obtain(event))
             contacts.add(event.pressure to event.size)
             events.add("${MotionEvent.actionToString(event.action)} $pointers")
-            return true
+            return !(rejectMouseUp && event.actionMasked == MotionEvent.ACTION_UP &&
+                    event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE)
         }
 
         override fun injectMotionEventSequence(events: Iterable<MotionEvent>) = false
@@ -81,6 +85,29 @@ class InputLifetimeTest {
         request("a" to "${moveTo(10, 20)}, $down, $SECOND_DOWN, $SECOND_UP, $move, $UP")
         assertEquals(listOf(0.5f to 0.25f, 0.75f to 0.5f, 1f to 1f), contacts)
         assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_MOVE 0@20,40", "ACTION_UP 0@20,40"), events)
+    }
+
+    @Test
+    fun touchButtonsAreNotAndroidMouseButtonMasks() {
+        request("a" to "${moveTo(10, 20)}, $SECOND_DOWN, $DOWN, $UP, $SECOND_UP")
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), motion.map { it.action })
+        assertEquals(listOf(0, 0), motion.map { it.buttonState })
+    }
+
+    @Test
+    fun failedMouseReleaseStillReleasesOtherSourcesAndResetsIds() {
+        perform("""{"type":"key","id":"k","actions":[{"type":"keyDown","value":"z"}]}""")
+        request("finger" to "${moveTo(10, 20)}, $DOWN")
+        perform("""{"type":"pointer","id":"mouse","actions":[$DOWN]}""")
+        rejectMouseUp = true
+        assertThrows(AppiumException::class.java) { release() }
+        assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), keyActions)
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP),
+                motion.filter { it.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER }.map { it.action })
+        assertEquals(MotionEvent.ACTION_CANCEL, motion.last().action)
+        release()
+        perform("""{"type":"key","id":"mouse","actions":[$PAUSE]}""")
+        assertEquals(5, motion.size)
     }
 
     @Test

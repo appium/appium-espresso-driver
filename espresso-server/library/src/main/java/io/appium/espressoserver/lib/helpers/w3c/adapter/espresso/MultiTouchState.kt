@@ -15,14 +15,12 @@ class MultiTouchState {
     private val pressedTouches: MutableList<TouchState> = mutableListOf()
     private val pendingTouches: MutableList<Pair<TouchPhase, TouchState>> = mutableListOf()
     private var globalKeyInputState: KeyInputState? = null
-    private var button = 0
     private var downEvent: MotionEvent? = null
 
     fun updateTouchState(actionType: Int,
                          sourceId: String,
                          x: Long, y: Long,
                          globalKeyInputState: KeyInputState?,
-                         button: Int?,
                          properties: TouchProperties = TouchProperties()) {
         val touchState = touchStates.getOrPut(sourceId) { TouchState() }
         touchState.properties = properties
@@ -30,9 +28,6 @@ class MultiTouchState {
         touchState.y = y
 
         this.globalKeyInputState = globalKeyInputState
-        if (button != null) {
-            this.button = button
-        }
 
         if (actionType == MotionEvent.ACTION_DOWN) {
             pendingTouches.add(TouchPhase.DOWN to touchState)
@@ -144,7 +139,7 @@ class MultiTouchState {
                             actionIndex: Int = 0): MotionEvent =
         AndroidMotionEvent(uiController).pointerEvent(
                 touches.map { it.x }, touches.map { it.y },
-                action, button, InputSource.PointerType.TOUCH, globalKeyInputState, downEvent, SystemClock.uptimeMillis(),
+                action, InputSource.PointerType.TOUCH, globalKeyInputState, downEvent, SystemClock.uptimeMillis(),
                 touches.map { it.pointerId }, actionIndex, touches)
 
     private enum class TouchPhase {

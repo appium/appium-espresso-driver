@@ -89,13 +89,25 @@ class InputStateTable {
     fun undoAll(adapter: W3CActionAdapter, timeAtBeginningOfTick: Long) {
         // 2-3: Dispatch tick actions with arguments undo actions and duration 0 in reverse order
         adapter.bindState(this)
-        for (actionObject in cancelList.reversed()) {
-            actionObject.dispatch(adapter, this, 0f, timeAtBeginningOfTick)
+        // A rejected UP must not strand the remaining keys or queued finger releases.
+        var failure: Exception? = null
+        fun attempt(release: () -> Unit) {
+            try {
+                release()
+            } catch (e: Exception) {
+                val first = failure
+                if (first == null) failure = e else first.addSuppressed(e)
+            }
         }
-        adapter.sychronousTickActionsComplete()
-
-        // Clear the cancel list now that the Undo operations are all fulfilled
+        for (action in cancelList.reversed()) {
+            attempt { action.dispatch(adapter, this, 0f, timeAtBeginningOfTick) }
+        }
+        attempt { adapter.sychronousTickActionsComplete() }
         cancelList.clear()
+        failure?.let {
+            attempt { adapter.cancelPressedTouches() }
+            throw it
+        }
     }
 
     companion object {

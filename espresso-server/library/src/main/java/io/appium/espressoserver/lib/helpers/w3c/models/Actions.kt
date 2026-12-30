@@ -64,9 +64,12 @@ class Actions : AppiumParams() {
      */
     @Throws(AppiumException::class)
     fun release(sessionId: String) {
-        undo(sessionId)
-        ActiveInputSources.reset(sessionId)
-        InputStateTable.reset(sessionId)
+        try {
+            undo(sessionId)
+        } finally {
+            ActiveInputSources.reset(sessionId)
+            InputStateTable.reset(sessionId)
+        }
     }
 
     /** Lifts what is pressed. The input sources keep their types and positions. */

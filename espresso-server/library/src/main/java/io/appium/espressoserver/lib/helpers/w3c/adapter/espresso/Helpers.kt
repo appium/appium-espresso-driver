@@ -1,35 +1,10 @@
 package io.appium.espressoserver.lib.helpers.w3c.adapter.espresso
 
 import android.graphics.Point
-import android.os.Build
 import android.view.MotionEvent
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource
 import kotlin.math.roundToInt
-
-private const val MOUSE_BUTTON_LEFT = 0
-private const val MOUSE_BUTTON_MIDDLE = 1
-private const val MOUSE_BUTTON_RIGHT = 2
-
-@Throws(AppiumException::class)
-fun extractButton(w3cButton: Int?, pointerType: InputSource.PointerType?): Int {
-    // Get the Android tool type constant associated with the W3C provided pointer type
-    val toolType = getToolType(pointerType)
-    if (toolType == MotionEvent.TOOL_TYPE_FINGER) {
-        // Ignore button code conversion for the unsupported tool type
-        return w3cButton ?: 0
-    }
-    var androidButton = MOUSE_BUTTON_LEFT
-    if (w3cButton != null) {
-        androidButton = w3cButton
-    }
-    return when (androidButton) {
-        MOUSE_BUTTON_LEFT -> if (toolType == MotionEvent.TOOL_TYPE_STYLUS && Build.VERSION.SDK_INT >= 23) MotionEvent.BUTTON_STYLUS_PRIMARY else MotionEvent.BUTTON_PRIMARY
-        MOUSE_BUTTON_MIDDLE -> MotionEvent.BUTTON_TERTIARY
-        MOUSE_BUTTON_RIGHT -> if (toolType == MotionEvent.TOOL_TYPE_STYLUS && Build.VERSION.SDK_INT >= 23) MotionEvent.BUTTON_STYLUS_SECONDARY else MotionEvent.BUTTON_SECONDARY
-        else -> androidButton
-    }
-}
 
 /**
  * Return Android tool type based on W3C pointer type
