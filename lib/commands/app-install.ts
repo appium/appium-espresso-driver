@@ -133,8 +133,16 @@ export async function onPostConfigureApp(
   return shouldResultAppPathBeCached && pathInCache != null ? {appPath: pathInCache} : undefined;
 }
 
+/** Check reset requirements before a new session can displace the current owner. */
+export function validateResetOptions(driver: EspressoDriver): void {
+  if (driver.opts.fullReset && !driver.opts.app) {
+    throw driver.log.errorWithException('Full reset requires an app capability, use fastReset if app is not provided');
+  }
+}
+
 /** Prepare the application under test on the device. */
 export async function initAUT(this: EspressoDriver): Promise<void> {
+  validateResetOptions(this);
   if (this.opts.uninstallOtherPackages) {
     await this.uninstallOtherPackages(utils.parseArray(this.opts.uninstallOtherPackages), [
       SETTINGS_HELPER_ID,
@@ -157,9 +165,6 @@ export async function initAUT(this: EspressoDriver): Promise<void> {
   }
 
   if (!this.opts.app) {
-    if (this.opts.fullReset) {
-      throw this.log.errorWithException('Full reset requires an app capability, use fastReset if app is not provided');
-    }
     this.log.debug('No app capability. Assuming it is already on the device');
     if (this.opts.fastReset) {
       await this.resetAUT();

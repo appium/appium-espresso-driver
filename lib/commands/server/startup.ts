@@ -175,7 +175,8 @@ export function initServer(this: EspressoDriver): void {
  */
 export async function teardown(driver: EspressoDriver): Promise<void> {
   if (driver.espresso) {
-    if (driver.jwpProxyActive) {
+    // Instrumentation can already be running while activity or WebView setup is still pending.
+    if (driver.jwpProxyActive || driver.espresso.instProcess?.isRunning) {
       await driver.espresso.deleteSession();
     }
     (driver as {espresso: EspressoRunner | null}).espresso = null;
