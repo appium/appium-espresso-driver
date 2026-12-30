@@ -92,9 +92,7 @@ jobs:
         npm install -g "appium@$appium_ver"
         popd
       name: Install Appium Server
-    - run: |
-        npm install
-        npm install --no-save mjpeg-consumer
+    - run: npm install
       name: Install dev dependencies
     - run: npm run build:node
       name: Build tests
