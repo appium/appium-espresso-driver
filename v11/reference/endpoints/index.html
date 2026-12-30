@@ -147,7 +147,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#json-wire-protocol" class="md-skip">
+        <a href="#native-w3c-actions" class="md-skip">
           Skip to content
         </a>
       
@@ -996,6 +996,41 @@
       Table of contents
     </label>
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <!--
+  Copyright (c) 2016-2024 Martin Donath <martin.donath@squidfunk.com>
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to
+  deal in the Software without restriction, including without limitation the
+  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+  sell copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in
+  all copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+  IN THE SOFTWARE.
+-->
+
+<!-- modified from https://raw.githubusercontent.com/squidfunk/mkdocs-material/master/src/templates/partials/toc-item.html
+     for the purpose of not showing all heading objects in the TOC -->
+
+<!-- Table of contents item -->
+<li class="md-nav__item">
+  <a href="#native-w3c-actions" class="md-nav__link">
+    <span class="md-ellipsis"> Native W3C actions </span>
+  </a>
+
+  <!-- Table of contents list -->
+  
+</li>
       
         <!--
   Copyright (c) 2016-2024 Martin Donath <martin.donath@squidfunk.com>
@@ -3181,6 +3216,41 @@
 
 <!-- Table of contents item -->
 <li class="md-nav__item">
+  <a href="#native-w3c-actions" class="md-nav__link">
+    <span class="md-ellipsis"> Native W3C actions </span>
+  </a>
+
+  <!-- Table of contents list -->
+  
+</li>
+      
+        <!--
+  Copyright (c) 2016-2024 Martin Donath <martin.donath@squidfunk.com>
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to
+  deal in the Software without restriction, including without limitation the
+  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+  sell copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in
+  all copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+  IN THE SOFTWARE.
+-->
+
+<!-- modified from https://raw.githubusercontent.com/squidfunk/mkdocs-material/master/src/templates/partials/toc-item.html
+     for the purpose of not showing all heading objects in the TOC -->
+
+<!-- Table of contents item -->
+<li class="md-nav__item">
   <a href="#json-wire-protocol" class="md-nav__link">
     <span class="md-ellipsis"> JSON Wire Protocol </span>
   </a>
@@ -4538,6 +4608,42 @@ the Appium base driver, and can be found in <a href="https://appium.io/docs/en/l
 Refer to the documentation of your Appium client for how to call specific endpoints.</p>
 <p>The driver also defines several additional endpoints listed below. Please note that most of the
 driver-specific functionality is available using <a href="../execute-methods/">Execute Methods</a> instead.</p>
+<h2 id="native-w3c-actions">Native W3C actions<a class="headerlink" href="#native-w3c-actions" title="Permanent link">&para;</a></h2>
+<p><code>POST /session/:sessionId/actions</code> accepts the following shortcuts for compatibility
+with UiAutomator2. For portable <a href="https://www.w3.org/TR/webdriver2/#pointer-actions">WebDriver actions</a>,
+send both coordinates on every move and the button on every press and release.</p>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Behavior when a field is omitted</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pointerMove</code> with an element origin</td>
+<td>Each missing offset defaults to 0. Omit both to target the element center.</td>
+</tr>
+<tr>
+<td><code>pointerMove</code> with <code>origin: "pointer"</code></td>
+<td>Each missing offset defaults to 0 relative to the current pointer position.</td>
+</tr>
+<tr>
+<td><code>pointerMove</code> with <code>origin: "viewport"</code> or no origin</td>
+<td>Both <code>x</code> and <code>y</code> are required. Supply 0 explicitly for an axis at the viewport edge.</td>
+</tr>
+<tr>
+<td><code>pointerDown</code> or <code>pointerUp</code></td>
+<td>A missing <code>button</code> defaults to 0 (primary button).</td>
+</tr>
+</tbody>
+</table>
+<p>These defaults apply only to omitted fields. Explicit <code>null</code> values and numeric strings
+such as <code>"0"</code> are invalid for coordinates and buttons. Use unique string source IDs within
+each request, string key values and nonnegative integer durations in milliseconds.
+Omit optional parameters and durations instead of sending <code>null</code>. Invalid field types,
+out-of-range pointer properties and duplicate IDs return HTTP 400 (<code>invalid argument</code>)
+before any action in the request is dispatched.</p>
 <h2 id="json-wire-protocol">JSON Wire Protocol<a class="headerlink" href="#json-wire-protocol" title="Permanent link">&para;</a></h2>
 <h3 id="availableimeengines">availableIMEEngines<a class="headerlink" href="#availableimeengines" title="Permanent link">&para;</a></h3>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>GET /session/:sessionId/ime/available_engines
@@ -5556,7 +5662,7 @@ endpoint instead</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 30, 2026 18:29:21 UTC"><span class="timeago" datetime="2026-12-30T18:29:21+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 30, 2026 18:29:21 UTC">2026-12-30</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 30, 2026 22:49:25 UTC"><span class="timeago" datetime="2026-12-30T22:49:25+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 30, 2026 22:49:25 UTC">2026-12-30</span>
   </span>
 
     
