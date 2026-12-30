@@ -73,6 +73,10 @@ interface W3CActionAdapter {
 
     fun bindState(states: InputStateTable) {}
 
+    fun scroll(x: Float, y: Float, deltaX: Int, deltaY: Int, keys: KeyInputState) {
+        throw UnsupportedOperationException("Wheel input is unavailable")
+    }
+
     fun setTouchProperties(sourceId: String, properties: TouchProperties) {}
 
     /** Fails before dispatch if [elementId] is not known, without resolving its coordinates. */

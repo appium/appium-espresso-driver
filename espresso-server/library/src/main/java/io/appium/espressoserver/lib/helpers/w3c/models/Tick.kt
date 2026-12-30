@@ -36,7 +36,7 @@ class Tick : Iterator<ActionObject> {
             val type = actionObject.type
             val duration = actionObject.duration
             val subType = actionObject.subType
-            if (duration != null && (subType === InputSource.ActionType.PAUSE
+            if (duration != null && (subType === InputSource.ActionType.PAUSE || subType == InputSource.ActionType.SCROLL
                             || type === InputSourceType.POINTER && subType === InputSource.ActionType.POINTER_MOVE)) {
                 currDuration = duration
             }
@@ -53,6 +53,7 @@ class Tick : Iterator<ActionObject> {
         for (action in tickActions) {
             val state = when (action.subType) {
                 InputSource.ActionType.POINTER_MOVE -> states.getOrCreateInputState(action.id!!, action) as PointerInputState
+                InputSource.ActionType.SCROLL -> null
                 else -> continue
             }
             action.moveTarget = PointerDispatch.resolveTarget(adapter, action, state)

@@ -81,6 +81,18 @@ object ActionsProcessor {
         for (action in actionItems) {
             index++
             when (inputSource.type) {
+                InputSourceType.WHEEL -> actionObjects.add(when (action.type) {
+                    InputSource.ActionType.PAUSE -> processNullAction(action, inputSource.type, id, index)
+                    InputSource.ActionType.SCROLL -> ActionObject(id, inputSource.type, action.type, index).apply {
+                        x = action.x
+                        y = action.y
+                        origin = action.origin
+                        duration = action.duration
+                        deltaX = action.deltaX
+                        deltaY = action.deltaY
+                    }
+                    else -> throw InvalidArgumentException("Wheel sources only support pause or scroll")
+                })
                 InputSourceType.NONE -> actionObjects.add(processNullAction(action, inputSource.type, id, index))
                 InputSourceType.POINTER -> actionObjects.add(processPointerAction(action, inputSource, id, index))
                 InputSourceType.KEY -> actionObjects.add(processKeyAction(action, inputSource.type, id, index))

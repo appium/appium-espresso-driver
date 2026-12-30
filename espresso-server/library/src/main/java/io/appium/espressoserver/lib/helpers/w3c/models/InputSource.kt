@@ -36,7 +36,7 @@ class InputSource {
         get() = when (type) {
             InputSourceType.POINTER -> PointerInputState(pointerType)
             InputSourceType.KEY -> KeyInputState()
-            InputSourceType.NONE -> NullInputState
+            InputSourceType.WHEEL, InputSourceType.NONE -> NullInputState
             null -> null
         }
 
@@ -52,11 +52,15 @@ class InputSource {
         POINTER,
         @SerializedName("key")
         KEY,
+        @SerializedName("wheel")
+        WHEEL,
         @SerializedName("none")
         NONE
     }
 
     class Action {
+        var deltaX = 0
+        var deltaY = 0
         var tiltX: Int? = null
         var tiltY: Int? = null
         var altitudeAngle: Double? = null
@@ -91,6 +95,8 @@ class InputSource {
     }
 
     enum class ActionType {
+        @SerializedName("scroll")
+        SCROLL,
         @SerializedName("pause")
         PAUSE,
         @SerializedName("pointerDown")

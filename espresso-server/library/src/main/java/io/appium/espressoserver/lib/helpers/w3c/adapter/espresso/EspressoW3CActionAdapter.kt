@@ -199,4 +199,8 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
     override fun bindState(states: InputStateTable) {
         multiTouchState = states.touches
     }
+
+    override fun scroll(x: Float, y: Float, deltaX: Int, deltaY: Int, keys: KeyInputState) {
+        NativePointer.scroll(uiController, getApplicationContext(), x, y, deltaX, deltaY, keys)
+    }
 }

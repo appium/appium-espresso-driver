@@ -221,4 +221,25 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
     assert.equal(r.lastClicked, 'input_target');
     assert.equal(r.activePointers, 0);
   });
+  it('scrolls a native ScrollView in both directions from a wheel origin', async () => {
+    await driver.execute('mobile:startActivity', {appPackage: pkg, appActivity: '.view.ScrollView2'});
+
+    const view = await driver.$('//android.widget.ScrollView');
+    await view.waitForExist({timeout: 10000});
+    const origin = {'element-6066-11e4-a52e-4f735466cecf': view.elementId};
+    const scroll = (deltaY: number, duration: number) =>
+      post({
+        type: 'wheel',
+        id: 'wheel',
+        actions: [{type: 'scroll', origin, x: 0, y: 0, deltaX: 0, deltaY, duration}],
+      });
+    const layout = await control('layout');
+    const top = async () => (await driver.getElementRect(layout.elementId)).y;
+    const start = await top();
+    await scroll(160, 0);
+    await driver.waitUntil(async () => (await top()) === start - 160);
+
+    await scroll(-160, 120);
+    await driver.waitUntil(async () => (await top()) === start);
+  });
 });
