@@ -5,6 +5,8 @@ import io.appium.espressoserver.lib.helpers.w3c.adapter.W3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.BaseDispatchResult
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.InputSourceType
 import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
+import io.appium.espressoserver.lib.helpers.w3c.dispatcher.PointerDispatch
+import io.appium.espressoserver.lib.helpers.w3c.state.PointerInputState
 import java.util.*
 import java.util.concurrent.Callable
 
@@ -45,9 +47,20 @@ class Tick : Iterator<ActionObject> {
         return maxDuration
     }
 
+    // Resolve at the start of this tick, before any of its sources can change
+    // the pressed state or queue a DOWN. Earlier ticks may have moved the view.
+    internal fun prepareMoves(adapter: W3CActionAdapter, states: InputStateTable) {
+        for (action in tickActions) {
+            val state = when (action.subType) {
+                InputSource.ActionType.POINTER_MOVE -> states.getOrCreateInputState(action.id!!, action) as PointerInputState
+                else -> continue
+            }
+            action.moveTarget = PointerDispatch.resolveTarget(adapter, action, state)
+        }
+    }
+
     @Throws(AppiumException::class)
-    fun dispatchAll(adapter: W3CActionAdapter, inputStateTable: InputStateTable, tickDuration: Float): List<Callable<BaseDispatchResult>> {
-        val timeAtBeginningOfTick = System.currentTimeMillis()
+    fun dispatchAll(adapter: W3CActionAdapter, inputStateTable: InputStateTable, tickDuration: Float, timeAtBeginningOfTick: Long = adapter.tickTime()): List<Callable<BaseDispatchResult>> {
         val asyncOperations: MutableList<Callable<BaseDispatchResult>> = ArrayList()
         for (actionObject in tickActions) {
             // 2. Run algorithm with arguments source id, action object, device state and tick duration

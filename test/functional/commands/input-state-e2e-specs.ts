@@ -103,6 +103,23 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
       assert.equal(await control('input_check').getAttribute('checked'), 'true');
     });
   }
+  it('preserves a held finger when another move fails before a queued down', async () => {
+    await send(await move('input_check'), down);
+    await assert.rejects(
+      post(pointer('c', down), pointer('b', {type: 'pointerMove', x: -10, y: 20})),
+      (e: unknown) => axios.isAxiosError(e) && e.response?.data.value.error === 'move target out of bounds',
+    );
+    await send(up);
+    const r = await report();
+    assert.deepEqual(
+      r.events.map((e) => e.action),
+      ['ACTION_DOWN', 'ACTION_UP'],
+    );
+    assert.equal(r.events[0].downTime, r.events[1].downTime);
+    assert.equal(r.clicks, 1);
+    assert.equal(r.activePointers, 0);
+    assert.equal(await control('input_check').getAttribute('checked'), 'true');
+  });
   it('releases a held touch once and allows its ID to be reused', async () => {
     await send(await move('input_check'), down);
     await driver.releaseActions();
@@ -183,6 +200,25 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
     const r = await report();
     assert.equal(r.longClicks, 1);
     assert.equal(r.clicks, 0);
+    assert.equal(r.activePointers, 0);
+  });
+  it('resolves an element at its move tick after the first tap shifts it', async () => {
+    await driver.execute('mobile:startActivity', {appPackage: pkg, appActivity: '.view.GestureTiming'});
+    const target = await control('input_target');
+    await target.waitForExist({timeout: 15000});
+    const origin = {'element-6066-11e4-a52e-4f735466cecf': target.elementId};
+    await send(
+      await move('input_shift'),
+      down,
+      up,
+      {type: 'pause', duration: 500},
+      {type: 'pointerMove', origin, x: 0, y: 0, duration: 0},
+      down,
+      up,
+    );
+    const r = await report();
+    assert.equal(r.clicks, 2);
+    assert.equal(r.lastClicked, 'input_target');
     assert.equal(r.activePointers, 0);
   });
 });

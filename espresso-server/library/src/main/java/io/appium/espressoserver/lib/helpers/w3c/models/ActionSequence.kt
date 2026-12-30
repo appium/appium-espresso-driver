@@ -1,14 +1,10 @@
 package io.appium.espressoserver.lib.helpers.w3c.models
 
-import java.util.concurrent.ExecutionException
-import java.util.concurrent.ExecutorCompletionService
-import java.util.concurrent.Executors
 
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.handlers.exceptions.NotYetImplementedException
 import io.appium.espressoserver.lib.helpers.w3c.adapter.W3CActionAdapter
-import io.appium.espressoserver.lib.helpers.w3c.dispatcher.BaseDispatchResult
 import io.appium.espressoserver.lib.helpers.w3c.state.ActiveInputSources
 import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
 
@@ -27,6 +23,8 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
 
     private val ticks = arrayListOf<Tick>()
     private var tickCounter = 0
+    internal var failedBeforeInjection = false
+        private set
     private val newIds: List<String>
 
     init {
@@ -75,47 +73,45 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
      * @param inputStateTable Input states for this session
      * @throws AppiumException
      * @throws InterruptedException
-     * @throws ExecutionException
      */
-    @Throws(AppiumException::class, InterruptedException::class, ExecutionException::class)
+    @Throws(AppiumException::class, InterruptedException::class)
     fun dispatch(adapter: W3CActionAdapter, inputStateTable: InputStateTable) {
         adapter.bindState(inputStateTable)
+        val initialCount = adapter.injectionCount
         for ((tickIndex, tick) in ticks.withIndex()) {
-            val timeAtBeginningOfTick = System.currentTimeMillis()
+            val timeAtBeginningOfTick = adapter.tickTime()
             val tickDuration = tick.calculateTickDuration()
 
             // 1. Dispatch all of the events
             adapter.logger.info("Dispatching tick #${tickIndex + 1} of ${ticks.size}")
-            val callables = tick.dispatchAll(adapter, inputStateTable, tickDuration)
-            var callableCount = callables.size
-
+            try {
+                tick.prepareMoves(adapter, inputStateTable)
+            } catch (e: Exception) {
+                failedBeforeInjection = adapter.injectionCount == initialCount
+                throw e
+            }
+            var pending = tick.dispatchAll(adapter, inputStateTable, tickDuration, timeAtBeginningOfTick)
             adapter.sychronousTickActionsComplete()
 
-            // 2. Wait until the following conditions are all met:
-
-            //  2.1 Wait for any pending async operations
-            if (callables.isNotEmpty()) {
-                val executor = Executors.newCachedThreadPool()
-                val completionService = ExecutorCompletionService<BaseDispatchResult>(executor)
-                for (callable in callables) {
-                    completionService.submit(callable)
+            // Interleave all sources on the UI thread, sharing one monotonic tick clock.
+            // UiController processes the main queue while waiting for the next sample.
+            while (pending.isNotEmpty()) {
+                pending = pending.mapNotNull { sample ->
+                    val result = sample.call()
+                    result.perform()
+                    result.next
                 }
-
-                var received = 0
-                while (received < callableCount) {
-                    val resultFuture = completionService.take() //blocks if none available
-                    val dispatchResult = resultFuture.get()
-                    dispatchResult.perform()
-                    if (dispatchResult.hasNext()) {
-                        callableCount++
-                        completionService.submit(dispatchResult.next)
-                    }
-                    received++
+                if (pending.isNotEmpty()) {
+                    val elapsed = adapter.tickTime()
+                    // Give the UI queue a turn between injections, bounded by the tick deadline.
+                    val remaining = tickDuration - (elapsed - timeAtBeginningOfTick)
+                    val wait = minOf(adapter.pointerMoveIntervalDuration().toFloat(), remaining)
+                    if (wait >= 1) adapter.sleep(wait)
                 }
             }
 
             //  2.2 At least tick duration milliseconds have passed
-            val timeSinceBeginningOfTick = (System.currentTimeMillis() - timeAtBeginningOfTick).toFloat()
+            val timeSinceBeginningOfTick = (adapter.tickTime() - timeAtBeginningOfTick).toFloat()
             if (timeSinceBeginningOfTick < tickDuration) {
                 val timeToSleep = tickDuration - timeSinceBeginningOfTick
                 adapter.logger.info("Wait for tick to finish for $timeToSleep ms")

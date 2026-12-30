@@ -2,10 +2,16 @@ package io.appium.espressoserver.test.helpers.w3c.adapter
 
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.View
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.UiController
 import com.google.gson.Gson
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
+import io.appium.espressoserver.lib.handlers.exceptions.MoveTargetOutOfBoundsException
 import io.appium.espressoserver.lib.handlers.exceptions.NoSuchElementException
+import io.appium.espressoserver.lib.handlers.exceptions.StaleElementException
+import io.appium.espressoserver.lib.helpers.EspressoViewsCache
+import io.appium.espressoserver.lib.helpers.ViewState
 import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.EspressoW3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.models.Actions
 import java.util.UUID
@@ -147,6 +153,26 @@ class InputLifetimeTest {
     }
 
     @Test
+    fun badMoveBeforeInjectionPreservesHeldInputs() {
+        request("a" to "${moveTo(10, 20)}, $DOWN")
+        perform("""{"type":"key","id":"k","actions":[{"type":"keyDown","value":"z"}]}""")
+        assertThrows(MoveTargetOutOfBoundsException::class.java) {
+            request("c" to "$PAUSE, $DOWN", "b" to "${moveTo(30, 40)}, ${moveTo(-10, 20)}")
+        }
+        EspressoViewsCache.put("stale", ViewState(View(ApplicationProvider.getApplicationContext())))
+        EspressoViewsCache.clearView("stale")
+        assertThrows(StaleElementException::class.java) {
+            request("b" to MOVE_TO_UNKNOWN_ELEMENT.replace("unknown", "stale"))
+        }
+        perform("""{"type":"key","id":"b","actions":[$PAUSE]}""")
+        assertEquals(listOf(KeyEvent.ACTION_DOWN), keyActions)
+        request("a" to UP)
+        release()
+        assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), keyActions)
+        assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_UP 0@10,20"), events)
+    }
+
+    @Test
     fun rejectMalformedActionsBeforeAnyTap() {
         val invalid = listOf(
             """{"type":"POINTER_DOWN","button":0}""", """{"type":"pointerMove","x":0,"y":0,"origin":{}}""",
@@ -197,6 +223,16 @@ class InputLifetimeTest {
             "tiltX":-90,"tiltY":90,"twist":359,"tangentialPressure":-1,
             "altitudeAngle":0,"azimuthAngle":0}, $DOWN, $UP""")
         assertEquals(listOf("ACTION_DOWN 0@10,21", "ACTION_UP 0@10,21"), events)
+    }
+
+    @Test
+    fun splitDragEndsAtTheRequestedPixelAndForgetsReleasedButtons() {
+        request("a" to "${moveTo(10, 20)}, $DOWN")
+        request("a" to """{"type":"pointerMove","duration":50,"x":120,"y":20}""")
+        request("a" to UP)
+        assertEquals("ACTION_UP 0@120,20", events.last())
+        val table = io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable.getInputStateTableOfSession(sessionId)
+        assertEquals(0, table.cancelList.size)
     }
 
     @Test
