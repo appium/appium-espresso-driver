@@ -8,6 +8,7 @@ import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.handlers.exceptions.NoSuchElementException
 import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.EspressoW3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.models.Actions
+import io.appium.espressoserver.lib.helpers.w3c.models.Origin
 import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -149,12 +150,27 @@ class InputLifetimeTest {
     }
 
     @Test
+    fun relativeMovesDefaultOnlyMissingOffsetsAndButtonsToZero() {
+        request("a" to """${moveTo(10, 20)},
+            {"type":"pointerMove","origin":"pointer","x":3},
+            {"type":"pointerMove","origin":"pointer","y":-2},
+            {"type":"pointerMove","origin":"pointer"},
+            {"type":"pointerDown"}, {"type":"pointerUp"}""")
+        assertEquals(listOf("ACTION_DOWN 0@13,18", "ACTION_UP 0@13,18"), events)
+    }
+
+    @Test
     fun rejectMalformedActionsBeforeAnyTap() {
         val invalid = listOf(
             """{"type":"POINTER_DOWN","button":0}""", """{"type":"pointerMove","x":0,"y":0,"origin":{}}""",
             """{"type":"pointerMove","x":1}""", """{"type":"pointerMove","x":"1","y":0}""",
-            """{"type":"pause","duration":-1}""", """{"type":"pause","duration":1.5}""",
-            """{"type":"pause","duration":9007199254740992}""", """{"type":"pointerUp"}""",
+            """{"type":"pause","duration":null}""", """{"type":"pause","duration":-1}""", """{"type":"pause","duration":1.5}""",
+            """{"type":"pause","duration":9007199254740992}""", """{"type":"pointerUp","button":null}""",
+            """{"type":"pointerMove","origin":"viewport","y":1}""",
+            """{"type":"pointerMove","origin":"pointer","x":null}""",
+            """{"type":"pointerMove","origin":"pointer","y":"0"}""",
+            """{"type":"pointerMove","origin":{"${Origin.ELEMENT}":"unknown"},"x":"0"}""",
+            """{"type":"pointerMove","origin":null}""",
             """{"type":"pointerDown","button":0.5}""", """{"type":"pointerDown","button":"0"}"""
         )
         val invalidProperties = listOf(
@@ -180,6 +196,7 @@ class InputLifetimeTest {
     fun validatesSourceTypesAndIdsBeforeDispatch() {
         for (bad in listOf(
             """{"type":"pointer","id":1,"actions":[]}""",
+            """{"type":"pointer","id":"b","parameters":null,"actions":[]}""",
             """{"type":"POINTER","id":"b","actions":[]}""",
             """{"type":"pointer","id":"b","parameters":{"pointerType":"finger"},"actions":[]}""",
             """{"type":"none","id":"b","actions":[$DOWN]}"""

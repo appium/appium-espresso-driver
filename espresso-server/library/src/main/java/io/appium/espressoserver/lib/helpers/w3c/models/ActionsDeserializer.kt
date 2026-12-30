@@ -36,18 +36,12 @@ internal class ActionsDeserializer : JsonDeserializer<Actions> {
             item.number("duration", 0.0, 9_007_199_254_740_991.0, integer = true)
         }
         when (type) {
-            "pointerDown", "pointerUp" -> item.number("button", 0.0, Int.MAX_VALUE.toDouble(), integer = true, required = true)
+            "pointerDown", "pointerUp" -> item.number("button", 0.0, Int.MAX_VALUE.toDouble(), integer = true)
             "pointerMove" -> {
-                item.number("x", required = true)
-                item.number("y", required = true)
-                item["origin"]?.let { origin ->
-                    if (origin.isJsonObject) {
-                        origin.asJsonObject.string(Origin.ELEMENT)
-                    } else if (item.string("origin") != Origin.VIEWPORT &&
-                            origin.asString != Origin.POINTER) {
-                        invalid("origin")
-                    }
-                }
+                val viewport = item.hasViewportOrigin()
+                // Relative offsets default to zero. Absolute coordinates must be supplied.
+                item.number("x", required = viewport)
+                item.number("y", required = viewport)
             }
             "keyDown", "keyUp" -> {
                 item.string("value")
@@ -67,6 +61,19 @@ internal class ActionsDeserializer : JsonDeserializer<Actions> {
         item.number("twist", 0.0, 359.0, integer = true)
         item.number("altitudeAngle", 0.0, PI / 2)
         item.number("azimuthAngle", 0.0, 2 * PI)
+    }
+
+    private fun JsonObject.hasViewportOrigin(): Boolean {
+        val origin = get("origin") ?: return true
+        if (origin.isJsonObject) {
+            origin.asJsonObject.string(Origin.ELEMENT)
+            return false
+        }
+        return when (string("origin")) {
+            Origin.VIEWPORT -> true
+            Origin.POINTER -> false
+            else -> invalid("origin")
+        }
     }
 
     private fun JsonElement.obj(name: String) = if (isJsonObject) asJsonObject else invalid(name)
