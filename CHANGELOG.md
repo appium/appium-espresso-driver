@@ -1,3 +1,9 @@
+## [11.7.9](https://github.com/appium/appium-espresso-driver/compare/v11.7.8...v11.7.9) (2026-12-30)
+
+### Bug Fixes
+
+* validate W3C action sequences before registering input sources ([#1321](https://github.com/appium/appium-espresso-driver/issues/1321)) ([b889f84](https://github.com/appium/appium-espresso-driver/commit/b889f84b247cb0fbc0704983408b02b54f1c0b6b))
+
 ## [11.7.8](https://github.com/appium/appium-espresso-driver/compare/v11.7.7...v11.7.8) (2026-12-30)
 
 ### Bug Fixes
