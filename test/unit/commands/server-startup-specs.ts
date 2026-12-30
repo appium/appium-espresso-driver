@@ -378,6 +378,14 @@ describe('server startup commands', function () {
       assert.strictEqual(driver.jwpProxyActive, false);
     });
 
+    it('should stop running instrumentation even when proxying is inactive', async function () {
+      driver.jwpProxyActive = false;
+      driver.espresso = {deleteSession, instProcess: {isRunning: true}} as any;
+      await teardown(driver);
+      sinon.assert.calledOnce(deleteSession);
+      assert.strictEqual(driver.espresso, null);
+    });
+
     it('should drop the runner without deleting the session when proxying is inactive', async function () {
       driver.jwpProxyActive = false;
       await teardown(driver);
