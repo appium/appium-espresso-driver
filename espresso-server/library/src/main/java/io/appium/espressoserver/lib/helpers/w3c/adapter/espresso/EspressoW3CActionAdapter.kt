@@ -18,6 +18,7 @@ import io.appium.espressoserver.lib.model.EspressoElement
 import android.view.KeyEvent.ACTION_DOWN
 import android.view.KeyEvent.ACTION_UP
 import android.view.MotionEvent.ACTION_MOVE
+import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
 import android.view.MotionEvent.ACTION_POINTER_DOWN
 import android.view.MotionEvent.ACTION_POINTER_UP
 import androidx.test.core.app.ApplicationProvider.getApplicationContext
@@ -165,8 +166,9 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         uiController.loopMainThreadForAtLeast(roundedDuration)
     }
 
-    companion object {
-        // A finger can stay down until a later request
-        private val multiTouchState = MultiTouchState()
+    private var multiTouchState = MultiTouchState()
+
+    override fun bindState(states: InputStateTable) {
+        multiTouchState = states.touches
     }
 }

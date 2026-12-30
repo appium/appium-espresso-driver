@@ -141,6 +141,18 @@ class InputLifetimeTest {
         assertEquals(listOf("ACTION_DOWN 0@10,21", "ACTION_UP 0@10,21"), events)
     }
 
+    @Test
+    fun sessionContactsDoNotLeakBetweenAdapters() {
+        request("a" to "${moveTo(10,20)}, $DOWN")
+        val other = Gson().fromJson("""{"actions":[{"type":"pointer","parameters":{"pointerType":"touch"},
+            "id":"a","actions":[${moveTo(30,40)},$DOWN,$UP]}]}""", Actions::class.java)
+        other.adapter = newAdapter()
+        other.perform(UUID.randomUUID().toString())
+        request("a" to UP)
+        assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_DOWN 0@30,40",
+            "ACTION_UP 0@30,40", "ACTION_UP 0@10,20"), events)
+    }
+
     private fun moveTo(x: Int, y: Int) = """{"type": "pointerMove", "duration": 0, "x": $x, "y": $y}"""
 
     companion object {

@@ -58,6 +58,7 @@ object PointerDispatch {
                 // Dispatch implementation specific pointer up
                 dispatcherAdapter.pointerUp(button, actionObject.id!!, pointerType, x, y,
                         pointerInputState.buttons, globalKeyInputState)
+                inputStateTable.forgetRelease(actionObject)
             }
         } finally {
             dispatcherAdapter.unlockAdapter()
@@ -120,14 +121,15 @@ object PointerDispatch {
                               pointerInputState: PointerInputState,
                               inputStateTable: InputStateTable) {
         val isTouch = isTouch(pointerInputState.type)
-        if (isTouch && !pointerInputState.hasPressedButtons()) {
+        if (!pointerInputState.hasPressedButtons()) {
             return
         }
         dispatcherAdapter.pointerCancel(actionObject.id!!, actionObject.pointer!!)
         if (isTouch) {
-            inputStateTable.clearPressedTouches()
+            inputStateTable.clearPressedPointers(touchOnly = true)
         } else {
             pointerInputState.clearPressed()
+            inputStateTable.cancelList.removeAll { it.id == actionObject.id }
         }
     }
 

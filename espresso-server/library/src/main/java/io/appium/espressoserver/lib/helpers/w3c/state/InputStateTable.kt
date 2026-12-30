@@ -5,6 +5,7 @@ import io.appium.espressoserver.lib.helpers.w3c.adapter.W3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.models.ActionObject
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.InputSourceType
 import io.appium.espressoserver.lib.helpers.w3c.models.isTouch
+import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.MultiTouchState
 import java.util.*
 
 /**
@@ -13,6 +14,7 @@ import java.util.*
  * (defined in 17.1 of spec)
  */
 class InputStateTable {
+    internal val touches by lazy { MultiTouchState() }
     private val stateTable: MutableMap<String, InputState> = HashMap()
     val cancelList: MutableList<ActionObject> = ArrayList()
 
@@ -46,14 +48,23 @@ class InputStateTable {
         return stateTable.containsKey(id)
     }
 
+    internal fun forgetRelease(action: ActionObject) {
+        cancelList.removeAll { it.id == action.id && it.button == action.button && it.value == action.value }
+    }
+
     fun addActionToCancel(actionObject: ActionObject) {
+        forgetRelease(actionObject)
         cancelList.add(actionObject)
     }
 
     /** Android cancels the gesture of all fingers together. A mouse is sent as a finger. */
-    internal fun clearPressedTouches() {
+    internal fun clearPressedPointers(touchOnly: Boolean = false) {
+        cancelList.removeAll { action ->
+            val state = stateTable[action.id]
+            state is PointerInputState && (!touchOnly || isTouch(state.type))
+        }
         stateTable.values.filterIsInstance<PointerInputState>()
-                .filter { isTouch(it.type) }
+                .filter { !touchOnly || isTouch(it.type) }
                 .forEach { it.clearPressed() }
     }
 
@@ -77,14 +88,26 @@ class InputStateTable {
     @Throws(AppiumException::class)
     fun undoAll(adapter: W3CActionAdapter, timeAtBeginningOfTick: Long) {
         // 2-3: Dispatch tick actions with arguments undo actions and duration 0 in reverse order
-        cancelList.reverse()
-        for (actionObject in cancelList) {
-            actionObject.dispatch(adapter, this, 0f, timeAtBeginningOfTick)
+        adapter.bindState(this)
+        // A rejected UP must not strand the remaining keys or queued finger releases.
+        var failure: Exception? = null
+        fun attempt(release: () -> Unit) {
+            try {
+                release()
+            } catch (e: Exception) {
+                val first = failure
+                if (first == null) failure = e else first.addSuppressed(e)
+            }
         }
-        adapter.sychronousTickActionsComplete()
-
-        // Clear the cancel list now that the Undo operations are all fulfilled
+        for (action in cancelList.reversed()) {
+            attempt { action.dispatch(adapter, this, 0f, timeAtBeginningOfTick) }
+        }
+        attempt { adapter.sychronousTickActionsComplete() }
         cancelList.clear()
+        failure?.let {
+            attempt { adapter.cancelPressedTouches() }
+            throw it
+        }
     }
 
     companion object {
@@ -103,6 +126,17 @@ class InputStateTable {
                 globalInputStateTable = inputStateTables[sessionId]
             }
             return globalInputStateTable!!
+        }
+
+        /** End the Android stream without tapping, even when no activity is in the foreground. */
+        internal fun endSession(sessionId: String, createAdapter: () -> W3CActionAdapter) {
+            ActiveInputSources.reset(sessionId)
+            val state = synchronized(this) { inputStateTables.remove(sessionId) } ?: return
+            val adapter = createAdapter()
+            adapter.bindState(state)
+            adapter.cancelPressedTouches()
+            state.clearPressedPointers()
+            state.undoAll(adapter, adapter.tickTime())
         }
 
         /** Drops all input states of the session, for Release Actions. */

@@ -79,6 +79,7 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
      */
     @Throws(AppiumException::class, InterruptedException::class, ExecutionException::class)
     fun dispatch(adapter: W3CActionAdapter, inputStateTable: InputStateTable) {
+        adapter.bindState(inputStateTable)
         for ((tickIndex, tick) in ticks.withIndex()) {
             val timeAtBeginningOfTick = System.currentTimeMillis()
             val tickDuration = tick.calculateTickDuration()

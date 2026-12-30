@@ -6,10 +6,13 @@ import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.helpers.Logger
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.W3CKeyEvent
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.PointerType
+import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
 import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
 import io.appium.espressoserver.lib.helpers.w3c.state.PointerInputState
 
 interface W3CActionAdapter {
+
+    fun tickTime(): Long = System.nanoTime() / 1_000_000L
 
     val viewportWidth: Long
 
@@ -62,6 +65,8 @@ interface W3CActionAdapter {
     fun sleep(duration: Float)
 
     fun waitForUiThread()
+
+    fun bindState(states: InputStateTable) {}
 
     /** Fails before dispatch if [elementId] is not known, without resolving its coordinates. */
     @Throws(AppiumException::class)

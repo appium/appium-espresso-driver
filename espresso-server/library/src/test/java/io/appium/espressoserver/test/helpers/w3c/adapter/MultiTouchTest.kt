@@ -50,7 +50,7 @@ class MultiTouchTest {
         override fun injectString(str: String) = false
         override fun loopMainThreadUntilIdle() {}
         override fun loopMainThreadForAtLeast(millisDelay: Long) {}
-    }, elementCenters)
+    }, elementCenters).apply { bindState(io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable.getInputStateTableOfSession(sessionId)) }
 
     private fun down(finger: String, x: Int, y: Int) =
         adapter.pointerDown(0, finger, TOUCH, x.toFloat(), y.toFloat(), emptySet(), null)
