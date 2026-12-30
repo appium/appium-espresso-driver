@@ -156,12 +156,9 @@ describe('Espresso device ownership', function () {
     await owner.driver.createSession(caps);
     const clock = sandbox.useFakeTimers({toFake: ['performance']});
     owner.adb.removePortForward.callsFake(async () => {
-      clock.tick(100);
+      clock.tick(15000);
     });
-    await assert.rejects(
-      next.driver.createSession({...caps, alwaysMatch: {...caps.alwaysMatch, 'appium:deviceClaimTimeout': 100}}),
-      /Timed out after 100ms/,
-    );
+    await assert.rejects(next.driver.createSession(caps), /Timed out after 15000ms/);
     sinon.assert.notCalled(next.start);
     sinon.assert.notCalled(next.adb.removePortForward);
     assert.equal(next.driver.sessionId, null);
@@ -178,11 +175,12 @@ describe('Espresso device ownership', function () {
     });
     const first = owner.driver.createSession(caps);
     await started.promise;
+    const clock = sandbox.useFakeTimers({toFake: ['performance', 'setTimeout', 'clearTimeout']});
     try {
-      await assert.rejects(
-        next.driver.createSession({...caps, alwaysMatch: {...caps.alwaysMatch, 'appium:deviceClaimTimeout': 20}}),
-        /Timed out after 20ms/,
-      );
+      const pending = assert.rejects(next.driver.createSession(caps), /Timed out after 15000ms/);
+      await new Promise((resolve) => setImmediate(resolve));
+      await clock.tickAsync(15000);
+      await pending;
     } finally {
       resume.resolve();
     }
@@ -236,12 +234,44 @@ describe('Espresso device ownership', function () {
     sinon.assert.callOrder(owner.adb.removePortForward, next.start);
   });
 
-  it('rejects invalid claim timeouts before taking ownership', async function () {
+  it('shares 15 seconds across startup and cleanup of the previous session', async function () {
+    const owner = makeDriver();
     const next = makeDriver();
-    await assert.rejects(
-      next.driver.createSession({...caps, alwaysMatch: {...caps.alwaysMatch, 'appium:deviceClaimTimeout': -1}}),
-      /deviceClaimTimeout/,
-    );
-    sinon.assert.notCalled(next.start);
+    const started = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const cleaning = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    owner.start.callsFake(async () => {
+      started.resolve();
+      await resume.promise;
+    });
+    owner.adb.removePortForward.callsFake(async () => {
+      cleaning.resolve();
+      await finish.promise;
+    });
+    const first = owner.driver.createSession(caps);
+    await started.promise;
+    const clock = sandbox.useFakeTimers({toFake: ['performance', 'setTimeout', 'clearTimeout']});
+    let expired = false;
+    const rejected = assert.rejects(next.driver.createSession(caps), /Timed out after 15000ms/).then(() => {
+      expired = true;
+    });
+    try {
+      await new Promise((resolve) => setImmediate(resolve));
+      await clock.tickAsync(10000);
+      resume.resolve();
+      await first;
+      await cleaning.promise;
+      await clock.tickAsync(4999);
+      assert.equal(expired, false);
+      await clock.tickAsync(1);
+      assert.equal(expired, true);
+      await rejected;
+      sinon.assert.notCalled(next.start);
+    } finally {
+      resume.resolve();
+      finish.resolve();
+      await owner.driver.deleteSession();
+    }
   });
 });

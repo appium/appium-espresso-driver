@@ -583,14 +583,6 @@ List of one or more Gradle module names and their versions to include as
 }
 ```
 
-### deviceClaimTimeout
-
-| Name | Type | Default |
-| -- | -- | -- |
-| `appium:deviceClaimTimeout` | `integer` | `120000` |
-
-Maximum time in milliseconds to wait for earlier session startups and cleanup on the same device. Must be a positive integer. Excludes this session’s own startup.
-
 ### espressoServerLaunchTimeout
 
 | Name | Type | Default |

@@ -3,8 +3,7 @@ import {setImmediate as nextTurn} from 'node:timers/promises';
 import {errors} from 'appium/driver.js';
 import {AsyncLock, LockTimeoutError, withTimeout} from 'asyncbox';
 
-const DEFAULT_DEVICE_CLAIM_TIMEOUT_MS = 120000;
-const MAX_TIMER_MS = 2 ** 31 - 1;
+const DEVICE_CLAIM_TIMEOUT_MS = 15000;
 
 const startups = new AsyncLock();
 const owners = new Map<string, DeviceClaim>();
@@ -27,13 +26,10 @@ export class DeviceClaim {
   }
 
   /** Queue only the startup. A later request can replace a fully started session. */
-  async start(setup: () => Promise<void>, timeout = DEFAULT_DEVICE_CLAIM_TIMEOUT_MS): Promise<void> {
-    if (!Number.isInteger(timeout) || timeout <= 0 || timeout > MAX_TIMER_MS) {
-      throw new errors.InvalidArgumentError('appium:deviceClaimTimeout must be an integer from 1 to 2147483647 ms');
-    }
-    const deadline = performance.now() + timeout;
+  async start(setup: () => Promise<void>): Promise<void> {
+    const deadline = performance.now() + DEVICE_CLAIM_TIMEOUT_MS;
     const timedOut = new errors.SessionNotCreatedError(
-      `Timed out after ${timeout}ms waiting for device '${this.udid}' to be released`,
+      `Timed out after ${DEVICE_CLAIM_TIMEOUT_MS}ms waiting for device '${this.udid}' to be released`,
     );
     const remaining = () => {
       const ms = Math.ceil(deadline - performance.now());
@@ -58,7 +54,7 @@ export class DeviceClaim {
           owners.set(this.key, this);
           await setup();
         },
-        {timeout},
+        {timeout: DEVICE_CLAIM_TIMEOUT_MS},
       );
     } catch (err) {
       if (err instanceof LockTimeoutError && owners.get(this.key) !== this) {

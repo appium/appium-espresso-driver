@@ -285,7 +285,7 @@ export class EspressoDriver
       await claim.start(async () => {
         this.opts.systemPort = this.opts.systemPort || (await net.getFreePort({port: SYSTEM_PORT_RANGE}));
         await this.startEspressoSession();
-      }, this.opts.deviceClaimTimeout);
+      });
       return [sessionId, caps];
     } catch (e: unknown) {
       await this.deleteSession();
