@@ -24,15 +24,6 @@ fun getToolType(pointerType: InputSource.PointerType?): Int {
     }
 }
 
-/**
- * Convert [x,y] coordinates from float to long.
- *
- * Gives warning if the long values are different from the float values
- *
- * @param x X coordinate
- * @param y Y coordinate
- * @return Rounded x and y coordinates
- */
-fun toCoordinates(x: Float, y: Float): Point {
-    return Point(x.roundToInt(), y.roundToInt())
-}
+/** Keep a validated subpixel target inside the last pixel when rounding for Android. */
+fun toCoordinates(x: Float, y: Float, width: Long, height: Long): Point =
+    Point(x.roundToInt().coerceAtMost(width.toInt() - 1), y.roundToInt().coerceAtMost(height.toInt() - 1))

@@ -13,15 +13,14 @@ import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
 class MultiTouchState {
     private val touchStates: MutableMap<String, TouchState> = LinkedHashMap()
     private val pressedTouches: MutableList<TouchState> = mutableListOf()
-    private val pendingTouches: MutableList<Pair<TouchPhase, TouchState>> = mutableListOf()
     private var globalKeyInputState: KeyInputState? = null
     private var downEvent: MotionEvent? = null
 
-    fun updateTouchState(actionType: Int,
-                         sourceId: String,
-                         x: Long, y: Long,
-                         globalKeyInputState: KeyInputState?,
-                         properties: TouchProperties = TouchProperties()) {
+    fun dispatch(uiController: UiController, actionType: Int,
+                 sourceId: String,
+                 x: Long, y: Long,
+                 globalKeyInputState: KeyInputState?,
+                 properties: TouchProperties = TouchProperties()) {
         val touchState = touchStates.getOrPut(sourceId) { TouchState() }
         touchState.properties = properties
         touchState.x = x
@@ -29,44 +28,22 @@ class MultiTouchState {
 
         this.globalKeyInputState = globalKeyInputState
 
-        if (actionType == MotionEvent.ACTION_DOWN) {
-            pendingTouches.add(TouchPhase.DOWN to touchState)
-        } else if (actionType == MotionEvent.ACTION_UP) {
-            pendingTouches.add(TouchPhase.UP to touchState)
+        // Dispatch in source order, before another action can change the modifier state.
+        when (actionType) {
+            MotionEvent.ACTION_DOWN -> pointerDown(uiController, touchState)
+            MotionEvent.ACTION_UP -> pointerUp(uiController, touchState)
+            MotionEvent.ACTION_MOVE -> if (touchState in pressedTouches) pointerMove(uiController)
         }
     }
 
-    /** Only queues the cancel for [perform]. It ends the gesture of all pressed fingers, not only of this source. */
-    fun pointerCancel(sourceId: String) {
-        touchStates[sourceId]?.let { pendingTouches.add(TouchPhase.CANCEL to it) }
-    }
-
-    @Throws(AppiumException::class)
-    fun pointerMove(uiController: UiController, sourceId: String) {
-        if (touchStates[sourceId] !in pressedTouches) {
-            return
-        }
+    private fun pointerMove(uiController: UiController) {
         AndroidMotionEvent(uiController).pointerMove(
                 pressedTouches.map { it.x }, pressedTouches.map { it.y },
                 InputSource.PointerType.TOUCH, globalKeyInputState, downEvent, pressedTouches.map { it.pointerId }, pressedTouches)
     }
 
-    @Throws(AppiumException::class)
-    fun perform(uiController: UiController) {
-        val touches = pendingTouches.toList()
-        pendingTouches.clear()
-        for ((phase, touchState) in touches) {
-            when (phase) {
-                TouchPhase.DOWN -> pointerDown(uiController, touchState)
-                TouchPhase.UP -> pointerUp(uiController, touchState)
-                TouchPhase.CANCEL -> pointerCancel(uiController)
-            }
-        }
-    }
-
     /** Ends the gesture of all pressed fingers without a click. */
     fun cancelAll(uiController: UiController) {
-        pendingTouches.clear()
         cancelTouches(uiController, pressedTouches.toList())
     }
 
@@ -101,7 +78,7 @@ class MultiTouchState {
     }
 
     @Throws(AppiumException::class)
-    private fun pointerCancel(uiController: UiController) {
+    fun pointerCancel(uiController: UiController) {
         if (pressedTouches.isNotEmpty()) {
             pointerEvent(uiController, MotionEvent.ACTION_CANCEL, pressedTouches)
             pressedTouches.clear()
@@ -141,8 +118,4 @@ class MultiTouchState {
                 touches.map { it.x }, touches.map { it.y },
                 action, InputSource.PointerType.TOUCH, globalKeyInputState, downEvent, SystemClock.uptimeMillis(),
                 touches.map { it.pointerId }, actionIndex, touches)
-
-    private enum class TouchPhase {
-        DOWN, UP, CANCEL
-    }
 }
