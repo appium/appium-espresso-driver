@@ -47,10 +47,9 @@ class Actions : AppiumParams() {
         try {
             // Dispatch the actions
             actionsByTick.dispatch(adapter!!, inputStateTable)
-        } catch (e: InterruptedException) {
-            throw AppiumException(e.cause.toString())
-        } catch (e: ExecutionException) {
-            throw AppiumException(e.cause.toString())
+        } catch (e: Exception) {
+            releaseAfterError(sessionId)
+            throw if (e is InterruptedException || e is ExecutionException) AppiumException(e.cause.toString()) else e
         }
     }
 
@@ -60,6 +59,14 @@ class Actions : AppiumParams() {
      */
     @Throws(AppiumException::class)
     fun release(sessionId: String) {
+        undo(sessionId)
+        ActiveInputSources.reset(sessionId)
+        InputStateTable.reset(sessionId)
+    }
+
+    /** Lifts what is pressed. The input sources keep their types and positions. */
+    @Throws(AppiumException::class)
+    internal fun undo(sessionId: String) {
         if (adapter == null) {
             throw AppiumException("An internal server error has occurred: Failed to initialize /actions adapter")
         }
@@ -82,6 +89,19 @@ class Actions : AppiumParams() {
         } finally {
             state.undoAll(keyboard, System.currentTimeMillis())
         }
+    }
+
+    private fun releaseAfterError(sessionId: String) {
+        // Android refuses the next actions if a finger stays down
+        adapter!!.cancelPressedTouches()
+        InputStateTable.getInputStateTableOfSession(sessionId).clearPressedTouches()
+        try {
+            undo(sessionId)
+        } catch (e: Exception) {
+            adapter!!.logger.info("Could not release the actions: ${e.message}")
+        }
+        // After the release, because the release lifts the last key first
+        adapter!!.releasePressedKeys()
     }
 
     class ActionsBuilder {

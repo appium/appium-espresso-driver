@@ -42,16 +42,7 @@ class InputSource {
     // NOTE: The spec specifies that the default should be MOUSE. This is an exception
     // because the vast majority of use cases on a mobile device will use TOUCH.
     val pointerType: PointerType?
-        get() {
-            if (parameters != null) {
-                return parameters!!.pointerType
-            } else if (type == InputSourceType.POINTER) {
-                // NOTE: The spec specifies that the default should be MOUSE. This is an exception
-                // because the vast majority of use cases on a mobile device will use TOUCH.
-                return PointerType.TOUCH
-            }
-            return null
-        }
+        get() = parameters?.pointerType ?: if (type == InputSourceType.POINTER) PointerType.TOUCH else null
 
     enum class InputSourceType {
         @SerializedName("pointer")
@@ -172,4 +163,12 @@ class InputSource {
             return action
         }
     }
+}
+
+// If a 'mouse' event was provided, convert it to 'touch'
+// This is because some clients only send 'mouse' events and the assumption is that if they
+// send 'mouse' events to a device that has a touch screen, it needs to be converted
+fun isTouch(type: InputSource.PointerType?): Boolean {
+    // return type == TOUCH || (type == MOUSE && isTouchScreen); // TODO Revisit this if we wish to support MOUSE on Android
+    return type === InputSource.PointerType.TOUCH || type === InputSource.PointerType.MOUSE
 }

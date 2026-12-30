@@ -13,8 +13,8 @@ import io.appium.espressoserver.lib.helpers.Logger
 import io.appium.espressoserver.lib.helpers.w3c.adapter.BaseW3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.W3CKeyEvent
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.PointerType
+import io.appium.espressoserver.lib.helpers.w3c.models.isTouch
 import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
-import io.appium.espressoserver.lib.helpers.EspressoViewsCache
 import io.appium.espressoserver.lib.model.EspressoElement
 
 import android.view.KeyEvent.ACTION_DOWN
@@ -36,7 +36,6 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
 ) : BaseW3CActionAdapter() {
 
     private val androidKeyEvent: AndroidKeyEvent = AndroidKeyEvent(uiController)
-    private val multiTouchState = MultiTouchState()
     private val displayMetrics = getApplicationContext<Context>().resources.displayMetrics
 
     private val touchProperties = mutableMapOf<String, TouchProperties>()
@@ -64,7 +63,9 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         androidKeyEvent.keyUp(keyUpEvent)
     }
 
-    fun releasePressedKeys() = androidKeyEvent.releasePressedKeys()
+    override fun cancelPressedTouches() = multiTouchState.cancelAll(uiController)
+
+    override fun releasePressedKeys() = androidKeyEvent.releasePressedKeys()
 
     @Throws(AppiumException::class)
     override fun pointerDown(button: Int, sourceId: String, pointerType: PointerType?,
@@ -124,7 +125,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         if (isTouch(pointerType)) {
             multiTouchState.updateTouchState(ACTION_MOVE, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState, null,
                     touchProperties[sourceId] ?: TouchProperties())
-            multiTouchState.pointerMove(uiController)
+            multiTouchState.pointerMove(uiController, sourceId)
         } else {
             AndroidMotionEvent.getMotionEvent(sourceId, uiController)
                     .pointerMove(listOf(roundedCoords.x.toLong()), listOf(roundedCoords.y.toLong()), pointerType, globalKeyInputState, null)
@@ -134,7 +135,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
     @Throws(AppiumException::class)
     override fun pointerCancel(sourceId: String, pointerType: PointerType) {
         if (isTouch(pointerType)) {
-            multiTouchState.pointerCancel(uiController)
+            multiTouchState.pointerCancel(sourceId)
         } else {
             AndroidMotionEvent.getMotionEvent(sourceId, uiController).pointerCancel()
         }
@@ -150,11 +151,11 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         return keyCodeToEvent(keyValue, location)
     }
 
-    override fun validateElementOrigin(elementId: String) {
-        // Positions and staleness can change between ticks.
-        if (elementId !in elementCenters && !EspressoViewsCache.has(elementId)) {
-            throw NoSuchElementException("The element identified by '$elementId' does not exist in the cache or has expired. Try to find it again")
+    override fun requireElementExists(elementId: String?) {
+        if (elementId in elementCenters) {
+            return
         }
+        EspressoElement.requireCachedId(elementId)
     }
 
     override fun getElementCenterPoint(elementId: String?): Point {
@@ -174,5 +175,10 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
     override fun sleep(duration: Float) {
         val roundedDuration = duration.roundToLong()
         uiController.loopMainThreadForAtLeast(roundedDuration)
+    }
+
+    companion object {
+        // A finger can stay down until a later request
+        private val multiTouchState = MultiTouchState()
     }
 }

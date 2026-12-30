@@ -65,6 +65,18 @@ abstract class BaseW3CActionAdapter : W3CActionAdapter {
         // No-op by default
     }
 
+    override fun requireElementExists(elementId: String?) {
+        // No-op by default
+    }
+
+    override fun cancelPressedTouches() {
+        // No-op by default
+    }
+
+    override fun releasePressedKeys() {
+        // No-op by default
+    }
+
     companion object {
         private val reentrantLock = ReentrantLock()
     }

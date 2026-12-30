@@ -36,7 +36,7 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
                 val items = processSourceActionSequence(source, activeInputSources, inputStateTable)
                 for ((index, action) in items.withIndex()) {
                     if (action.subType == InputSource.ActionType.POINTER_MOVE && action.origin.type == Origin.ELEMENT) {
-                        action.origin.elementId?.let { actions.adapter?.validateElementOrigin(it) }
+                        actions.adapter?.requireElementExists(action.origin.elementId)
                     }
                     if (ticks.size == index) ticks.add(Tick())
                     ticks[index].addAction(action)

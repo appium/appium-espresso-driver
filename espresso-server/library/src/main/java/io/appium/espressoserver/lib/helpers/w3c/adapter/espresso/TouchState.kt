@@ -6,5 +6,5 @@ class TouchState {
     var properties = TouchProperties()
     var x: Long = 0
     var y: Long = 0
-    var sourceId: String? = null
+    var pointerId = 0
 }

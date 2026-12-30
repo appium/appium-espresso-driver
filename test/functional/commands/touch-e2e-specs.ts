@@ -8,6 +8,40 @@ import type {Browser} from 'webdriverio';
 import {APIDEMO_CAPS} from '../desired.js';
 import {initSession, deleteSession, HOST, PORT, E2E_TEST_TIMEOUT} from '../helpers/session.js';
 
+interface InputEventPointer {
+  id: number;
+  x: number;
+  y: number;
+}
+
+interface InputEventRecord {
+  action: string;
+  actionIndex: number;
+  downTime: number;
+  pointers: InputEventPointer[];
+}
+
+interface InputEventsReport {
+  revision: number;
+  activePointers: number;
+  clicks: number;
+  lastClicked: string;
+  events: InputEventRecord[];
+}
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+const APIDEMOS_PACKAGE = 'io.appium.android.apis';
+const ELEMENT_KEY = 'element-6066-11e4-a52e-4f735466cecf';
+const RECORDER_START_TIMEOUT_MS = 15000;
+const REPORT_TIMEOUT_MS = 10000;
+const DRAG_DURATION_MS = 50;
+const OUT_OF_BOUNDS_OFFSET = 1000;
+const COORD_TOLERANCE_PX = 1;
+
 describe('touch actions -', {timeout: E2E_TEST_TIMEOUT}, function () {
   let driver: Browser;
   let sessionId: string;
@@ -22,36 +56,43 @@ describe('touch actions -', {timeout: E2E_TEST_TIMEOUT}, function () {
 
   async function startListActivity() {
     await driver.execute('mobile:startActivity', {
-      appPackage: 'io.appium.android.apis',
+      appPackage: APIDEMOS_PACKAGE,
       appActivity: '.view.List5',
     });
   }
 
   async function startFingerPaintActivity() {
     await driver.execute('mobile:startActivity', {
-      appPackage: 'io.appium.android.apis',
+      appPackage: APIDEMOS_PACKAGE,
       appActivity: '.graphics.FingerPaint',
     });
   }
 
   async function startSplitTouchActivity() {
     await driver.execute('mobile:startActivity', {
-      appPackage: 'io.appium.android.apis',
+      appPackage: APIDEMOS_PACKAGE,
       appActivity: '.view.SplitTouchView',
     });
   }
 
   async function startDragAndDropActivity() {
     await driver.execute('mobile:startActivity', {
-      appPackage: 'io.appium.android.apis',
+      appPackage: APIDEMOS_PACKAGE,
       appActivity: '.view.DragAndDropDemo',
     });
   }
 
   async function startTextSwitcherActivity() {
     await driver.execute('mobile:startActivity', {
-      appPackage: 'io.appium.android.apis',
+      appPackage: APIDEMOS_PACKAGE,
       appActivity: '.view.TextSwitcher1',
+    });
+  }
+
+  async function startInputEventsActivity() {
+    await driver.execute('mobile:startActivity', {
+      appPackage: APIDEMOS_PACKAGE,
+      appActivity: '.view.InputEvents',
     });
   }
 
@@ -253,6 +294,351 @@ describe('touch actions -', {timeout: E2E_TEST_TIMEOUT}, function () {
       await performTouchAction(touchActions);
 
       assert.ok(await driver.$("//*[@text='1']"));
+    });
+  });
+
+  describe('input event recorder', function () {
+    const DOWN = {type: 'pointerDown', button: 0} as const;
+    const UP = {type: 'pointerUp', button: 0} as const;
+    const CANCEL = {type: 'pointerCancel'} as const;
+    const PAUSE = {type: 'pause', duration: 0} as const;
+
+    let lastRevision = 0;
+    let check: Point;
+    let pad: Point;
+    let padDrag: {start: Point; end: Point};
+    let outOfBounds: Point;
+
+    const getControl = (name: string) => driver.$(`id=${APIDEMOS_PACKAGE}:id/${name}`);
+    const buildTouchSource = (id: string, actions: Record<string, unknown>[]) => ({
+      type: 'pointer',
+      id,
+      parameters: {pointerType: 'touch'},
+      actions,
+    });
+    const moveTo = (x: number, y: number, extra: Record<string, unknown> = {}) => ({
+      type: 'pointerMove',
+      duration: 0,
+      origin: 'viewport',
+      x,
+      y,
+      ...extra,
+    });
+
+    async function readSnapshot(): Promise<InputEventsReport> {
+      return JSON.parse(await getControl('event_history').getText()) as InputEventsReport;
+    }
+
+    async function postActions(actions: Record<string, unknown>[]): Promise<void> {
+      // Bypass WebdriverIO's automatic retries on HTTP 500 so each failing request runs once.
+      await axios.post(`http://${HOST}:${PORT}/session/${sessionId}/actions`, {actions});
+    }
+
+    async function updateReport(button: 'input_read' | 'input_reset'): Promise<InputEventsReport> {
+      const previousRevision = lastRevision;
+      await getControl(button).click();
+      const report = await driver.waitUntil(
+        async () => {
+          const current = await readSnapshot();
+          return current.revision > previousRevision ? current : false;
+        },
+        {
+          timeout: REPORT_TIMEOUT_MS,
+          timeoutMsg: `InputEvents revision did not advance after clicking ${button}`,
+        },
+      );
+      lastRevision = report.revision;
+      return report;
+    }
+
+    async function getControlRect(name: string) {
+      const el = await getControl(name);
+      return await driver.getElementRect(await el.elementId);
+    }
+
+    async function getControlCenter(name: string): Promise<Point> {
+      const rect = await getControlRect(name);
+      return {
+        x: Math.floor(rect.x + rect.width / 2),
+        y: Math.floor(rect.y + rect.height / 2),
+      };
+    }
+
+    async function getPadDragPoints(): Promise<{start: Point; end: Point}> {
+      const rect = await getControlRect('input_pad');
+      const y = Math.floor(rect.y + rect.height / 2);
+      return {
+        start: {x: Math.floor(rect.x + rect.width / 4), y},
+        end: {x: Math.floor(rect.x + (rect.width * 3) / 4), y},
+      };
+    }
+
+    before(async function () {
+      await startInputEventsActivity();
+      const initial = await driver.waitUntil(
+        async () => {
+          const report = await readSnapshot();
+          return report.revision >= 1 ? report : false;
+        },
+        {
+          timeout: RECORDER_START_TIMEOUT_MS,
+          timeoutMsg: 'InputEvents recorder did not publish its initial snapshot',
+        },
+      );
+      lastRevision = initial.revision;
+      check = await getControlCenter('input_check');
+      pad = await getControlCenter('input_pad');
+      padDrag = await getPadDragPoints();
+      const win = await driver.getWindowRect();
+      outOfBounds = {x: win.width + OUT_OF_BOUNDS_OFFSET, y: win.height + OUT_OF_BOUNDS_OFFSET};
+    });
+
+    beforeEach(async function () {
+      await driver.releaseActions();
+      const report = await updateReport('input_reset');
+      assert.strictEqual(report.events.length, 0);
+      assert.strictEqual(report.activePointers, 0);
+    });
+
+    after(async function () {
+      await driver.releaseActions();
+    });
+
+    it('should tap with two fingers sequentially without re-pressing the first', async function () {
+      await driver.performActions([
+        buildTouchSource('a', [moveTo(check.x, check.y), DOWN, UP]),
+        buildTouchSource('b', [PAUSE, PAUSE, PAUSE, moveTo(pad.x, pad.y), DOWN, UP]),
+      ]);
+
+      const report = await updateReport('input_read');
+      assert.deepStrictEqual(
+        report.events.map((e) => e.action),
+        ['ACTION_DOWN', 'ACTION_UP', 'ACTION_DOWN', 'ACTION_UP'],
+      );
+      assert.ok(report.events.every((e) => e.pointers.length === 1));
+      assert.strictEqual(report.clicks, 2);
+      assert.strictEqual(report.activePointers, 0);
+      assert.strictEqual(report.lastClicked, 'input_pad');
+      assert.strictEqual(await getControl('input_check').getAttribute('checked'), 'true');
+    });
+
+    it('should keep a second finger active when the first lifts and continue dragging', async function () {
+      const {start: padStart, end: padEnd} = padDrag;
+
+      await driver.performActions([
+        buildTouchSource('a', [moveTo(check.x, check.y), DOWN, UP]),
+        buildTouchSource('b', [
+          moveTo(padStart.x, padStart.y),
+          DOWN,
+          PAUSE,
+          moveTo(padEnd.x, padEnd.y, {duration: DRAG_DURATION_MS}),
+          UP,
+        ]),
+      ]);
+
+      const report = await updateReport('input_read');
+      const {events} = report;
+      assert.ok(events.length >= 5, `Expected at least 5 events, got ${events.length}`);
+      assert.deepStrictEqual(
+        events.slice(0, 3).map((e) => e.action),
+        ['ACTION_DOWN', 'ACTION_POINTER_DOWN', 'ACTION_POINTER_UP'],
+      );
+      assert.strictEqual(events[1].actionIndex, 1);
+      assert.strictEqual(events[2].actionIndex, 0);
+      assert.strictEqual(events[events.length - 1].action, 'ACTION_UP');
+
+      const middleEvents = events.slice(3, -1);
+      assert.ok(middleEvents.every((e) => e.action === 'ACTION_MOVE'));
+
+      const secondPointerId = events[1].pointers[events[1].actionIndex].id;
+      for (const event of [...middleEvents, events[events.length - 1]]) {
+        assert.strictEqual(event.pointers.length, 1);
+        assert.strictEqual(event.pointers[0].id, secondPointerId);
+      }
+      assert.ok(events.every((e) => e.downTime === events[0].downTime));
+      assert.ok(Math.abs(events[events.length - 1].pointers[0].x - padEnd.x) <= COORD_TOLERANCE_PX);
+      assert.ok(Math.abs(events[events.length - 1].pointers[0].y - padEnd.y) <= COORD_TOLERANCE_PX);
+      assert.strictEqual(report.activePointers, 0);
+      assert.strictEqual(await getControl('input_check').getAttribute('checked'), 'true');
+    });
+
+    it('should keep a held finger active while another taps across separate requests', async function () {
+      await driver.performActions([buildTouchSource('a', [moveTo(check.x, check.y), DOWN])]);
+      await driver.performActions([buildTouchSource('b', [moveTo(pad.x, pad.y), DOWN, UP])]);
+      await driver.performActions([buildTouchSource('a', [UP])]);
+
+      const report = await updateReport('input_read');
+      assert.deepStrictEqual(
+        report.events.map((e) => e.action),
+        ['ACTION_DOWN', 'ACTION_POINTER_DOWN', 'ACTION_POINTER_UP', 'ACTION_UP'],
+      );
+      assert.strictEqual(report.events[1].actionIndex, 1);
+      assert.strictEqual(report.events[2].actionIndex, 1);
+      assert.ok(report.events.every((e) => e.downTime === report.events[0].downTime));
+      assert.strictEqual(report.clicks, 2);
+      assert.strictEqual(report.lastClicked, 'input_check');
+      assert.strictEqual(report.activePointers, 0);
+      assert.strictEqual(await getControl('input_check').getAttribute('checked'), 'true');
+    });
+
+    it('should preserve touch state across separate requests for a split drag', async function () {
+      const {start: padStart, end: padEnd} = padDrag;
+
+      await driver.performActions([buildTouchSource('a', [moveTo(padStart.x, padStart.y), DOWN])]);
+      await driver.performActions([buildTouchSource('a', [moveTo(padEnd.x, padEnd.y, {duration: DRAG_DURATION_MS})])]);
+      await driver.performActions([buildTouchSource('a', [UP])]);
+
+      const report = await updateReport('input_read');
+      const {events} = report;
+      assert.ok(events.length >= 3, `Expected at least 3 events, got ${events.length}`);
+      assert.strictEqual(events[0].action, 'ACTION_DOWN');
+      assert.strictEqual(events[events.length - 1].action, 'ACTION_UP');
+      const moves = events.slice(1, -1);
+      assert.ok(moves.every((e) => e.action === 'ACTION_MOVE'));
+      assert.ok(events.every((e) => e.downTime === events[0].downTime));
+      assert.ok(events.every((e) => e.pointers.length === 1 && e.pointers[0].id === events[0].pointers[0].id));
+      assert.ok(Math.abs(events[events.length - 1].pointers[0].x - padEnd.x) <= COORD_TOLERANCE_PX);
+      assert.ok(Math.abs(events[events.length - 1].pointers[0].y - padEnd.y) <= COORD_TOLERANCE_PX);
+      assert.strictEqual(report.activePointers, 0);
+    });
+
+    it('should release held fingers and reset source state on DELETE /actions', async function () {
+      await driver.performActions([
+        buildTouchSource('a', [moveTo(check.x, check.y), DOWN]),
+        buildTouchSource('b', [moveTo(pad.x, pad.y), DOWN]),
+      ]);
+      await driver.releaseActions();
+      // A repeat release with no active inputs must be a no-op.
+      await driver.releaseActions();
+
+      const releaseReport = await updateReport('input_read');
+      assert.deepStrictEqual(
+        releaseReport.events.map((e) => e.action),
+        ['ACTION_DOWN', 'ACTION_POINTER_DOWN', 'ACTION_POINTER_UP', 'ACTION_UP'],
+      );
+      assert.strictEqual(releaseReport.events[2].actionIndex, 1);
+      assert.ok(releaseReport.events.every((e) => e.downTime === releaseReport.events[0].downTime));
+      assert.strictEqual(releaseReport.activePointers, 0);
+      assert.strictEqual(releaseReport.clicks, 2);
+      assert.strictEqual(await getControl('input_check').getAttribute('checked'), 'true');
+
+      await updateReport('input_reset');
+
+      // After release, source id 'a' can switch types and 'b' starts from (0, 0).
+      await driver.performActions([{type: 'key', id: 'a', actions: [PAUSE]}]);
+      await driver.performActions([buildTouchSource('b', [moveTo(check.x, check.y, {origin: 'pointer'}), DOWN, UP])]);
+
+      const reuseReport = await updateReport('input_read');
+      assert.deepStrictEqual(
+        reuseReport.events.map((e) => e.action),
+        ['ACTION_DOWN', 'ACTION_UP'],
+      );
+      assert.ok(Math.abs(reuseReport.events[0].pointers[0].x - check.x) <= COORD_TOLERANCE_PX);
+      assert.ok(Math.abs(reuseReport.events[0].pointers[0].y - check.y) <= COORD_TOLERANCE_PX);
+      assert.strictEqual(reuseReport.clicks, 1);
+      assert.strictEqual(reuseReport.lastClicked, 'input_check');
+      assert.strictEqual(await getControl('input_check').getAttribute('checked'), 'true');
+    });
+
+    it('should clear all pressed fingers on pointerCancel so another finger can tap', async function () {
+      await driver.performActions([
+        buildTouchSource('a', [moveTo(check.x, check.y), DOWN]),
+        buildTouchSource('b', [moveTo(pad.x, pad.y), DOWN]),
+      ]);
+      await driver.performActions([buildTouchSource('a', [CANCEL])]);
+      await driver.performActions([buildTouchSource('b', [moveTo(check.x, check.y), DOWN, UP])]);
+      await driver.performActions([buildTouchSource('b', [moveTo(check.x, check.y), DOWN, UP])]);
+
+      const report = await updateReport('input_read');
+      assert.deepStrictEqual(
+        report.events.map((e) => e.action),
+        ['ACTION_DOWN', 'ACTION_POINTER_DOWN', 'ACTION_CANCEL', 'ACTION_DOWN', 'ACTION_UP', 'ACTION_DOWN', 'ACTION_UP'],
+      );
+      assert.strictEqual(report.events[2].pointers.length, 2);
+      assert.strictEqual(report.clicks, 2);
+      assert.strictEqual(report.lastClicked, 'input_check');
+      assert.strictEqual(report.activePointers, 0);
+    });
+
+    it('should ignore pointerCancel from an idle source', async function () {
+      await driver.performActions([buildTouchSource('a', [moveTo(check.x, check.y), DOWN])]);
+      await driver.performActions([buildTouchSource('c', [CANCEL])]);
+      await driver.performActions([buildTouchSource('a', [UP])]);
+
+      const report = await updateReport('input_read');
+      assert.deepStrictEqual(
+        report.events.map((e) => e.action),
+        ['ACTION_DOWN', 'ACTION_UP'],
+      );
+      assert.strictEqual(report.clicks, 1);
+      assert.strictEqual(report.lastClicked, 'input_check');
+      assert.strictEqual(report.activePointers, 0);
+      assert.strictEqual(await getControl('input_check').getAttribute('checked'), 'true');
+    });
+
+    it('should cancel a pressed finger on an out-of-bounds move without clicking', async function () {
+      await assert.rejects(
+        postActions([buildTouchSource('a', [moveTo(check.x, check.y), DOWN, moveTo(outOfBounds.x, outOfBounds.y)])]),
+        (err: any) => err.response?.data?.value?.error === 'move target out of bounds',
+      );
+
+      const failReport = await updateReport('input_read');
+      assert.deepStrictEqual(
+        failReport.events.map((e) => e.action),
+        ['ACTION_DOWN', 'ACTION_CANCEL'],
+      );
+      assert.strictEqual(failReport.clicks, 0);
+      assert.strictEqual(failReport.activePointers, 0);
+      assert.strictEqual(await getControl('input_check').getAttribute('checked'), 'false');
+
+      await driver.performActions([buildTouchSource('a', [moveTo(check.x, check.y), DOWN, UP])]);
+
+      const recoverReport = await updateReport('input_read');
+      assert.deepStrictEqual(
+        recoverReport.events.map((e) => e.action),
+        ['ACTION_DOWN', 'ACTION_CANCEL', 'ACTION_DOWN', 'ACTION_UP'],
+      );
+      assert.strictEqual(recoverReport.clicks, 1);
+      assert.strictEqual(recoverReport.lastClicked, 'input_check');
+      assert.strictEqual(await getControl('input_check').getAttribute('checked'), 'true');
+    });
+
+    it('should keep a held finger down when another source targets an unknown element', async function () {
+      await driver.performActions([buildTouchSource('a', [moveTo(check.x, check.y), DOWN])]);
+      await assert.rejects(
+        postActions([buildTouchSource('b', [moveTo(0, 0, {origin: {[ELEMENT_KEY]: 'unknown'}})])]),
+        // Espresso server throws java.util.NoSuchElementException, mapped to 'unknown error'
+        (err: any) => err.response?.data?.value?.error === 'unknown error',
+      );
+      await driver.performActions([buildTouchSource('a', [moveTo(check.x + 1, check.y), UP])]);
+
+      const report = await updateReport('input_read');
+      assert.deepStrictEqual(
+        report.events.map((e) => e.action),
+        ['ACTION_DOWN', 'ACTION_MOVE', 'ACTION_UP'],
+      );
+      assert.strictEqual(report.clicks, 1);
+      assert.strictEqual(report.lastClicked, 'input_check');
+      assert.strictEqual(report.activePointers, 0);
+      assert.strictEqual(await getControl('input_check').getAttribute('checked'), 'true');
+    });
+
+    it('should keep a pressed finger down when a later request is rejected before dispatch', async function () {
+      await driver.performActions([buildTouchSource('a', [moveTo(check.x, check.y), DOWN])]);
+      await assert.rejects(driver.performActions([buildTouchSource('a', [{type: 'pointerDown', button: -1}])]), {
+        name: 'invalid argument',
+      });
+      await driver.performActions([buildTouchSource('a', [moveTo(check.x + 1, check.y), UP])]);
+
+      const report = await updateReport('input_read');
+      assert.deepStrictEqual(
+        report.events.map((e) => e.action),
+        ['ACTION_DOWN', 'ACTION_MOVE', 'ACTION_UP'],
+      );
+      assert.strictEqual(report.clicks, 1);
+      assert.strictEqual(report.lastClicked, 'input_check');
+      assert.strictEqual(report.activePointers, 0);
+      assert.strictEqual(await getControl('input_check').getAttribute('checked'), 'true');
     });
   });
 });

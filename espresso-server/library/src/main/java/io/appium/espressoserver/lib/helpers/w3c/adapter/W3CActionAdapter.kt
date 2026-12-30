@@ -67,11 +67,19 @@ interface W3CActionAdapter {
 
     fun setTouchProperties(sourceId: String, properties: TouchProperties) {}
 
-    fun validateElementOrigin(elementId: String) {}
+    /** Fails before dispatch if [elementId] is not known, without resolving its coordinates. */
+    @Throws(AppiumException::class)
+    fun requireElementExists(elementId: String?)
 
     @Throws(AppiumException::class)
     fun getElementCenterPoint(elementId: String?): Point
 
     @Throws(AppiumException::class)
     fun sychronousTickActionsComplete()
+
+    /** Cancels the fingers that are still down, because lifting them can click a control. */
+    fun cancelPressedTouches()
+
+    /** Lifts the keys that are still down after a failed request. */
+    fun releasePressedKeys()
 }
