@@ -196,7 +196,7 @@ class InputLifetimeTest {
             """{"type":"pointerMove","origin":"pointer","x":null}""",
             """{"type":"pointerMove","origin":"pointer","y":"0"}""",
             """{"type":"pointerMove","origin":{"${Origin.ELEMENT}":"unknown"},"x":"0"}""",
-            """{"type":"pointerMove","origin":null}""",
+            """{"type":"pointerMove","origin":null,"x":0,"y":0}""",
             """{"type":"pointerDown","button":0.5}""", """{"type":"pointerDown","button":"0"}"""
         )
         val invalidProperties = listOf(

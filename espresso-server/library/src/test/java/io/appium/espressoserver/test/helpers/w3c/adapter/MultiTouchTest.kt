@@ -50,7 +50,7 @@ class MultiTouchTest {
         override fun injectString(str: String) = false
         override fun loopMainThreadUntilIdle() {}
         override fun loopMainThreadForAtLeast(millisDelay: Long) {}
-    }, elementCenters).apply { bindState(io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable.getInputStateTableOfSession(sessionId)) }
+    }, elementCenters)
 
     private fun down(finger: String, x: Int, y: Int) =
         adapter.pointerDown(0, finger, TOUCH, x.toFloat(), y.toFloat(), emptySet(), null)
@@ -62,6 +62,8 @@ class MultiTouchTest {
         adapter.pointerMove(finger, TOUCH, 0f, 0f, x.toFloat(), y.toFloat(), emptySet(), null)
 
     private fun tick(vararg actions: () -> Unit) {
+        // Direct adapter calls bypass the session binding in ActionSequence.dispatch.
+        adapter.bindState(InputStateTable.getInputStateTableOfSession(sessionId))
         actions.forEach { it() }
     }
 
@@ -299,6 +301,34 @@ class MultiTouchTest {
             "ACTION_DOWN 0@10,20",
             "ACTION_MOVE 0@30,40",
             "ACTION_UP 0@30,40",
+        ), events)
+    }
+
+    @Test
+    fun `a rejected release cancels the contact and frees its source id`() {
+        request("a" to "${moveTo(10, 20)}, $DOWN")
+        isRefused = { it.actionMasked == MotionEvent.ACTION_UP }
+        assertThrows(AppiumException::class.java) { release() }
+        release()
+        perform("""{"type":"none","id":"a","actions":[$PAUSE]}""")
+
+        assertEquals(listOf(
+            "ACTION_DOWN 0@10,20",
+            "ACTION_UP 0@10,20",
+            "ACTION_CANCEL 0@10,20",
+        ), events)
+    }
+
+    @Test
+    fun `ending a session cancels all held fingers once without lifting them`() {
+        request("a" to "${moveTo(10, 20)}, $DOWN", "b" to "${moveTo(30, 40)}, $DOWN")
+        InputStateTable.endSession(sessionId) { newAdapter() }
+        InputStateTable.endSession(sessionId) { error("Session state was recreated") }
+
+        assertEquals(listOf(
+            "ACTION_DOWN 0@10,20",
+            "ACTION_POINTER_DOWN(1) 0@10,20 1@30,40",
+            "ACTION_CANCEL 0@10,20 1@30,40",
         ), events)
     }
 
