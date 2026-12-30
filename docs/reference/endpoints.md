@@ -478,7 +478,7 @@ specified duration. The call is blocking.
 
 |Name|Type|Description|
 |--|--|--|
-|`seconds`|`float`|Number of seconds after which to restore the app to foreground. If set to `0` or a negative value, automatic restoration is skipped.|
+|`seconds`|`float`|Number of seconds after which to restore the app to foreground. If set to a negative value, automatic restoration is skipped. If set to `0`, the app is restored immediately.|
 
 #### Response
 
