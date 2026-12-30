@@ -25,7 +25,10 @@ send both coordinates on every move and the button on every press and release.
 These defaults apply only to omitted fields. Explicit `null` values and numeric strings
 such as `"0"` are invalid for coordinates and buttons. Use unique string source IDs within
 each request, string key values and nonnegative integer durations in milliseconds.
-Omit optional parameters and durations instead of sending `null`. Invalid field types,
+For pointer sources, the [driver preserves explicit pen input](../guides/actions.md#pointer-input-through-appium)
+and replaces all other `parameters` with `{"pointerType":"touch"}` before validation.
+This includes `parameters: null` and unknown pointer types. Omit unused optional fields.
+The server validates the resulting request. Invalid field types,
 out-of-range pointer properties and duplicate IDs return HTTP 400 (`invalid argument`)
 before any action in the request is dispatched.
 
@@ -478,7 +481,7 @@ specified duration. The call is blocking.
 
 |Name|Type|Description|
 |--|--|--|
-|`seconds`|`float`|Number of seconds after which to restore the app to foreground. If set to `0` or a negative value, automatic restoration is skipped.|
+|`seconds`|`float`|Number of seconds after which to restore the app to foreground. If set to a negative value, automatic restoration is skipped. If set to `0`, the app is restored immediately.|
 
 #### Response
 
