@@ -335,6 +335,19 @@ class InputLifetimeTest {
     }
 
     @Test
+    fun releasePreservesPenAxesAndClearsBarrelButton() {
+        perform("""{"type":"pointer","id":"pen","parameters":{"pointerType":"pen"},"actions":[
+            ${moveTo(20, 30)}, {"type":"pointerDown","button":2,"pressure":0.25,"tiltX":45}]}""")
+        release()
+        val up = motion.last()
+        assertEquals(MotionEvent.ACTION_UP, up.action)
+        assertEquals(MotionEvent.TOOL_TYPE_STYLUS, up.getToolType(0))
+        assertEquals(0, up.buttonState)
+        assertEquals(0.25f, up.pressure, 0.001f)
+        assertEquals(0.785f, up.getAxisValue(MotionEvent.AXIS_TILT), 0.001f)
+    }
+
+    @Test
     fun penKeepsTiltAndPressureUntilCancelled() {
         perform("""{"type":"pointer","id":"pen","parameters":{"pointerType":"pen"},"actions":[
             ${moveTo(20, 30)}, {"type":"pointerDown","button":0,"pressure":0.25,"tiltX":45},
