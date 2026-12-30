@@ -73,6 +73,15 @@ class InputLifetimeTest {
     }
 
     @Test
+    fun releaseUsesDownPropertiesAtTheCurrentPosition() {
+        val down = """{"type":"pointerDown","button":0,"pressure":0.5,"size":0.25}"""
+        request("a" to "${moveTo(10, 20)}, $down, ${moveTo(30, 40)}")
+        release()
+        assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_MOVE 0@30,40", "ACTION_UP 0@30,40"), events)
+        assertEquals(listOf(0.5f to 0.25f, 1f to 1f, 0.5f to 0.25f), contacts)
+    }
+
+    @Test
     fun secondButtonMustNotLiftFirst() {
         val down = """{"type":"pointerDown","button":0,"pressure":0.5,"size":0.25}"""
         val move = """{"type":"pointerMove","x":20,"y":40,"duration":0,"pressure":0.75,"size":0.5}"""

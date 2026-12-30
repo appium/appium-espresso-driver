@@ -185,7 +185,7 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
     assert.equal(await control('input_check').getAttribute('checked'), 'true');
   });
   it('releases a held touch once and allows its ID to be reused', async () => {
-    await send(await move('input_check'), down);
+    await send(await move('input_check'), {...down, pressure: 0.5, size: 0.25});
     await driver.releaseActions();
     await driver.releaseActions();
     await post({type: 'none', id: 'finger', actions: [{type: 'pause', duration: 0}]});
@@ -195,6 +195,10 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
       ['ACTION_DOWN', 'ACTION_UP'],
     );
     assert.equal(r.events[0].downTime, r.events[1].downTime);
+    for (const {pointers} of r.events) {
+      assert.equal(pointers[0].pressure, 0.5);
+      assert.equal(pointers[0].size, 0.25);
+    }
     assert.equal(r.clicks, 1);
     assert.equal(r.activePointers, 0);
     assert.equal(await control('input_check').getAttribute('checked'), 'true');
