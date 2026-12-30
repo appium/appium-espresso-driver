@@ -37,7 +37,12 @@ internal class NativePointer(private val type: PointerType) {
             pressure = if (hover) 0f else properties.pressure
             if (pen) setPenAxes(properties)
         }
-        val mask = buttons.fold(0) { bits, button -> bits or buttonMask(button, pen) }
+        val mask = if (pen) {
+            // Android reports tip contact through the action, not a button bit.
+            if (PEN_BARREL_BUTTON in buttons) MotionEvent.BUTTON_STYLUS_PRIMARY else 0
+        } else {
+            buttons.fold(0) { bits, button -> bits or mouseButtonMask(button) }
+        }
         this.x = x
         this.y = y
         if (action == MotionEvent.ACTION_DOWN) downTime = time
@@ -50,10 +55,10 @@ internal class NativePointer(private val type: PointerType) {
         if (downTime != null) send(controller, MotionEvent.ACTION_CANCEL, x, y, emptySet(), null, TouchProperties(0f))
     }
 
-    private fun buttonMask(button: Int, pen: Boolean): Int = when (button) {
-        0 -> if (pen) 0 else MotionEvent.BUTTON_PRIMARY
-        1 -> if (pen) MotionEvent.BUTTON_STYLUS_SECONDARY else MotionEvent.BUTTON_TERTIARY
-        2 -> if (pen) MotionEvent.BUTTON_STYLUS_PRIMARY else MotionEvent.BUTTON_SECONDARY
+    private fun mouseButtonMask(button: Int): Int = when (button) {
+        0 -> MotionEvent.BUTTON_PRIMARY
+        1 -> MotionEvent.BUTTON_TERTIARY
+        2 -> MotionEvent.BUTTON_SECONDARY
         3 -> MotionEvent.BUTTON_BACK
         4 -> MotionEvent.BUTTON_FORWARD
         else -> 0
@@ -72,6 +77,8 @@ internal class NativePointer(private val type: PointerType) {
     }
 
     companion object {
+        private const val PEN_BARREL_BUTTON = 2
+
         fun scroll(controller: UiController, context: Context, x: Float, y: Float,
                    dx: Int, dy: Int, keys: KeyInputState) {
             val config = ViewConfiguration.get(context)

@@ -276,12 +276,24 @@ class InputLifetimeTest {
     }
 
     @Test
+    fun onlyThePenBarrelButtonSetsAStylusBit() {
+        for (button in listOf(1, 2, 3, 4)) {
+            perform("""{"type":"pointer","id":"pen","parameters":{"pointerType":"pen"},"actions":[
+                ${moveTo(20, 30)}, {"type":"pointerDown","button":$button},
+                ${moveTo(30, 40)}, {"type":"pointerUp","button":$button}]}""")
+            val expected = if (button == 2) MotionEvent.BUTTON_STYLUS_PRIMARY else 0
+            assertEquals(listOf(0, expected, expected, 0), motion.takeLast(4).map { it.buttonState })
+        }
+    }
+
+    @Test
     fun penKeepsTiltAndPressureUntilCancelled() {
         perform("""{"type":"pointer","id":"pen","parameters":{"pointerType":"pen"},"actions":[
             ${moveTo(20, 30)}, {"type":"pointerDown","button":0,"pressure":0.25,"tiltX":45},
             {"type":"pointerMove","x":30,"y":40,"altitudeAngle":0.5,"azimuthAngle":0},
             {"type":"pointerCancel"}]}""")
         assertEquals(listOf(7, 0, 2, 3), motion.map { it.action })
+        assertEquals(listOf(0, 0, 0, 0), motion.map { it.buttonState })
         val down = motion[1]
         assertEquals(android.view.InputDevice.SOURCE_STYLUS, down.source)
         assertEquals(MotionEvent.TOOL_TYPE_STYLUS, down.getToolType(0))

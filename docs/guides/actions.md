@@ -6,6 +6,12 @@ Use [WebDriver Actions](https://www.w3.org/TR/webdriver2/#actions) to send input
 
 For stylus input, send `parameters.pointerType: "pen"` with the same source ID in every request, including the release. Clients that previously used `pen` to simulate a finger should send `touch` instead.
 
+Use `button: 0` for the pen tip. Android reports contact through the motion action
+and leaves `buttonState` at zero. Use `button: 2` for the barrel button. While held,
+it sets [`BUTTON_STYLUS_PRIMARY`](https://developer.android.com/reference/android/view/MotionEvent#BUTTON_STYLUS_PRIMARY)
+(32). Use the same [button number](https://www.w3.org/TR/pointerevents/#the-button-property)
+for `pointerDown` and `pointerUp`.
+
 The Espresso driver treats omitted pointer types, `touch` and `mouse` as finger input. This keeps touch gestures working for clients that send `mouse` by default. The driver preserves the source ID and action sequence, including pressure and duration. Key, wheel and pause sources pass through unchanged.
 
 A second button on a touch source does not create another contact. The last button release ends the contact. Android cancels all contacts in the same touch stream together.
