@@ -431,15 +431,8 @@ export class EspressoDriver
     await serverCmds.teardown(this);
 
     if (this.adb) {
-      await Promise.all(
-        screenRecordingStopTasks.map((task) =>
-          (async () => {
-            try {
-              await task();
-            } catch {}
-          })(),
-        ),
-      );
+      // A failed recorder must not prevent device settings from being restored.
+      await Promise.allSettled(screenRecordingStopTasks.map((stop) => stop()));
       if (this.wasAnimationEnabled) {
         try {
           await this.settingsApp.setAnimationState(true);

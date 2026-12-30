@@ -99,6 +99,17 @@ describe('Espresso device ownership', function () {
     sinon.assert.calledOnce(deleteSession);
   });
 
+  it('finishes cleanup before handing over the device if a recording check fails', async function () {
+    const owner = makeDriver();
+    const next = makeDriver();
+    await owner.driver.createSession(caps);
+    const check = owner.driver.mobileIsMediaProjectionRecordingRunning as sinon.SinonStub;
+    check.rejects(new Error('recording unavailable'));
+    await next.driver.createSession(caps);
+    sinon.assert.callOrder(check, owner.adb.getApiLevel, owner.adb.removePortForward, next.start);
+    assert.equal(owner.driver.sessionId, null);
+  });
+
   it('cleans up host resources once even when device teardown fails', async function () {
     const {driver, adb} = makeDriver();
     await driver.createSession(caps);
