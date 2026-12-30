@@ -12,9 +12,11 @@ export async function performActions(this: EspressoDriver, actions: StringRecord
   if (!Array.isArray(actions)) {
     throw new errors.InvalidArgumentError('Expected an array of input sources');
   }
-  // Like UiAutomator2, keep mobile gestures working when a client defaults to mouse.
+  // Some clients default to mouse for finger gestures. Only an explicit pen opts into stylus input.
   const normalizedActions = actions.map((action) =>
-    action?.type === 'pointer' ? {...action, parameters: {pointerType: 'touch'}} : action,
+    action?.type === 'pointer' && action.parameters?.pointerType !== 'pen'
+      ? {...action, parameters: {pointerType: 'touch'}}
+      : action,
   );
   await this.espresso.jwproxy.command('/actions', 'POST', {actions: normalizedActions});
 }

@@ -4,7 +4,9 @@ Use [WebDriver Actions](https://www.w3.org/TR/webdriver2/#actions) to send input
 
 ## Pointer input through Appium
 
-The Espresso driver treats every pointer source as a finger, including explicit `mouse` and `pen` sources. This keeps touch gestures working for clients that send `mouse` by default. The driver preserves the source ID and action sequence, including pressure and duration. Key, wheel and pause sources pass through unchanged.
+For stylus input, send `parameters.pointerType: "pen"` with the same source ID in every request, including the release. Clients that previously used `pen` to simulate a finger should send `touch` instead.
+
+The Espresso driver treats omitted pointer types, `touch` and `mouse` as finger input. This keeps touch gestures working for clients that send `mouse` by default. The driver preserves the source ID and action sequence, including pressure and duration. Key, wheel and pause sources pass through unchanged.
 
 A second button on a touch source does not create another contact. The last button release ends the contact. Android cancels all contacts in the same touch stream together.
 

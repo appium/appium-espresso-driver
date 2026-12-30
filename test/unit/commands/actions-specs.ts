@@ -30,18 +30,12 @@ describe('actions commands', function () {
     assert.equal(driver.proxyRouteIsAvoided('example', 'POST', route), false);
   });
 
-  it('normalizes only pointer sources to touch without mutating the request', async function () {
+  it('keeps compatibility gestures touch-based without mutating the request', async function () {
     const pointers = [
       {type: 'pointer', id: 'default', actions: []},
       {type: 'pointer', id: 'empty', parameters: {}, actions: []},
       {type: 'pointer', id: 'finger', parameters: {pointerType: 'touch'}, actions: []},
       {type: 'pointer', id: 'mouse', parameters: {pointerType: 'mouse'}, actions: []},
-      {
-        type: 'pointer',
-        id: 'stylus',
-        parameters: {pointerType: 'pen'},
-        actions: [{type: 'pointerDown', button: 0, tiltX: 20, pressure: 0.5}],
-      },
     ];
     const key = {type: 'key', id: 'kb', actions: [{type: 'keyDown', value: 'a'}]};
     const wheel = {type: 'wheel', id: 'wheel', actions: [{type: 'scroll', x: 0, y: 0, deltaX: 0, deltaY: 10}]};
@@ -52,6 +46,26 @@ describe('actions commands', function () {
     assert.deepEqual(actions, original);
     const touch = pointers.map(({type, id, actions}) => ({type, id, parameters: {pointerType: 'touch'}, actions}));
     assert.deepEqual(command.firstCall.args, ['/actions', 'POST', {actions: [key, ...touch, wheel, pause]}]);
+  });
+
+  it('preserves an explicit pen and its properties across requests', async function () {
+    const pen = {type: 'pointer', id: 'stylus', parameters: {pointerType: 'pen'}};
+    const press = {
+      ...pen,
+      actions: [
+        {type: 'pointerMove', x: 20, y: 30, duration: 0},
+        {type: 'pointerDown', button: 0, pressure: 0.5, tiltX: 20},
+      ],
+    };
+    const release = {...pen, actions: [{type: 'pointerUp', button: 0}]};
+    const original = structuredClone([press, release]);
+    await driver.performActions([press]);
+    await driver.performActions([release]);
+    assert.deepEqual([press, release], original);
+    assert.deepEqual(
+      command.args,
+      original.map((source) => ['/actions', 'POST', {actions: [source]}]),
+    );
   });
 
   it('rejects a non-array before proxying the request', async function () {
