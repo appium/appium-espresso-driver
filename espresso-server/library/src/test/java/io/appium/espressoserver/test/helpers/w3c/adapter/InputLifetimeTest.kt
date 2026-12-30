@@ -329,6 +329,33 @@ class InputLifetimeTest {
     }
 
     @Test
+    fun slowInjectionStillYieldsBetweenSamplesWithoutWaitingPastTheDeadline() {
+        val waits = mutableListOf<Long>()
+        val samples = mutableListOf<Pair<Long, Int>>()
+        val adapter = object : io.appium.espressoserver.lib.helpers.w3c.adapter.DummyW3CActionAdapter() {
+            var now = 0L
+            override fun tickTime() = now
+            override fun pointerMoveIntervalDuration() = 5
+            override fun sleep(duration: Float) {
+                waits.add(duration.toLong())
+                now += duration.toLong()
+            }
+            override fun scroll(x: Float, y: Float, deltaX: Int, deltaY: Int,
+                                keys: io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState) {
+                samples.add(now to deltaY)
+                now += 6
+            }
+        }
+        val command = Gson().fromJson("""{"actions":[{"type":"wheel","id":"w","actions":[
+            {"type":"scroll","x":10,"y":20,"deltaX":0,"deltaY":23,"duration":23}
+        ]}]}""", Actions::class.java)
+        command.adapter = adapter
+        command.perform(sessionId)
+        assertEquals(listOf(5L, 5L, 1L), waits)
+        assertEquals(listOf(5L to 5, 16L to 11, 23L to 7), samples)
+    }
+
+    @Test
     fun wheelAndPointerShareThePauseClockButKeepTheirOwnEndpoints() {
         val scrolls = mutableListOf<Pair<Long, Int>>()
         val adapter = object : io.appium.espressoserver.lib.helpers.w3c.adapter.DummyW3CActionAdapter() {

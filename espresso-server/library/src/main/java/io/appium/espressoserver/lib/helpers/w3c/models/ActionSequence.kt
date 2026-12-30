@@ -96,7 +96,6 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
             // Interleave all sources on the UI thread, sharing one monotonic tick clock.
             // UiController processes the main queue while waiting for the next sample.
             while (pending.isNotEmpty()) {
-                val frameStart = adapter.tickTime()
                 pending = pending.mapNotNull { sample ->
                     val result = sample.call()
                     result.perform()
@@ -104,9 +103,9 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
                 }
                 if (pending.isNotEmpty()) {
                     val elapsed = adapter.tickTime()
-                    val nextFrame = adapter.pointerMoveIntervalDuration() - (elapsed - frameStart)
+                    // Give the UI queue a turn between injections, bounded by the tick deadline.
                     val remaining = tickDuration - (elapsed - timeAtBeginningOfTick)
-                    val wait = minOf(nextFrame.toFloat(), remaining)
+                    val wait = minOf(adapter.pointerMoveIntervalDuration().toFloat(), remaining)
                     if (wait >= 1) adapter.sleep(wait)
                 }
             }
