@@ -26,6 +26,6 @@ class HelpersTest {
 
     @Test
     fun toCoordinatesTest() {
-        Assert.assertEquals(toCoordinates(123.0f, 456.0f), Point(123, 456))
+        Assert.assertEquals(toCoordinates(123.0f, 456.0f, 320, 480), Point(123, 456))
     }
 }

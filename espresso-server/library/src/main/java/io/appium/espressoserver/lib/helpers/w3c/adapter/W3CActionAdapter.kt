@@ -86,9 +86,6 @@ interface W3CActionAdapter {
     @Throws(AppiumException::class)
     fun getElementCenterPoint(elementId: String?): Point
 
-    @Throws(AppiumException::class)
-    fun sychronousTickActionsComplete()
-
     /** Cancels the fingers that are still down, because lifting them can click a control. */
     fun cancelPressedTouches()
 
