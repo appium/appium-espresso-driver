@@ -24,6 +24,7 @@ class ActionObject {
     var y: Float? = null
         get() { return field ?: 0f }
     var button = 0
+    internal var moveTarget: Pair<Float, Float>? = null
     var value: String? = null
     var pointer: InputSource.PointerType? = null
     var origin = Origin()

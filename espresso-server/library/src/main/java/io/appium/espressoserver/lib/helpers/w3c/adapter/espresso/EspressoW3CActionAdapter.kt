@@ -30,9 +30,24 @@ import kotlin.math.roundToLong
  * be looked up on the main thread (Compose)
  */
 class EspressoW3CActionAdapter @JvmOverloads constructor(
-    private val uiController: UiController,
+    controller: UiController,
     private val elementCenters: Map<String, Point> = emptyMap(),
 ) : BaseW3CActionAdapter() {
+
+    override var injectionCount = 0L
+        private set
+
+    private val uiController = object : UiController by controller {
+        override fun injectMotionEvent(event: android.view.MotionEvent): Boolean {
+            injectionCount++
+            return controller.injectMotionEvent(event)
+        }
+
+        override fun injectKeyEvent(event: android.view.KeyEvent): Boolean {
+            injectionCount++
+            return controller.injectKeyEvent(event)
+        }
+    }
 
     private val androidKeyEvent: AndroidKeyEvent = AndroidKeyEvent(uiController)
     private val displayMetrics = getApplicationContext<Context>().resources.displayMetrics
