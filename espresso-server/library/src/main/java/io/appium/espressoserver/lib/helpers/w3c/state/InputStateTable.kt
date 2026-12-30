@@ -101,8 +101,9 @@ class InputStateTable {
         }
         for (action in cancelList.reversed()) {
             attempt { action.dispatch(adapter, this, 0f, timeAtBeginningOfTick) }
+            // Complete each release independently, including queued contacts that might fail.
+            attempt { adapter.sychronousTickActionsComplete() }
         }
-        attempt { adapter.sychronousTickActionsComplete() }
         cancelList.clear()
         failure?.let {
             attempt { adapter.cancelPressedTouches() }
