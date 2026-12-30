@@ -609,8 +609,7 @@ describe('touch actions -', {timeout: E2E_TEST_TIMEOUT}, function () {
       await driver.performActions([buildTouchSource('a', [moveTo(check.x, check.y), DOWN])]);
       await assert.rejects(
         postActions([buildTouchSource('b', [moveTo(0, 0, {origin: {[ELEMENT_KEY]: 'unknown'}})])]),
-        // Espresso server throws java.util.NoSuchElementException, mapped to 'unknown error'
-        (err: any) => err.response?.data?.value?.error === 'unknown error',
+        (err: any) => err.response?.data?.value?.error === 'no such element',
       );
       await driver.performActions([buildTouchSource('a', [moveTo(check.x + 1, check.y), UP])]);
 

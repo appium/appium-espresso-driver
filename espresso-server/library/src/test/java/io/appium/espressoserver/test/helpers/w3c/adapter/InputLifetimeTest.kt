@@ -1,0 +1,164 @@
+package io.appium.espressoserver.test.helpers.w3c.adapter
+
+import android.view.KeyEvent
+import android.view.MotionEvent
+import androidx.test.espresso.UiController
+import com.google.gson.Gson
+import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
+import io.appium.espressoserver.lib.handlers.exceptions.NoSuchElementException
+import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.EspressoW3CActionAdapter
+import io.appium.espressoserver.lib.helpers.w3c.models.Actions
+import io.appium.espressoserver.lib.helpers.w3c.models.Origin
+import java.util.UUID
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class InputLifetimeTest {
+    private val keys = mutableListOf<KeyEvent>()
+    private val keyActions get() = keys.map { it.action }
+    private val events = mutableListOf<String>()
+    private val sessionId = UUID.randomUUID().toString()
+
+    private fun newAdapter() = EspressoW3CActionAdapter(object : UiController {
+        override fun injectMotionEvent(event: MotionEvent): Boolean {
+            val pointers = (0 until event.pointerCount).joinToString(" ") {
+                "${event.getPointerId(it)}@${event.getX(it).toInt()},${event.getY(it).toInt()}"
+            }
+            events.add("${MotionEvent.actionToString(event.action)} $pointers")
+            return true
+        }
+
+        override fun injectMotionEventSequence(events: Iterable<MotionEvent>) = false
+        override fun injectKeyEvent(event: KeyEvent): Boolean {
+            keys.add(KeyEvent(event))
+            return true
+        }
+        override fun injectString(str: String) = false
+        override fun loopMainThreadUntilIdle() {}
+        override fun loopMainThreadForAtLeast(millisDelay: Long) {}
+    })
+
+    private fun request(vararg fingers: Pair<String, String>) {
+        val sources = fingers.joinToString { (finger, actions) ->
+            """{"type": "pointer", "id": "$finger", "parameters": {"pointerType": "touch"}, "actions": [$actions]}"""
+        }
+        perform(sources)
+    }
+
+    private fun perform(sources: String) {
+        val actions = Gson().fromJson("""{"actions": [$sources]}""", Actions::class.java)
+        actions.adapter = newAdapter()
+        actions.perform(sessionId)
+    }
+
+    @Test
+    fun unknownOriginRejectsTheRequestBeforeTheFirstTap() {
+        assertThrows(NoSuchElementException::class.java) {
+            request("a" to "${moveTo(10, 20)}, $DOWN, $UP, $MOVE_TO_UNKNOWN_ELEMENT")
+        }
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
+    fun invalidPressureRejectsTheEntireRequest() {
+        for (pressure in listOf("-0.01", "1.01", "1.000000001", "true", "\"0.5\"")) {
+            val invalid = """{"type":"pointerDown","button":0,"pressure":$pressure}"""
+            assertThrows(InvalidArgumentException::class.java) {
+                request("a" to "${moveTo(10, 20)}, $DOWN, $UP, $invalid")
+            }
+        }
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
+    fun rejectedSourceDoesNotReserveId() {
+        assertThrows(InvalidArgumentException::class.java) {
+            request("first" to PAUSE, "bad" to """{"type":"pointerDown","button":-1}""")
+        }
+        perform("""{"type":"key","id":"first","actions":[$PAUSE]}""")
+        perform("""{"type":"key","id":"bad","actions":[$PAUSE]}""")
+    }
+
+    @Test
+    fun relativeMovesDefaultOnlyMissingOffsetsAndButtonsToZero() {
+        request("a" to """${moveTo(10, 20)},
+            {"type":"pointerMove","origin":"pointer","x":3},
+            {"type":"pointerMove","origin":"pointer","y":-2},
+            {"type":"pointerMove","origin":"pointer"},
+            {"type":"pointerDown"}, {"type":"pointerUp"}""")
+        assertEquals(listOf("ACTION_DOWN 0@13,18", "ACTION_UP 0@13,18"), events)
+    }
+
+    @Test
+    fun rejectMalformedActionsBeforeAnyTap() {
+        val invalid = listOf(
+            """{"type":"POINTER_DOWN","button":0}""", """{"type":"pointerMove","x":0,"y":0,"origin":{}}""",
+            """{"type":"pointerMove","x":1}""", """{"type":"pointerMove","x":"1","y":0}""",
+            """{"type":"pause","duration":null}""", """{"type":"pause","duration":-1}""", """{"type":"pause","duration":1.5}""",
+            """{"type":"pause","duration":9007199254740992}""", """{"type":"pointerUp","button":null}""",
+            """{"type":"pointerMove","origin":"viewport","y":1}""",
+            """{"type":"pointerMove","origin":"pointer","x":null}""",
+            """{"type":"pointerMove","origin":"pointer","y":"0"}""",
+            """{"type":"pointerMove","origin":{"${Origin.ELEMENT}":"unknown"},"x":"0"}""",
+            """{"type":"pointerMove","origin":null,"x":0,"y":0}""",
+            """{"type":"pointerDown","button":0.5}""", """{"type":"pointerDown","button":"0"}"""
+        )
+        val invalidProperties = listOf(
+            "width" to "-1", "height" to "null", "tiltX" to "-91", "tiltY" to "0.1",
+            "twist" to "360", "tangentialPressure" to "1.1", "altitudeAngle" to "1.6", "azimuthAngle" to "-1"
+        )
+        for (action in invalid + invalidProperties.map { (name, value) ->
+            """{"type":"pointerDown","button":0,"$name":$value}"""
+        }) {
+            assertThrows(action, InvalidArgumentException::class.java) {
+                request("a" to "$DOWN, $UP, $action")
+            }
+        }
+        assertThrows(InvalidArgumentException::class.java) { request("a" to DOWN, "a" to UP) }
+        assertThrows(InvalidArgumentException::class.java) {
+            perform("""{"type":"key","id":"k","actions":[{"type":"keyDown","value":1}]}""")
+        }
+        assertEquals(emptyList<String>(), events)
+        assertEquals(emptyList<Int>(), keyActions)
+    }
+
+    @Test
+    fun validatesSourceTypesAndIdsBeforeDispatch() {
+        for (bad in listOf(
+            """{"type":"pointer","id":1,"actions":[]}""",
+            """{"type":"pointer","id":"b","parameters":null,"actions":[]}""",
+            """{"type":"POINTER","id":"b","actions":[]}""",
+            """{"type":"pointer","id":"b","parameters":{"pointerType":"finger"},"actions":[]}""",
+            """{"type":"none","id":"b","actions":[$DOWN]}"""
+        )) {
+            assertThrows(bad, InvalidArgumentException::class.java) {
+                perform("""{"type":"pointer","id":"a","actions":[$DOWN, $UP]}, $bad""")
+            }
+        }
+        perform("""{"type":"key","id":"a","actions":[$PAUSE]}""")
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
+    fun acceptsPauseOnlySourcesAndPointerBoundaries() {
+        perform("""{"type":"none","id":"clock","actions":[{"type":"pause"}, $PAUSE]}""")
+        request("a" to """{"type":"pointerMove","x":10.25,"y":20.5,"width":0,"height":0,
+            "tiltX":-90,"tiltY":90,"twist":359,"tangentialPressure":-1,
+            "altitudeAngle":0,"azimuthAngle":0}, $DOWN, $UP""")
+        assertEquals(listOf("ACTION_DOWN 0@10,21", "ACTION_UP 0@10,21"), events)
+    }
+
+    private fun moveTo(x: Int, y: Int) = """{"type": "pointerMove", "duration": 0, "x": $x, "y": $y}"""
+
+    companion object {
+        private const val DOWN = """{"type": "pointerDown", "button": 0}"""
+        private const val UP = """{"type": "pointerUp", "button": 0}"""
+        private const val PAUSE = """{"type": "pause", "duration": 0}"""
+        private const val MOVE_TO_UNKNOWN_ELEMENT =
+            """{"type": "pointerMove", "duration": 0, "x": 0, "y": 0, "origin": {"element-6066-11e4-a52e-4f735466cecf": "unknown"}}"""
+    }
+}

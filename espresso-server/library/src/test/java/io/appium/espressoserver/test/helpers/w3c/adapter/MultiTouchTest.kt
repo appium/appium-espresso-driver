@@ -10,6 +10,7 @@ import com.google.gson.Gson
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.handlers.exceptions.MoveTargetOutOfBoundsException
+import io.appium.espressoserver.lib.handlers.exceptions.NoSuchElementException
 import io.appium.espressoserver.lib.handlers.exceptions.StaleElementException
 import io.appium.espressoserver.lib.helpers.EspressoViewsCache
 import io.appium.espressoserver.lib.helpers.ViewState
@@ -17,6 +18,7 @@ import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.EspressoW3CActi
 import io.appium.espressoserver.lib.helpers.w3c.models.Actions
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.PointerType.TOUCH
 import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
+import java.util.UUID
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,7 +26,6 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class MultiTouchTest {

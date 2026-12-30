@@ -27,20 +27,37 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
 
     private val ticks = arrayListOf<Tick>()
     private var tickCounter = 0
+    private val newIds: List<String>
 
     init {
-        // Check if null to keep Codacy happy. It will never make it this far if it's null though.
-        actions.actions?.let {
-            for (inputSource in it) {
-                val actionObjects = processSourceActionSequence(inputSource, activeInputSources, inputStateTable)
-                for ((tickIndex, action) in actionObjects.withIndex()) {
-                    if (ticks.size == tickIndex) {
-                        ticks.add(Tick())
+        val sources = actions.actions.orEmpty()
+        val ids = sources.mapNotNull { it.id }
+        if (ids.distinct().size != ids.size) {
+            throw InvalidArgumentException("Each input source must have a unique id within a request")
+        }
+        newIds = ids.filterNot { activeInputSources.hasInputSource(it) }
+        try {
+            for (source in sources) {
+                val items = processSourceActionSequence(source, activeInputSources, inputStateTable)
+                for ((index, action) in items.withIndex()) {
+                    if (action.origin.type == Origin.ELEMENT) {
+                        actions.adapter?.requireElementExists(action.origin.elementId)
                     }
-                    val tick = ticks[tickIndex]
-                    tick.addAction(action)
+                    if (ticks.size == index) ticks.add(Tick())
+                    ticks[index].addAction(action)
                 }
             }
+        } catch (e: Exception) {
+            // Extraction registers sources before validating every action in the request.
+            discardNewSources(activeInputSources, inputStateTable)
+            throw e
+        }
+    }
+
+    internal fun discardNewSources(sources: ActiveInputSources, states: InputStateTable) {
+        for (id in newIds) {
+            sources.removeInputSource(id)
+            states.removeInputState(id)
         }
     }
 

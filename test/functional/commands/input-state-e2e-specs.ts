@@ -1,0 +1,163 @@
+import assert from 'node:assert/strict';
+import {after, before, beforeEach, describe, it} from 'node:test';
+
+import axios from 'axios';
+import type {Browser} from 'webdriverio';
+
+import {amendCapabilities, APIDEMO_CAPS, GENERIC_CAPS} from '../desired.js';
+import {initSession, deleteSession, HOST, PORT, E2E_TEST_TIMEOUT} from '../helpers/session.js';
+
+interface Report {
+  revision: number;
+  clicks: number;
+  longClicks: number;
+  lastClicked: string;
+  activePointers: number;
+  events: {
+    action: string;
+    source: number;
+    buttonState: number;
+    downTime: number;
+    pointers: {id: number; x: number; y: number; pressure: number; size: number; toolType: number}[];
+  }[];
+}
+
+describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
+  let driver: Browser;
+  const elementKey = 'element-6066-11e4-a52e-4f735466cecf';
+  const pkg = 'io.appium.android.apis';
+  const control = (id: string) => driver.$(`id=${pkg}:id/${id}`);
+  const down = {type: 'pointerDown', button: 0};
+  const up = {type: 'pointerUp', button: 0};
+  const snapshot = async () => JSON.parse(await control('event_history').getText()) as Report;
+  async function report(button = 'input_read') {
+    const {revision} = await snapshot();
+    await control(button).click();
+    return await driver.waitUntil(async () => {
+      const current = await snapshot();
+      return current.revision > revision && current;
+    });
+  }
+  async function move(id: string) {
+    const r = await driver.getElementRect((await control(id)).elementId);
+    return {
+      type: 'pointerMove',
+      duration: 0,
+      origin: 'viewport',
+      x: Math.floor(r.x + r.width / 2),
+      y: Math.floor(r.y + r.height / 2),
+    };
+  }
+  function pointer(id: string, ...actions: Record<string, unknown>[]) {
+    return {type: 'pointer', id, parameters: {pointerType: 'touch'}, actions};
+  }
+  function post(...actions: Record<string, unknown>[]) {
+    // Send exactly once, including when checking a rejected sequence.
+    return axios.post(`http://${HOST}:${PORT}/session/${driver.sessionId}/actions`, {actions});
+  }
+  function send(...actions: Record<string, unknown>[]) {
+    return post(pointer('finger', ...actions));
+  }
+  before(async () => {
+    const installed = process.env.APPIUM_SKIP_SERVER_INSTALLATION === 'true';
+    driver = await initSession(
+      amendCapabilities(installed ? GENERIC_CAPS : APIDEMO_CAPS, {
+        'appium:appPackage': pkg,
+        'appium:appActivity': '.view.InputEvents',
+        ...(process.env.APPIUM_SYSTEM_PORT && {'appium:systemPort': Number(process.env.APPIUM_SYSTEM_PORT)}),
+        ...(process.env.ANDROID_SERIAL && {'appium:udid': process.env.ANDROID_SERIAL}),
+        ...(installed && {
+          'appium:skipServerInstallation': true,
+          'appium:skipUninstall': true,
+          'appium:noReset': true,
+        }),
+      }),
+    );
+    await control('event_history').waitForExist({timeout: 15000});
+  });
+  after(deleteSession);
+  beforeEach(async () => {
+    await driver.releaseActions();
+    assert.equal((await report('input_reset')).events.length, 0);
+  });
+  for (const [name, offset, relative, dx, dy] of [
+    ['the element center when both offsets are omitted', {}, {}, 0, 0],
+    ['both supplied offsets when each move omits one axis', {x: 6}, {y: -4}, 6, -4],
+  ] as const) {
+    it(`taps with the default button using ${name}`, async () => {
+      const check = await move('input_check');
+      const origin = {[elementKey]: (await control('input_check')).elementId};
+      await send(
+        {type: 'pointerMove', origin, ...offset},
+        {type: 'pointerMove', origin: 'pointer', ...relative},
+        {type: 'pointerDown'},
+        {type: 'pointerUp'},
+      );
+      const {events, clicks, activePointers} = await report();
+      assert.deepEqual(
+        events.map((e) => e.action),
+        ['ACTION_DOWN', 'ACTION_UP'],
+      );
+      for (const event of events) {
+        assert.equal(event.source, 0x1002); // SOURCE_TOUCHSCREEN
+        assert.equal(event.buttonState, 0);
+        assert.equal(event.downTime, events[0].downTime);
+        assert.equal(event.pointers.length, 1);
+        const [finger] = event.pointers;
+        assert.equal(finger.toolType, 1); // TOOL_TYPE_FINGER
+        assert.equal(finger.id, events[0].pointers[0].id);
+        assert.ok(Math.abs(finger.x - (check.x + dx)) <= 1);
+        assert.ok(Math.abs(finger.y - (check.y + dy)) <= 1);
+      }
+      assert.equal(activePointers, 0);
+      assert.equal(clicks, 1);
+      assert.equal(await control('input_check').getAttribute('checked'), 'true');
+    });
+  }
+  for (const [name, invalid] of [
+    ['unknown element', {type: 'pointerMove', x: 0, y: 0, origin: {[elementKey]: 'unknown'}}],
+    ['invalid pressure', {...down, pressure: 1.1}],
+    ['null button', {type: 'pointerDown', button: null}],
+    ['missing viewport coordinate', {type: 'pointerMove', x: 0}],
+    ['non-numeric pointer offset', {type: 'pointerMove', origin: 'pointer', y: '0'}],
+    ['fractional duration', {type: 'pause', duration: 1.5}],
+  ] as const) {
+    it(`rejects ${name} before tapping the checkbox`, async () => {
+      const check = await move('input_check');
+      await assert.rejects(
+        send(check, down, up, invalid),
+        (err: unknown) =>
+          axios.isAxiosError(err) &&
+          err.response?.status === (name === 'unknown element' ? 404 : 400) &&
+          err.response.data.value.error === (name === 'unknown element' ? 'no such element' : 'invalid argument'),
+      );
+      const r = await report();
+      assert.deepEqual(r.events, []);
+      assert.equal(r.clicks, 0);
+      assert.equal(await control('input_check').getAttribute('checked'), 'false');
+      await send(check, down, up);
+      assert.equal((await report()).clicks, 1);
+      assert.equal(await control('input_check').getAttribute('checked'), 'true');
+    });
+  }
+  it('rejects duplicate source IDs before dispatch', async () => {
+    await assert.rejects(
+      post(pointer('same', await move('input_check'), down, up), pointer('same', down)),
+      (e: unknown) => axios.isAxiosError(e) && e.response?.data.value.error === 'invalid argument',
+    );
+    assert.deepEqual((await report()).events, []);
+    assert.equal(await control('input_check').getAttribute('checked'), 'false');
+  });
+  it('holds the long-click target without firing a tap', async () => {
+    const pause = {type: 'pause'};
+    await post(pointer('finger', await move('input_hold'), down, pause, up), {
+      type: 'none',
+      id: 'clock',
+      actions: [pause, pause, {...pause, duration: 1200}],
+    });
+    const r = await report();
+    assert.equal(r.longClicks, 1);
+    assert.equal(r.clicks, 0);
+    assert.equal(r.activePointers, 0);
+  });
+});

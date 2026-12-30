@@ -36,13 +36,16 @@ class InputSource {
         get() = when (type) {
             InputSourceType.POINTER -> PointerInputState(pointerType)
             InputSourceType.KEY -> KeyInputState()
-            else -> null
+            InputSourceType.NONE -> NullInputState
+            null -> null
         }
 
     // NOTE: The spec specifies that the default should be MOUSE. This is an exception
     // because the vast majority of use cases on a mobile device will use TOUCH.
     val pointerType: PointerType?
         get() = parameters?.pointerType ?: if (type == InputSourceType.POINTER) PointerType.TOUCH else null
+
+    private object NullInputState : InputState
 
     enum class InputSourceType {
         @SerializedName("pointer")
