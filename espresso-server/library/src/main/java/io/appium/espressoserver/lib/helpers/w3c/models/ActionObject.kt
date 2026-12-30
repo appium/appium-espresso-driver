@@ -24,6 +24,7 @@ class ActionObject {
     var y: Float? = null
         get() { return field ?: 0f }
     var button = 0
+    var touchProperties = TouchProperties()
     var value: String? = null
     var pointer: InputSource.PointerType? = null
     var origin = Origin()
@@ -138,3 +139,14 @@ class ActionObject {
         return null
     }
 }
+// Android size is the normalized contact size supported by UiAutomator2.
+data class TouchProperties(
+    val pressure: Float = 1f,
+    val size: Float = 1f,
+    val tiltX: Int? = null,
+    val tiltY: Int? = null,
+    val altitudeAngle: Double? = null,
+    val azimuthAngle: Double? = null,
+    val width: Float? = null,
+    val height: Float? = null
+)

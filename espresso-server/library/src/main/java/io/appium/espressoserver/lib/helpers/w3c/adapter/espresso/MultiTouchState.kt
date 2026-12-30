@@ -1,5 +1,7 @@
 package io.appium.espressoserver.lib.helpers.w3c.adapter.espresso
 
+import io.appium.espressoserver.lib.helpers.w3c.models.TouchProperties
+
 import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.test.espresso.UiController
@@ -13,22 +15,19 @@ class MultiTouchState {
     private val pressedTouches: MutableList<TouchState> = mutableListOf()
     private val pendingTouches: MutableList<Pair<TouchPhase, TouchState>> = mutableListOf()
     private var globalKeyInputState: KeyInputState? = null
-    private var button = 0
     private var downEvent: MotionEvent? = null
 
     fun updateTouchState(actionType: Int,
                          sourceId: String,
                          x: Long, y: Long,
                          globalKeyInputState: KeyInputState?,
-                         button: Int?) {
+                         properties: TouchProperties = TouchProperties()) {
         val touchState = touchStates.getOrPut(sourceId) { TouchState() }
+        touchState.properties = properties
         touchState.x = x
         touchState.y = y
 
         this.globalKeyInputState = globalKeyInputState
-        if (button != null) {
-            this.button = button
-        }
 
         if (actionType == MotionEvent.ACTION_DOWN) {
             pendingTouches.add(TouchPhase.DOWN to touchState)
@@ -49,7 +48,7 @@ class MultiTouchState {
         }
         AndroidMotionEvent(uiController).pointerMove(
                 pressedTouches.map { it.x }, pressedTouches.map { it.y },
-                InputSource.PointerType.TOUCH, globalKeyInputState, downEvent, pressedTouches.map { it.pointerId })
+                InputSource.PointerType.TOUCH, globalKeyInputState, downEvent, pressedTouches.map { it.pointerId }, pressedTouches)
     }
 
     @Throws(AppiumException::class)
@@ -140,8 +139,8 @@ class MultiTouchState {
                             actionIndex: Int = 0): MotionEvent =
         AndroidMotionEvent(uiController).pointerEvent(
                 touches.map { it.x }, touches.map { it.y },
-                action, button, InputSource.PointerType.TOUCH, globalKeyInputState, downEvent, SystemClock.uptimeMillis(),
-                touches.map { it.pointerId }, actionIndex)
+                action, null, InputSource.PointerType.TOUCH, globalKeyInputState, downEvent, SystemClock.uptimeMillis(),
+                touches.map { it.pointerId }, actionIndex, touches)
 
     private enum class TouchPhase {
         DOWN, UP, CANCEL

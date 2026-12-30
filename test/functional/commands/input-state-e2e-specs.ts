@@ -126,6 +126,53 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
     assert.deepEqual((await report()).events, []);
     assert.equal(await control('input_check').getAttribute('checked'), 'false');
   });
+  it('keeps W3C touch buttons out of the Android mouse button mask', async () => {
+    await send(await move('input_check'), {...down, button: 2}, down, up, {...up, button: 2});
+    const r = await report();
+    assert.deepEqual(
+      r.events.map((e) => [e.action, e.buttonState]),
+      [
+        ['ACTION_DOWN', 0],
+        ['ACTION_UP', 0],
+      ],
+    );
+    assert.equal(r.clicks, 1);
+    assert.equal(r.activePointers, 0);
+    assert.equal(await control('input_check').getAttribute('checked'), 'true');
+  });
+  it('moves the first button after releasing the second and preserves touch properties', async () => {
+    const end = await move('input_pad');
+    await send(
+      await move('input_check'),
+      {...down, pressure: 0.5, size: 0.25},
+      {...down, button: 1},
+      {...up, button: 1},
+      {...end, pressure: 0.75, size: 0.5},
+      up,
+    );
+    const {events, activePointers, clicks} = await report();
+    assert.deepEqual(
+      events.map((e) => e.action),
+      ['ACTION_DOWN', 'ACTION_MOVE', 'ACTION_UP'],
+    );
+    for (const event of events) {
+      assert.equal(event.source, 0x1002);
+      assert.equal(event.downTime, events[0].downTime);
+      assert.equal(event.pointers.length, 1);
+      assert.equal(event.pointers[0].id, events[0].pointers[0].id);
+      assert.equal(event.pointers[0].toolType, 1);
+    }
+    const [first, moved, last] = events.map((e) => e.pointers[0]);
+    assert.deepEqual([first.pressure, first.size, moved.pressure, moved.size], [0.5, 0.25, 0.75, 0.5]);
+    // API 26 may resample fast motion. Check the actual destination on screen.
+    // InputLifetimeTest checks the exact coordinates sent to UiController.
+    const pad = await driver.getElementRect((await control('input_pad')).elementId);
+    assert.ok(last.x >= pad.x && last.x < pad.x + pad.width);
+    assert.ok(last.y >= pad.y && last.y < pad.y + pad.height);
+    assert.equal(activePointers, 0);
+    assert.equal(clicks, 0);
+    assert.equal(await control('input_check').getAttribute('checked'), 'false');
+  });
   it('holds the long-click target without firing a tap', async () => {
     const pause = {type: 'pause'};
     await post(pointer('finger', await move('input_hold'), down, pause, up), {

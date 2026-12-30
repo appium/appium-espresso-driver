@@ -1,5 +1,7 @@
 package io.appium.espressoserver.lib.helpers.w3c.adapter.espresso
 
+import io.appium.espressoserver.lib.helpers.w3c.models.TouchProperties
+
 import android.content.Context
 import android.graphics.Point
 
@@ -37,6 +39,12 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
     private val androidKeyEvent: AndroidKeyEvent = AndroidKeyEvent(uiController)
     private val displayMetrics = getApplicationContext<Context>().resources.displayMetrics
 
+    private val touchProperties = mutableMapOf<String, TouchProperties>()
+
+    override fun setTouchProperties(sourceId: String, properties: TouchProperties) {
+        touchProperties[sourceId] = properties
+    }
+
     override val viewportHeight: Long
         get() = displayMetrics.heightPixels.toLong()
 
@@ -68,7 +76,11 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         val roundedCoords = toCoordinates(x, y)
 
         if (isTouch(pointerType)) {
-            multiTouchState.updateTouchState(ACTION_DOWN, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState, button)
+            // W3C button numbers are logical here. A finger has no Android button mask.
+            // Android has one contact per touch source, even with multiple W3C buttons.
+            if (depressedButtons.size > 1) return
+            multiTouchState.updateTouchState(ACTION_DOWN, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState,
+                    touchProperties[sourceId] ?: TouchProperties())
         } else {
             val androidMotionEvent = AndroidMotionEvent.getMotionEvent(sourceId, uiController)
             val xList = listOf(roundedCoords.x.toLong())
@@ -90,7 +102,10 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         this.logger.info("Running pointer up at coordinates: $x $y $pointerType")
         val roundedCoords = toCoordinates(x, y)
         if (isTouch(pointerType)) {
-            multiTouchState.updateTouchState(ACTION_UP, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState, button)
+            // touch up actions need to be grouped together
+            if (depressedButtons.isNotEmpty()) return
+            multiTouchState.updateTouchState(ACTION_UP, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState,
+                    touchProperties[sourceId] ?: TouchProperties())
         } else {
             val xList = listOf(roundedCoords.x.toLong())
             val yList = listOf(roundedCoords.y.toLong())
@@ -109,7 +124,8 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         this.logger.info("Running pointer move at coordinates: $x $y $pointerType")
         val roundedCoords = toCoordinates(x, y)
         if (isTouch(pointerType)) {
-            multiTouchState.updateTouchState(ACTION_MOVE, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState, null)
+            multiTouchState.updateTouchState(ACTION_MOVE, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState,
+                    touchProperties[sourceId] ?: TouchProperties())
             multiTouchState.pointerMove(uiController, sourceId)
         } else {
             AndroidMotionEvent.getMotionEvent(sourceId, uiController)

@@ -69,6 +69,22 @@ class InputLifetimeTest {
     }
 
     @Test
+    fun secondButtonMustNotLiftFirst() {
+        val down = """{"type":"pointerDown","button":0,"pressure":0.5,"size":0.25}"""
+        val move = """{"type":"pointerMove","x":20,"y":40,"duration":0,"pressure":0.75,"size":0.5}"""
+        request("a" to "${moveTo(10, 20)}, $down, $SECOND_DOWN, $SECOND_UP, $move, $UP")
+        assertEquals(listOf(0.5f to 0.25f, 0.75f to 0.5f, 1f to 1f), contacts)
+        assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_MOVE 0@20,40", "ACTION_UP 0@20,40"), events)
+    }
+
+    @Test
+    fun touchButtonsAreNotAndroidMouseButtonMasks() {
+        request("a" to "${moveTo(10, 20)}, $SECOND_DOWN, $DOWN, $UP, $SECOND_UP")
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), motion.map { it.action })
+        assertEquals(listOf(0, 0), motion.map { it.buttonState })
+    }
+
+    @Test
     fun invalidPressureRejectsTheEntireRequest() {
         for (pressure in listOf("-0.01", "1.01", "1.000000001", "true", "\"0.5\"")) {
             val invalid = """{"type":"pointerDown","button":0,"pressure":$pressure}"""

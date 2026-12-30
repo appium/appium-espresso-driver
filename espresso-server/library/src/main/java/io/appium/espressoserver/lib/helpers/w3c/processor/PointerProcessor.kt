@@ -15,6 +15,8 @@
  */
 package io.appium.espressoserver.lib.helpers.w3c.processor
 
+import io.appium.espressoserver.lib.helpers.w3c.models.TouchProperties
+
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.helpers.w3c.models.ActionObject
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource
@@ -53,6 +55,12 @@ object PointerProcessor {
             InputSource.ActionType.POINTER_MOVE -> processPointerMoveAction(action, inputSource.type, id, index)
             InputSource.ActionType.POINTER_CANCEL -> processPointerCancelAction(action, inputSource.type, id, index)
             else -> throw InvalidArgumentException(String.format("Invalid pointer type %s", subType))
+        }
+        if (subType != InputSource.ActionType.POINTER_CANCEL) {
+            actionObject.touchProperties = TouchProperties(
+                action.pressure ?: 1f, action.size ?: 1f, action.tiltX, action.tiltY,
+                action.altitudeAngle, action.azimuthAngle, action.width, action.height
+            )
         }
         actionObject.pointer = inputSource.pointerType
         return actionObject

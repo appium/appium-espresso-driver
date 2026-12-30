@@ -1,5 +1,7 @@
 package io.appium.espressoserver.lib.helpers.w3c.adapter
 
+import io.appium.espressoserver.lib.helpers.w3c.models.TouchProperties
+
 import android.graphics.Point
 
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
@@ -67,6 +69,8 @@ interface W3CActionAdapter {
     fun waitForUiThread()
 
     fun bindState(states: InputStateTable) {}
+
+    fun setTouchProperties(sourceId: String, properties: TouchProperties) {}
 
     /** Fails before dispatch if [elementId] is not known, without resolving its coordinates. */
     @Throws(AppiumException::class)
