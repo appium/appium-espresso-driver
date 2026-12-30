@@ -110,12 +110,25 @@ object PointerDispatch {
      * Perform the 'dispatch a pointer cancel' event
      * @param dispatcherAdapter ActionsPerformer adapter
      * @param actionObject Action object
+     * @param pointerInputState Current state of the input source
+     * @param inputStateTable Input states for this session
      * @throws AppiumException
      */
     @Throws(AppiumException::class)
     fun dispatchPointerCancel(dispatcherAdapter: W3CActionAdapter,
-                              actionObject: ActionObject) {
+                              actionObject: ActionObject,
+                              pointerInputState: PointerInputState,
+                              inputStateTable: InputStateTable) {
+        val isTouch = isTouch(pointerInputState.type)
+        if (isTouch && !pointerInputState.hasPressedButtons()) {
+            return
+        }
         dispatcherAdapter.pointerCancel(actionObject.id!!, actionObject.pointer!!)
+        if (isTouch) {
+            inputStateTable.clearPressedTouches()
+        } else {
+            pointerInputState.clearPressed()
+        }
     }
 
     /**

@@ -11,6 +11,7 @@ import io.appium.espressoserver.lib.helpers.Logger
 import io.appium.espressoserver.lib.helpers.w3c.adapter.BaseW3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.W3CKeyEvent
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.PointerType
+import io.appium.espressoserver.lib.helpers.w3c.models.isTouch
 import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
 import io.appium.espressoserver.lib.model.EspressoElement
 
@@ -33,7 +34,6 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
 ) : BaseW3CActionAdapter() {
 
     private val androidKeyEvent: AndroidKeyEvent = AndroidKeyEvent(uiController)
-    private val multiTouchState = MultiTouchState()
     private val displayMetrics = getApplicationContext<Context>().resources.displayMetrics
 
     override val viewportHeight: Long
@@ -55,7 +55,9 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         androidKeyEvent.keyUp(keyUpEvent)
     }
 
-    fun releasePressedKeys() = androidKeyEvent.releasePressedKeys()
+    override fun cancelPressedTouches() = multiTouchState.cancelAll(uiController)
+
+    override fun releasePressedKeys() = androidKeyEvent.releasePressedKeys()
 
     @Throws(AppiumException::class)
     override fun pointerDown(button: Int, sourceId: String, pointerType: PointerType?,
@@ -65,7 +67,6 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         val roundedCoords = toCoordinates(x, y)
 
         if (isTouch(pointerType)) {
-            // touch down actions need to be grouped together
             multiTouchState.updateTouchState(ACTION_DOWN, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState, button)
         } else {
             val androidMotionEvent = AndroidMotionEvent.getMotionEvent(sourceId, uiController)
@@ -88,7 +89,6 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         this.logger.info("Running pointer up at coordinates: $x $y $pointerType")
         val roundedCoords = toCoordinates(x, y)
         if (isTouch(pointerType)) {
-            // touch up actions need to be grouped together
             multiTouchState.updateTouchState(ACTION_UP, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState, button)
         } else {
             val xList = listOf(roundedCoords.x.toLong())
@@ -109,7 +109,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         val roundedCoords = toCoordinates(x, y)
         if (isTouch(pointerType)) {
             multiTouchState.updateTouchState(ACTION_MOVE, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState, null)
-            multiTouchState.pointerMove(uiController)
+            multiTouchState.pointerMove(uiController, sourceId)
         } else {
             AndroidMotionEvent.getMotionEvent(sourceId, uiController)
                     .pointerMove(listOf(roundedCoords.x.toLong()), listOf(roundedCoords.y.toLong()), pointerType, globalKeyInputState, null)
@@ -119,7 +119,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
     @Throws(AppiumException::class)
     override fun pointerCancel(sourceId: String, pointerType: PointerType) {
         if (isTouch(pointerType)) {
-            multiTouchState.pointerCancel(uiController)
+            multiTouchState.pointerCancel(sourceId)
         } else {
             AndroidMotionEvent.getMotionEvent(sourceId, uiController).pointerCancel()
         }
@@ -133,6 +133,13 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
 
     override fun getKeyCode(keyValue: String?, location: Int): Int {
         return keyCodeToEvent(keyValue, location)
+    }
+
+    override fun requireElementExists(elementId: String?) {
+        if (elementId in elementCenters) {
+            return
+        }
+        EspressoElement.requireCachedId(elementId)
     }
 
     override fun getElementCenterPoint(elementId: String?): Point {
@@ -152,5 +159,10 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
     override fun sleep(duration: Float) {
         val roundedDuration = duration.roundToLong()
         uiController.loopMainThreadForAtLeast(roundedDuration)
+    }
+
+    companion object {
+        // A finger can stay down until a later request
+        private val multiTouchState = MultiTouchState()
     }
 }

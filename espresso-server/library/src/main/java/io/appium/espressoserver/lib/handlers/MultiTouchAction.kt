@@ -38,7 +38,7 @@ class MultiTouchAction : RequestHandler<MultiTouchActionsParams, Void?> {
                         .build()
 
                 actions.perform(params.sessionId!!)
-                actions.release(params.sessionId!!)
+                actions.undo(params.sessionId!!)
 
                 return null
             }

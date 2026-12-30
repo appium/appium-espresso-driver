@@ -37,7 +37,7 @@ class TouchAction : RequestHandler<TouchActionsParams, Void?> {
                         .withActions(inputSources)
                         .build()
                 actions.perform(params.sessionId!!)
-                actions.release(params.sessionId!!)
+                actions.undo(params.sessionId!!)
 
                 return null
             }

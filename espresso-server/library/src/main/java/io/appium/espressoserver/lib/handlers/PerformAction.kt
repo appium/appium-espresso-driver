@@ -35,15 +35,8 @@ class PerformAction : RequestHandler<Actions, Void?> {
 
         val runnable = object: UiControllerRunnable<Void?> {
             override fun run(uiController: UiController): Void? {
-                val adapter = EspressoW3CActionAdapter(uiController, elementCenters)
-                params.adapter = adapter
-                try {
-                    params.perform(params.sessionId!!)
-                } catch (e: AppiumException) {
-                    // The next request has no record of injected keys, so release them now
-                    adapter.releasePressedKeys()
-                    throw e
-                }
+                params.adapter = EspressoW3CActionAdapter(uiController, elementCenters)
+                params.perform(params.sessionId!!)
                 return null
             }
         }

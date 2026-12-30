@@ -32,6 +32,10 @@ class PointerInputState : InputState {
         pressed.remove(num)
     }
 
+    fun clearPressed() {
+        pressed.clear()
+    }
+
     val buttons: Set<Int>
         get() = pressed
 

@@ -44,13 +44,13 @@ class Actions : AppiumParams() {
         // Let `actions by tick` be the result of trying to extract an action sequence with argument parameters
         adapter!!.logger.info("Performing actions")
         val actionsByTick = ActionSequence(this, activeInputSources, inputStateTable)
+        validateOriginElements(adapter!!)
         try {
             // Dispatch the actions
             actionsByTick.dispatch(adapter!!, inputStateTable)
-        } catch (e: InterruptedException) {
-            throw AppiumException(e.cause.toString())
-        } catch (e: ExecutionException) {
-            throw AppiumException(e.cause.toString())
+        } catch (e: Exception) {
+            releaseAfterError(sessionId)
+            throw if (e is InterruptedException || e is ExecutionException) AppiumException(e.cause.toString()) else e
         }
     }
 
@@ -60,6 +60,14 @@ class Actions : AppiumParams() {
      */
     @Throws(AppiumException::class)
     fun release(sessionId: String) {
+        undo(sessionId)
+        ActiveInputSources.reset(sessionId)
+        InputStateTable.reset(sessionId)
+    }
+
+    /** Lifts what is pressed. The input sources keep their types and positions. */
+    @Throws(AppiumException::class)
+    internal fun undo(sessionId: String) {
         if (adapter == null) {
             throw AppiumException("An internal server error has occurred: Failed to initialize /actions adapter")
         }
@@ -70,6 +78,29 @@ class Actions : AppiumParams() {
         // Undo all actions
         adapter!!.logger.info(String.format("Releasing actions performed during session %s", sessionId))
         inputStateTable.undoAll(adapter!!, System.currentTimeMillis())
+    }
+
+    private fun releaseAfterError(sessionId: String) {
+        // Android refuses the next actions if a finger stays down
+        adapter!!.cancelPressedTouches()
+        InputStateTable.getInputStateTableOfSession(sessionId).clearPressedTouches()
+        try {
+            undo(sessionId)
+        } catch (e: Exception) {
+            adapter!!.logger.info("Could not release the actions: ${e.message}")
+        }
+        // After the release, because the release lifts the last key first
+        adapter!!.releasePressedKeys()
+    }
+
+    private fun validateOriginElements(adapter: W3CActionAdapter) {
+        actions.orEmpty()
+            .filter { it.type == InputSource.InputSourceType.POINTER }
+            .flatMap { it.actions.orEmpty() }
+            .filter { it.type == InputSource.ActionType.POINTER_MOVE && it.origin.type == Origin.ELEMENT }
+            .map { it.origin.elementId }
+            .distinct()
+            .forEach { adapter.requireElementExists(it) }
     }
 
     class ActionsBuilder {
