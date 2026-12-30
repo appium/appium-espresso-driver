@@ -12,13 +12,13 @@ it sets [`BUTTON_STYLUS_PRIMARY`](https://developer.android.com/reference/androi
 (32). Use the same [button number](https://www.w3.org/TR/pointerevents/#the-button-property)
 for `pointerDown` and `pointerUp`.
 
-The Espresso driver treats omitted pointer types, `touch` and `mouse` as finger input. This keeps touch gestures working for clients that send `mouse` by default. The driver preserves the source ID and action sequence, including pressure and duration. Key, wheel and pause sources pass through unchanged.
+For native `POST /actions`, the driver preserves an explicit `pointerType: "pen"`. For every other pointer source, it replaces `parameters` with `{"pointerType":"touch"}` before server validation. This keeps clients that default to `mouse` working as finger input. It also means that `parameters: null` and unknown pointer types become touch input. The driver preserves the source ID and action sequence, including pressure and duration. Key, wheel and pause sources pass through unchanged.
 
 A second button on a touch source does not create another contact. The last button release ends the contact. Android cancels all contacts in the same touch stream together.
 
 ### Direct Espresso server requests
 
-When testing the Android server directly, the following mappings apply before Android dispatch. The Appium driver performs the conversion above before requests reach the server.
+When testing the Android server directly, the following mappings apply before Android dispatch. Direct requests bypass the driver conversion. The server rejects `parameters: null` and unknown pointer types with HTTP 400 (`invalid argument`).
 
 | Pointer type received by the server | Android behavior |
 | --- | --- |

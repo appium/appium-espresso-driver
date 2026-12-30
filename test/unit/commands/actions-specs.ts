@@ -34,6 +34,8 @@ describe('actions commands', function () {
     const pointers = [
       {type: 'pointer', id: 'default', actions: []},
       {type: 'pointer', id: 'empty', parameters: {}, actions: []},
+      {type: 'pointer', id: 'null', parameters: null, actions: []},
+      {type: 'pointer', id: 'unknown', parameters: {pointerType: 'unknown'}, actions: []},
       {type: 'pointer', id: 'finger', parameters: {pointerType: 'touch'}, actions: []},
       {type: 'pointer', id: 'mouse', parameters: {pointerType: 'mouse'}, actions: []},
     ];
