@@ -176,6 +176,28 @@ class InputLifetimeTest {
     }
 
     @Test
+    fun invalidMovePreventsAnEarlierPressAndKeyInTheSameTick() {
+        assertThrows(MoveTargetOutOfBoundsException::class.java) {
+            perform("""{"type":"pointer","id":"a","actions":[${moveTo(10, 20)}, $DOWN]},
+                {"type":"key","id":"k","actions":[$PAUSE, $SHIFT_DOWN]},
+                {"type":"pointer","id":"b","actions":[$PAUSE, ${moveTo(-1, 20)}]}""")
+        }
+        assertEquals(emptyList<String>(), events)
+        assertEquals(emptyList<Int>(), keyActions)
+    }
+
+    @Test
+    fun invalidMoveCancelsAnEarlierTickWithoutDispatchingUpOrShift() {
+        assertThrows(MoveTargetOutOfBoundsException::class.java) {
+            perform("""{"type":"pointer","id":"a","actions":[${moveTo(10, 20)}, $DOWN, $UP]},
+                {"type":"key","id":"k","actions":[$PAUSE, $PAUSE, $SHIFT_DOWN]},
+                {"type":"pointer","id":"b","actions":[$PAUSE, $PAUSE, ${moveTo(-1, 20)}]}""")
+        }
+        assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_CANCEL 0@10,20"), events)
+        assertEquals(emptyList<Int>(), keyActions)
+    }
+
+    @Test
     fun relativeMovesDefaultOnlyMissingOffsetsAndButtonsToZero() {
         request("a" to """${moveTo(10, 20)},
             {"type":"pointerMove","origin":"pointer","x":3},
@@ -449,6 +471,7 @@ class InputLifetimeTest {
     private fun moveTo(x: Int, y: Int) = """{"type": "pointerMove", "duration": 0, "x": $x, "y": $y}"""
 
     companion object {
+        private const val SHIFT_DOWN = """{"type":"keyDown","value":"\uE008"}"""
         private const val DOWN = """{"type": "pointerDown", "button": 0}"""
         private const val SECOND_DOWN = """{"type": "pointerDown", "button": 1}"""
         private const val SECOND_UP = """{"type": "pointerUp", "button": 1}"""
