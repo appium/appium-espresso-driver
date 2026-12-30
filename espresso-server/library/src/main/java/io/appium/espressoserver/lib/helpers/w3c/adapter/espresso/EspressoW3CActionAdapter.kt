@@ -24,13 +24,10 @@ import androidx.test.core.app.ApplicationProvider.getApplicationContext
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
-/**
- * @param elementCenters pre-resolved origin element centers for elements that cannot
- * be looked up on the main thread (Compose)
- */
+/** Compose resolvers re-read geometry on the UI thread at the start of each move tick. */
 class EspressoW3CActionAdapter @JvmOverloads constructor(
     controller: UiController,
-    private val elementCenters: Map<String, Point> = emptyMap(),
+    private val elementCenters: Map<String, () -> Point> = emptyMap(),
 ) : BaseW3CActionAdapter() {
 
     override var injectionCount = 0L
@@ -161,7 +158,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
     }
 
     override fun getElementCenterPoint(elementId: String?): Point {
-        elementCenters[elementId]?.let { return it }
+        elementCenters[elementId]?.let { return it() }
         val viewState = EspressoElement.getCachedViewStateById(elementId)
         val coords = GeneralLocation.CENTER.calculateCoordinates(viewState.view)
         val point = Point()

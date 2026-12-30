@@ -35,7 +35,7 @@ internal object ComposeHandlerBridge {
 
     fun insertTextIntoFocusedNode(view: View, text: String): Boolean = false
 
-    fun getElementCenterPoint(elementId: String?): Point = unsupported()
+    fun centerResolver(elementId: String): () -> Point = unsupported()
 
     fun findElement(params: Locator): BaseElement = unsupported()
 

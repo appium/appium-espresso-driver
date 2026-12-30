@@ -37,7 +37,7 @@ class MultiTouchTest {
     private var isRefused: (MotionEvent) -> Boolean = { false }
     private var adapter = newAdapter()
 
-    private fun newAdapter(elementCenters: Map<String, Point> = emptyMap()) = EspressoW3CActionAdapter(object : UiController {
+    private fun newAdapter(elementCenters: Map<String, () -> Point> = emptyMap()) = EspressoW3CActionAdapter(object : UiController {
         override fun injectMotionEvent(event: MotionEvent): Boolean {
             val pointers = (0 until event.pointerCount).joinToString(" ") {
                 "${event.getPointerId(it)}@${event.getX(it).toInt()},${event.getY(it).toInt()}"
@@ -77,7 +77,7 @@ class MultiTouchTest {
         perform(sources)
     }
 
-    private fun perform(sources: String, elementCenters: Map<String, Point> = emptyMap()) {
+    private fun perform(sources: String, elementCenters: Map<String, () -> Point> = emptyMap()) {
         val actions = Gson().fromJson("""{"actions": [$sources]}""", Actions::class.java)
         adapter = newAdapter(elementCenters)
         actions.adapter = adapter
@@ -233,11 +233,24 @@ class MultiTouchTest {
     }
 
     @Test
-    fun `should accept pre-resolved Compose element origins without checking the view cache`() {
+    fun `should resolve the same Compose origin again at its move tick`() {
+        var x = 5
+        val move = moveToElement("compose-node")
+        perform(
+            """{"type":"pointer","id":"a","parameters":{"pointerType":"touch"},
+                "actions":[$move, $DOWN, $UP, $move, $DOWN, $UP]}""",
+            mapOf("compose-node" to { x += 10; Point(x, 25) })
+        )
+        assertEquals(listOf("ACTION_DOWN 0@15,25", "ACTION_UP 0@15,25",
+            "ACTION_DOWN 0@25,25", "ACTION_UP 0@25,25"), events)
+    }
+
+    @Test
+    fun `should accept Compose origins without checking the view cache`() {
         perform(
             """{"type": "pointer", "id": "a", "parameters": {"pointerType": "touch"},
                 "actions": [${moveToElement("compose-node")}, $DOWN, $UP]}""",
-            mapOf("compose-node" to Point(15, 25)),
+            mapOf("compose-node" to { Point(15, 25) }),
         )
 
         assertEquals(listOf(

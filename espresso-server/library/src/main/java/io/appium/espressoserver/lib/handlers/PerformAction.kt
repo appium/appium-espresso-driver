@@ -31,7 +31,7 @@ class PerformAction : RequestHandler<Actions, Void?> {
 
     @Throws(AppiumException::class)
     override fun handleInternal(params: Actions): Void? {
-        val elementCenters = resolveComposeElementCenters(params)
+        val elementCenters = composeCenterResolvers(params)
 
         val runnable = object: UiControllerRunnable<Void?> {
             override fun run(uiController: UiController): Void? {
@@ -45,8 +45,8 @@ class PerformAction : RequestHandler<Actions, Void?> {
         return null
     }
 
-    // Compose elements cannot be resolved on the main thread, so resolve them up front
-    private fun resolveComposeElementCenters(params: Actions): Map<String, Point> {
+    // Fetch node identities off the main thread. Read their current bounds on each move.
+    private fun composeCenterResolvers(params: Actions): Map<String, () -> Point> {
         if (DriverContext.currentStrategyType != DriverContext.StrategyType.COMPOSE) {
             return emptyMap()
         }
@@ -57,6 +57,6 @@ class PerformAction : RequestHandler<Actions, Void?> {
             .distinct()
             // Other ids are Espresso views, which the adapter resolves itself
             .filter { ComposeViewCache.get(it) != null }
-            .associateWith { ComposeHandlerBridge.getElementCenterPoint(it) }
+            .associateWith { ComposeHandlerBridge.centerResolver(it) }
     }
 }
