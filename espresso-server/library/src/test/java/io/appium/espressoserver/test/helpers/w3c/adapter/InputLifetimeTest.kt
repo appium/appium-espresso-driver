@@ -333,6 +333,19 @@ class InputLifetimeTest {
         assertEquals(30f, adapter.getPointerMoveEvents().last().x, 0f)
     }
 
+    @Test
+    fun sessionTeardownCancelsContactsAndReleasesKeysUsingAFreshController() {
+        request("a" to "${moveTo(10, 20)}, $DOWN")
+        perform("""{"type":"key","id":"k","actions":[{"type":"keyDown","value":"z"}]}""")
+        perform("""{"type":"pointer","id":"m","actions":[${moveTo(30,40)}, $DOWN]}""")
+        val table = io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
+        table.endSession(sessionId) { newAdapter() }
+        table.endSession(sessionId) { error("Session should already be gone") }
+        assertEquals(listOf("ACTION_CANCEL 0@10,20", "ACTION_CANCEL 0@30,40"), events.takeLast(2))
+        assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), keyActions)
+        perform("""{"type":"key","id":"a","actions":[$PAUSE]}""")
+    }
+
     private fun moveTo(x: Int, y: Int) = """{"type": "pointerMove", "duration": 0, "x": $x, "y": $y}"""
 
     companion object {

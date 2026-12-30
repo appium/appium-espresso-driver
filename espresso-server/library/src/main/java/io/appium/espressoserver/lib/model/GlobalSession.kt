@@ -18,7 +18,8 @@ package io.appium.espressoserver.lib.model
 
 import io.appium.espressoserver.lib.helpers.AndroidLogger
 import io.appium.espressoserver.lib.helpers.ComposeViewCache
-import io.appium.espressoserver.lib.helpers.w3c.state.ActiveInputSources
+import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.EspressoW3CActionAdapter
+import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.UiAutomationController
 import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
 import io.appium.espressoserver.lib.helpers.EspressoViewsCache
 import io.appium.espressoserver.lib.helpers.extensions.withPermit
@@ -59,8 +60,12 @@ object GlobalSession {
     }
 
     private fun clearInputState(id: String) {
-        ActiveInputSources.reset(id)
-        InputStateTable.reset(id)
+        try {
+            InputStateTable.endSession(id) { EspressoW3CActionAdapter(UiAutomationController()) }
+        } catch (e: Exception) {
+            // Session deletion must still finish if Android already detached the window.
+            AndroidLogger.warn("Could not release input during session teardown: ${e.message}")
+        }
     }
 
     fun delete() {

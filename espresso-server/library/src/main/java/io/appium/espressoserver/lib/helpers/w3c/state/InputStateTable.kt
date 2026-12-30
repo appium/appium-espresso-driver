@@ -116,6 +116,17 @@ class InputStateTable {
             return globalInputStateTable!!
         }
 
+        /** End the Android stream without tapping, even when no activity is in the foreground. */
+        internal fun endSession(sessionId: String, createAdapter: () -> W3CActionAdapter) {
+            ActiveInputSources.reset(sessionId)
+            val state = synchronized(this) { inputStateTables.remove(sessionId) } ?: return
+            val adapter = createAdapter()
+            adapter.bindState(state)
+            adapter.cancelPressedTouches()
+            state.clearPressedPointers()
+            state.undoAll(adapter, adapter.tickTime())
+        }
+
         /** Drops all input states of the session, for Release Actions. */
         @Synchronized
         internal fun reset(sessionId: String) {
