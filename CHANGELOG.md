@@ -1,3 +1,9 @@
+## [11.7.8](https://github.com/appium/appium-espresso-driver/compare/v11.7.7...v11.7.8) (2026-12-30)
+
+### Bug Fixes
+
+* serialize session startup on the same Android device ([#1317](https://github.com/appium/appium-espresso-driver/issues/1317)) ([91b8fa6](https://github.com/appium/appium-espresso-driver/commit/91b8fa63b8e2600b3492aa3b7bf08d9e770d12f9))
+
 ## [11.7.7](https://github.com/appium/appium-espresso-driver/compare/v11.7.6...v11.7.7) (2026-12-30)
 
 ### Bug Fixes

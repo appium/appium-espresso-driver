@@ -22,6 +22,7 @@ import * as serverCmds from './commands/server/startup.js';
 import * as servicesCmds from './commands/services.js';
 import type {EspressoConstraints} from './constraints.js';
 import {ESPRESSO_CONSTRAINTS} from './constraints.js';
+import {DeviceClaim} from './device-claim.js';
 import {executeMethodMap} from './execute-method-map.js';
 import {newMethodMap} from './method-map.js';
 import type {EspressoDriverCaps, EspressoDriverOpts, W3CEspressoDriverCaps} from './types.js';
@@ -172,6 +173,9 @@ export class EspressoDriver
 
   override desiredCapConstraints: EspressoConstraints;
 
+  private deviceClaim?: DeviceClaim;
+  private deletion?: Promise<void>;
+
   constructor(opts: InitialOpts = {} as InitialOpts, shouldValidateCaps = true) {
     // `shell` overwrites adb.shell, so remove
     if ('shell' in opts) {
@@ -198,6 +202,7 @@ export class EspressoDriver
   override async createSession(
     w3cCapabilities: W3CEspressoDriverCaps,
   ): Promise<DefaultCreateSessionResult<EspressoConstraints>> {
+    this.deletion = undefined;
     try {
       const [sessionId, caps] = await super.createSession(w3cCapabilities);
 
@@ -240,12 +245,20 @@ export class EspressoDriver
         }
       }
 
-      this.opts.systemPort = this.opts.systemPort || (await net.getFreePort({port: SYSTEM_PORT_RANGE}));
       this.opts.adbPort = this.opts.adbPort || DEFAULT_ADB_PORT;
       // get device udid for this session
       const {udid, emPort} = await this.getDeviceInfoFromCaps();
       this.opts.udid = udid;
       (this.opts as EspressoDriverOpts & {emPort: typeof emPort}).emPort = emPort;
+      const claim = new DeviceClaim(
+        udid,
+        this.getAdbHost(),
+        this.opts.adbPort,
+        (err) => this.startUnexpectedShutdown(err),
+        (message) => this.log.warn(message),
+      );
+      this.deviceClaim = claim;
+      appInstallCmds.validateResetOptions(this);
       // now that we know our java version and device info, we can create our
       // ADB instance
       this.adb = await this.createADB();
@@ -269,7 +282,10 @@ export class EspressoDriver
         }
       }
 
-      await this.startEspressoSession();
+      await claim.start(async () => {
+        this.opts.systemPort = this.opts.systemPort || (await net.getFreePort({port: SYSTEM_PORT_RANGE}));
+        await this.startEspressoSession();
+      });
       return [sessionId, caps];
     } catch (e: unknown) {
       await this.deleteSession();
@@ -286,69 +302,7 @@ export class EspressoDriver
   }
 
   override async deleteSession(): Promise<void> {
-    this.log.debug('Deleting espresso session');
-
-    const screenRecordingStopTasks = [
-      async () => {
-        if (!isEmptyValue(this._screenRecordingProperties)) {
-          await this.stopRecordingScreen();
-        }
-      },
-      async () => {
-        if (await this.mobileIsMediaProjectionRecordingRunning()) {
-          await this.mobileStopMediaProjectionRecording();
-        }
-      },
-      async () => {
-        if (!isEmptyValue(this._screenStreamingProps)) {
-          await this.mobileStopScreenStreaming();
-        }
-      },
-    ];
-
-    await serverCmds.teardown(this);
-
-    if (this.adb) {
-      await Promise.all(
-        screenRecordingStopTasks.map((task) =>
-          (async () => {
-            try {
-              await task();
-            } catch {}
-          })(),
-        ),
-      );
-      if (this.wasAnimationEnabled) {
-        try {
-          await this.settingsApp.setAnimationState(true);
-        } catch (err: unknown) {
-          const message = err instanceof Error ? err.message : String(err);
-          this.log.warn(`Unable to reset animation: ${message}`);
-        }
-      }
-      if (this._originalIme) {
-        try {
-          await this.adb.setIME(this._originalIme);
-        } catch (e: unknown) {
-          const message = e instanceof Error ? e.message : String(e);
-          this.log.warn(`Cannot restore the original IME: ${message}`);
-        }
-      }
-      if (!this.isChromeSession && this.opts.appPackage && !this.opts.dontStopAppOnReset) {
-        await this.adb.forceStop(this.opts.appPackage);
-      }
-      if (this.opts.fullReset && !this.opts.skipUninstall && !this.appOnDevice) {
-        this.log.debug(`FULL_RESET set to 'true', Uninstalling '${this.opts.appPackage}'`);
-        await this.adb.uninstallApk(this.opts.appPackage as string);
-      }
-      if ((await this.adb.getApiLevel()) >= 28) {
-        // Android P
-        this.log.info('Restoring hidden api policy to the device default configuration');
-        await this.adb.setDefaultHiddenApiPolicy(!!this.opts.ignoreHiddenApiPolicyError);
-      }
-    }
-    await super.deleteSession();
-    await serverCmds.removePortForward(this);
+    return (this.deletion ??= this.releaseSession());
   }
 
   /**
@@ -427,6 +381,87 @@ export class EspressoDriver
     }
 
     return this.jwpProxyAvoid;
+  }
+
+  private async releaseSession(): Promise<void> {
+    const claim = this.deviceClaim;
+    try {
+      if (claim && !claim.beginTeardown()) {
+        return await super.deleteSession();
+      }
+      try {
+        await this.teardownSession();
+      } finally {
+        try {
+          await super.deleteSession();
+        } finally {
+          await serverCmds.removePortForward(this);
+        }
+      }
+    } finally {
+      claim?.release();
+      this.deviceClaim = undefined;
+    }
+  }
+
+  private async teardownSession(): Promise<void> {
+    this.log.debug('Deleting espresso session');
+
+    const screenRecordingStopTasks = [
+      async () => {
+        if (!isEmptyValue(this._screenRecordingProperties)) {
+          await this.stopRecordingScreen();
+        }
+      },
+      async () => {
+        if (await this.mobileIsMediaProjectionRecordingRunning()) {
+          await this.mobileStopMediaProjectionRecording();
+        }
+      },
+      async () => {
+        if (!isEmptyValue(this._screenStreamingProps)) {
+          await this.mobileStopScreenStreaming();
+        }
+      },
+    ];
+
+    if (this.espresso && Object.keys(this.sessionChromedrivers).length) {
+      await this.stopChromedriverProxies();
+    }
+    await serverCmds.teardown(this);
+
+    if (this.adb) {
+      // A failed recorder must not prevent device settings from being restored.
+      await Promise.allSettled(screenRecordingStopTasks.map((stop) => stop()));
+      if (this.wasAnimationEnabled) {
+        try {
+          await this.settingsApp.setAnimationState(true);
+        } catch (err: unknown) {
+          const message = err instanceof Error ? err.message : String(err);
+          this.log.warn(`Unable to reset animation: ${message}`);
+        }
+      }
+      if (this._originalIme) {
+        try {
+          await this.adb.setIME(this._originalIme);
+        } catch (e: unknown) {
+          const message = e instanceof Error ? e.message : String(e);
+          this.log.warn(`Cannot restore the original IME: ${message}`);
+        }
+      }
+      if (!this.isChromeSession && this.opts.appPackage && !this.opts.dontStopAppOnReset) {
+        await this.adb.forceStop(this.opts.appPackage);
+      }
+      if (this.opts.fullReset && !this.opts.skipUninstall && !this.appOnDevice) {
+        this.log.debug(`FULL_RESET set to 'true', Uninstalling '${this.opts.appPackage}'`);
+        await this.adb.uninstallApk(this.opts.appPackage as string);
+      }
+      if ((await this.adb.getApiLevel()) >= 28) {
+        // Android P
+        this.log.info('Restoring hidden api policy to the device default configuration');
+        await this.adb.setDefaultHiddenApiPolicy(!!this.opts.ignoreHiddenApiPolicyError);
+      }
+    }
   }
 }
 
