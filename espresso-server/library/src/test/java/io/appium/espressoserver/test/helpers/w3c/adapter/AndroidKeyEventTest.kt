@@ -143,6 +143,43 @@ class AndroidKeyEventTest {
     }
 
     @Test
+    fun repeatAndReleaseKeepTheMappingFromTheFirstDown() {
+        val controller = MockUiController()
+        var code = KeyEvent.KEYCODE_A
+        val sender = AndroidKeyEvent(controller) {
+            arrayOf(KeyEvent(KeyEvent.ACTION_DOWN, code), KeyEvent(KeyEvent.ACTION_UP, code))
+        }
+        val key = W3CKeyEvent().apply { this.key = "a"; keyCode = -1 }
+        sender.keyDown(key)
+        code = KeyEvent.KEYCODE_Q
+        key.isRepeat = true
+        sender.keyDown(key)
+        sender.keyUp(key)
+        Assert.assertEquals(List(3) { KeyEvent.KEYCODE_A }, controller.keyEvents.map { it.keyCode })
+        Assert.assertEquals(listOf(0, 1, 0), controller.keyEvents.map { it.repeatCount })
+    }
+
+    @Test
+    fun failedChordOnlyReleasesKeysThatWerePressed() {
+        val events = mutableListOf<KeyEvent>()
+        val controller = object : UiController by MockUiController() {
+            override fun injectKeyEvent(event: KeyEvent): Boolean {
+                events.add(event)
+                return event.keyCode != KeyEvent.KEYCODE_A
+            }
+        }
+        val sender = AndroidKeyEvent(controller) {
+            arrayOf(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SHIFT_LEFT),
+                    KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A))
+        }
+        val key = W3CKeyEvent().apply { this.key = "A"; keyCode = -1 }
+        Assert.assertThrows(AppiumException::class.java) { sender.keyDown(key) }
+        sender.releasePressedKeys()
+        Assert.assertEquals(listOf(KeyEvent.KEYCODE_SHIFT_LEFT),
+                events.filter { it.action == KeyEvent.ACTION_UP }.map { it.keyCode })
+    }
+
+    @Test
     fun keyCode() {
         Assert.assertEquals(keyCodeToEvent(BACKSPACE, 0).toLong(), KeyEvent.KEYCODE_DEL.toLong())
         Assert.assertEquals(keyCodeToEvent("A", 0).toLong(), -1)
