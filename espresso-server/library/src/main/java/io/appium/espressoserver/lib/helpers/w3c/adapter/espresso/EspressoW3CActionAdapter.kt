@@ -48,11 +48,14 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
 
     @Throws(AppiumException::class)
     override fun keyDown(keyDownEvent: W3CKeyEvent) {
+        // Submit earlier contacts with the modifiers active at their dispatch.
+        multiTouchState.perform(uiController)
         androidKeyEvent.keyDown(keyDownEvent)
     }
 
     @Throws(AppiumException::class)
     override fun keyUp(keyUpEvent: W3CKeyEvent) {
+        multiTouchState.perform(uiController)
         androidKeyEvent.keyUp(keyUpEvent)
     }
 

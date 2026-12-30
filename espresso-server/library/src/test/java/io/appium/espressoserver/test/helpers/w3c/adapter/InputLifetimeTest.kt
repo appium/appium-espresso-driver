@@ -17,6 +17,7 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class InputLifetimeTest {
+    private val keysSeenByMotion = mutableListOf<Int>()
     private val keys = mutableListOf<KeyEvent>()
     private val keyActions get() = keys.map { it.action }
     private val motion = mutableListOf<MotionEvent>()
@@ -29,6 +30,7 @@ class InputLifetimeTest {
             val pointers = (0 until event.pointerCount).joinToString(" ") {
                 "${event.getPointerId(it)}@${event.getX(it).toInt()},${event.getY(it).toInt()}"
             }
+            keysSeenByMotion.add(keys.size)
             motion.add(MotionEvent.obtain(event))
             contacts.add(event.pressure to event.size)
             events.add("${MotionEvent.actionToString(event.action)} $pointers")
@@ -215,6 +217,16 @@ class InputLifetimeTest {
         assertEquals("ACTION_CANCEL 0@10,20", events.last())
         assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), keyActions)
         perform("""{"type":"key","id":"a","actions":[$PAUSE]}""")
+    }
+
+    @Test
+    fun shiftBetweenContactsOnlyAffectsTheSecondDown() {
+        perform("""{"type":"pointer","id":"a","parameters":{"pointerType":"touch"},"actions":[$DOWN]},
+            {"type":"key","id":"k","actions":[{"type":"keyDown","value":"\uE008"}]},
+            {"type":"pointer","id":"b","parameters":{"pointerType":"touch"},"actions":[$DOWN]}""")
+        assertEquals(listOf(0, 1), keysSeenByMotion)
+        assertEquals(listOf(false, true), motion.map { it.metaState and KeyEvent.META_SHIFT_ON != 0 })
+        release()
     }
 
     private fun moveTo(x: Int, y: Int) = """{"type": "pointerMove", "duration": 0, "x": $x, "y": $y}"""
