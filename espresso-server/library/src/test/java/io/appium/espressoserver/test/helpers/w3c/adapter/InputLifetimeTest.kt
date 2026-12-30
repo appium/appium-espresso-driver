@@ -88,6 +88,15 @@ class InputLifetimeTest {
     }
 
     @Test
+    fun releaseUsesDownPropertiesAtTheCurrentPosition() {
+        val down = """{"type":"pointerDown","button":0,"pressure":0.5,"size":0.25}"""
+        request("a" to "${moveTo(10, 20)}, $down, ${moveTo(30, 40)}")
+        release()
+        assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_MOVE 0@30,40", "ACTION_UP 0@30,40"), events)
+        assertEquals(listOf(0.5f to 0.25f, 1f to 1f, 0.5f to 0.25f), contacts)
+    }
+
+    @Test
     fun secondButtonMustNotLiftFirst() {
         val down = """{"type":"pointerDown","button":0,"pressure":0.5,"size":0.25}"""
         val move = """{"type":"pointerMove","x":20,"y":40,"duration":0,"pressure":0.75,"size":0.5}"""
@@ -360,6 +369,19 @@ class InputLifetimeTest {
             val expected = if (button == 2) MotionEvent.BUTTON_STYLUS_PRIMARY else 0
             assertEquals(listOf(0, expected, expected, 0), motion.takeLast(4).map { it.buttonState })
         }
+    }
+
+    @Test
+    fun releasePreservesPenAxesAndClearsBarrelButton() {
+        perform("""{"type":"pointer","id":"pen","parameters":{"pointerType":"pen"},"actions":[
+            ${moveTo(20, 30)}, {"type":"pointerDown","button":2,"pressure":0.25,"tiltX":45}]}""")
+        release()
+        val up = motion.last()
+        assertEquals(MotionEvent.ACTION_UP, up.action)
+        assertEquals(MotionEvent.TOOL_TYPE_STYLUS, up.getToolType(0))
+        assertEquals(0, up.buttonState)
+        assertEquals(0.25f, up.pressure, 0.001f)
+        assertEquals(0.785f, up.getAxisValue(MotionEvent.AXIS_TILT), 0.001f)
     }
 
     @Test

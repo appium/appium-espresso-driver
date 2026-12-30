@@ -46,6 +46,7 @@ class ActionObject {
         x = actionObject.x
         y = actionObject.y
         button = actionObject.button
+        touchProperties = actionObject.touchProperties
         value = actionObject.value
         pointer = actionObject.pointer
     }
