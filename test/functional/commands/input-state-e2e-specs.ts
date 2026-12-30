@@ -120,6 +120,21 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
     assert.equal(r.activePointers, 0);
     assert.equal(await control('input_check').getAttribute('checked'), 'true');
   });
+  it('releases a held touch once and allows its ID to be reused', async () => {
+    await send(await move('input_check'), down);
+    await driver.releaseActions();
+    await driver.releaseActions();
+    await post({type: 'none', id: 'finger', actions: [{type: 'pause', duration: 0}]});
+    const r = await report();
+    assert.deepEqual(
+      r.events.map((e) => e.action),
+      ['ACTION_DOWN', 'ACTION_UP'],
+    );
+    assert.equal(r.events[0].downTime, r.events[1].downTime);
+    assert.equal(r.clicks, 1);
+    assert.equal(r.activePointers, 0);
+    assert.equal(await control('input_check').getAttribute('checked'), 'true');
+  });
   it('rejects duplicate source IDs before dispatch', async () => {
     await assert.rejects(
       post(pointer('same', await move('input_check'), down, up), pointer('same', down)),
