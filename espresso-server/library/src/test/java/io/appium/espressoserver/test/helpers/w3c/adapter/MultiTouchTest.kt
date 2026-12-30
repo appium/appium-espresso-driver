@@ -63,7 +63,6 @@ class MultiTouchTest {
 
     private fun tick(vararg actions: () -> Unit) {
         actions.forEach { it() }
-        adapter.sychronousTickActionsComplete()
     }
 
     private fun request(vararg fingers: Pair<String, String>) {

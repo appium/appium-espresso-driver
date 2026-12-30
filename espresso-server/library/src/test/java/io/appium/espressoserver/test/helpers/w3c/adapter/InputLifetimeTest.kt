@@ -303,6 +303,40 @@ class InputLifetimeTest {
         assertEquals(listOf(true, true, true, false), keys.map { it.isMetaPressed })
     }
 
+    @Test
+    fun fractionalTouchAtTheLastPixelStaysInBounds() {
+        val adapter = newAdapter()
+        val x = adapter.viewportWidth - 0.25
+        val y = adapter.viewportHeight - 0.25
+        request("a" to """{"type":"pointerMove","duration":0,"x":$x,"y":$y},$DOWN,$UP""")
+        assertEquals(2, motion.size)
+        for (event in motion) {
+            assertEquals(adapter.viewportWidth - 1f, event.x, 0f)
+            assertEquals(adapter.viewportHeight - 1f, event.y, 0f)
+        }
+    }
+
+    @Test
+    fun fractionalMoveNeverOvershootsEitherEndpoint() {
+        val adapter = object : io.appium.espressoserver.lib.helpers.w3c.adapter.DummyW3CActionAdapter() {
+            var now = 0L
+            override fun tickTime() = now
+            override fun pointerMoveIntervalDuration() = 25
+            override fun sleep(duration: Float) { now += duration.toLong() }
+        }
+        val command = Gson().fromJson("""{"actions":[{"type":"pointer","id":"m","actions":[
+            {"type":"pointerMove","x":0.75,"y":0,"duration":0},$DOWN,
+            {"type":"pointerMove","x":0,"y":0.75,"duration":100}
+        ]}]}""", Actions::class.java)
+        command.adapter = adapter
+        command.perform(sessionId)
+        val moves = adapter.getPointerMoveEvents()
+        assertEquals(0f, moves.last().x, 0f)
+        assertEquals(0.75f, moves.last().y, 0f)
+        assertEquals(true, moves.any { it.x in 0.01f..0.74f })
+        assertEquals(true, moves.zipWithNext().all { (a, b) -> b.x <= a.x && b.y >= a.y })
+    }
+
     private fun moveTo(x: Int, y: Int) = """{"type": "pointerMove", "duration": 0, "x": $x, "y": $y}"""
 
     companion object {

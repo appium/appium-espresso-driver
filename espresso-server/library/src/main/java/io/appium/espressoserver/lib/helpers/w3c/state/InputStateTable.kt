@@ -89,7 +89,7 @@ class InputStateTable {
     fun undoAll(adapter: W3CActionAdapter, timeAtBeginningOfTick: Long) {
         // 2-3: Dispatch tick actions with arguments undo actions and duration 0 in reverse order
         adapter.bindState(this)
-        // A rejected UP must not strand the remaining keys or queued finger releases.
+        // A rejected UP must not strand the remaining keys or fingers.
         var failure: Exception? = null
         fun attempt(release: () -> Unit) {
             try {
@@ -101,8 +101,6 @@ class InputStateTable {
         }
         for (action in cancelList.reversed()) {
             attempt { action.dispatch(adapter, this, 0f, timeAtBeginningOfTick) }
-            // Complete each release independently, including queued contacts that might fail.
-            attempt { adapter.sychronousTickActionsComplete() }
         }
         cancelList.clear()
         failure?.let {
