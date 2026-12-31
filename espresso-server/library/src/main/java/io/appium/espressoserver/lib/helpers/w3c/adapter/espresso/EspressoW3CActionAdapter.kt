@@ -20,7 +20,6 @@ import io.appium.espressoserver.lib.model.EspressoElement
 import android.view.KeyEvent.ACTION_DOWN
 import android.view.KeyEvent.ACTION_UP
 import android.view.MotionEvent.ACTION_MOVE
-import android.view.MotionEvent.ACTION_HOVER_MOVE
 import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
 import androidx.test.core.app.ApplicationProvider.getApplicationContext
 import kotlin.math.roundToInt
@@ -103,9 +102,8 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
             multiTouchState.dispatch(uiController, ACTION_DOWN, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState,
                     touchProperties[sourceId] ?: TouchProperties())
         } else {
-            native(sourceId, pointerType).send(uiController,
-                if (depressedButtons.size == 1) ACTION_DOWN else ACTION_MOVE,
-                x, y, depressedButtons, globalKeyInputState, touchProperties[sourceId] ?: TouchProperties())
+            native(sourceId, pointerType).update(uiController, x, y, depressedButtons, globalKeyInputState,
+                touchProperties[sourceId] ?: TouchProperties())
         }
     }
 
@@ -120,9 +118,8 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
             multiTouchState.dispatch(uiController, ACTION_UP, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState,
                     touchProperties[sourceId] ?: TouchProperties())
         } else {
-            native(sourceId, pointerType).send(uiController,
-                if (depressedButtons.isEmpty()) ACTION_UP else ACTION_MOVE,
-                x, y, depressedButtons, globalKeyInputState, touchProperties[sourceId] ?: TouchProperties())
+            native(sourceId, pointerType).update(uiController, x, y, depressedButtons, globalKeyInputState,
+                touchProperties[sourceId] ?: TouchProperties())
         }
     }
 
@@ -136,9 +133,8 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
             multiTouchState.dispatch(uiController, ACTION_MOVE, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState,
                     touchProperties[sourceId] ?: TouchProperties())
         } else {
-            native(sourceId, pointerType).send(uiController,
-                if (buttons.isNullOrEmpty()) ACTION_HOVER_MOVE else ACTION_MOVE,
-                x, y, buttons.orEmpty(), globalKeyInputState, touchProperties[sourceId] ?: TouchProperties())
+            native(sourceId, pointerType).update(uiController, x, y, buttons.orEmpty(), globalKeyInputState,
+                touchProperties[sourceId] ?: TouchProperties())
         }
     }
 

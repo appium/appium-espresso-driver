@@ -211,18 +211,12 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
     assert.deepEqual((await report()).events, []);
     assert.equal(await control('input_check').getAttribute('checked'), 'false');
   });
-  for (const [pointerType, button, downMask] of [
-    [undefined, 0, 0],
-    ['touch', 0, 0],
-    ['mouse', 0, 0],
-    ['pen', 0, 0],
-    ['pen', 2, 0x20], // BUTTON_STYLUS_PRIMARY
-  ] as const) {
+  for (const pointerType of [undefined, 'touch', 'mouse', 'pen']) {
     const isPen = pointerType === 'pen';
-    it(`treats ${pointerType ?? 'an omitted pointer type'} button ${button} as ${isPen ? 'stylus' : 'touch'} across two commands`, async () => {
+    it(`treats ${pointerType ?? 'an omitted pointer type'} as ${isPen ? 'stylus' : 'touch'} across two commands`, async () => {
       const device = {type: 'pointer', id: 'p', ...(pointerType && {parameters: {pointerType}})};
-      await post({...device, actions: [await move('input_check'), {...down, button, pressure: 0.5}]});
-      await post({...device, actions: [{...up, button}]});
+      await post({...device, actions: [await move('input_check'), {...down, pressure: 0.5}]});
+      await post({...device, actions: [up]});
       const r = await report();
       assert.deepEqual(
         r.events.map((e) => e.action),
@@ -230,7 +224,7 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
       );
       assert.deepEqual(
         r.events.map((e) => e.buttonState),
-        [downMask, 0],
+        [0, 0],
       );
       for (const e of r.events) {
         assert.equal(e.source, isPen ? 0x4002 : 0x1002);
@@ -243,6 +237,30 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
       assert.equal(await control('input_check').getAttribute('checked'), 'true');
     });
   }
+  it('keeps the pen barrel separate from tip contact', async () => {
+    const pen = {type: 'pointer', id: 'pen', parameters: {pointerType: 'pen'}};
+    const barrelDown = {...down, button: 2};
+    const barrelUp = {...up, button: 2};
+    const check = await move('input_check');
+    await post({...pen, actions: [check, barrelDown, barrelUp]});
+    assert.deepEqual((await report()).events, []);
+    assert.equal(await control('input_check').getAttribute('checked'), 'false');
+
+    await post({...pen, actions: [check, down, barrelDown, up]});
+    await post({...pen, actions: [await move('input_pad'), barrelUp]});
+    const r = await report();
+    assert.deepEqual(
+      r.events.map((e) => [e.action, e.buttonState]),
+      [
+        ['ACTION_DOWN', 0],
+        ['ACTION_MOVE', 0x20],
+        ['ACTION_UP', 0x20],
+      ],
+    );
+    assert.equal(r.clicks, 1);
+    assert.equal(r.activePointers, 0);
+    assert.equal(await control('input_check').getAttribute('checked'), 'true');
+  });
   it('keeps W3C touch buttons out of the Android mouse button mask', async () => {
     await send(await move('input_check'), {...down, button: 2}, down, up, {...up, button: 2});
     const r = await report();

@@ -7,9 +7,11 @@ Use [WebDriver Actions](https://www.w3.org/TR/webdriver2/#actions) to send input
 For stylus input, send `parameters.pointerType: "pen"` with the same source ID in every request, including the release. Clients that previously used `pen` to simulate a finger should send `touch` instead.
 
 Use `button: 0` for the pen tip. Android reports contact through the motion action
-and leaves `buttonState` at zero. Use `button: 2` for the barrel button. While held,
+and leaves `buttonState` at zero for the tip alone. Use `button: 2` for the barrel button. While held,
 it sets [`BUTTON_STYLUS_PRIMARY`](https://developer.android.com/reference/android/view/MotionEvent#BUTTON_STYLUS_PRIMARY)
-(32). Use the same [button number](https://www.w3.org/TR/pointerevents/#the-button-property)
+(32). Lifting the tip ends the stroke even if the barrel button stays pressed.
+Moving the pen with only the barrel held produces hover events.
+Use the same [button number](https://www.w3.org/TR/pointerevents/#the-button-property)
 for `pointerDown` and `pointerUp`.
 
 For native `POST /actions`, the driver preserves an explicit `pointerType: "pen"`. For every other pointer source, it replaces `parameters` with `{"pointerType":"touch"}` before server validation. This keeps clients that default to `mouse` working as finger input. It also means that `parameters: null` and unknown pointer types become touch input. The driver preserves the source ID and action sequence, including pressure and duration. Key, wheel and pause sources pass through unchanged.

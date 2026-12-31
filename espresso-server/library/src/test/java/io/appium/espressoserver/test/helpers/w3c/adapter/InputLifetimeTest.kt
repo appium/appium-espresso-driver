@@ -73,6 +73,38 @@ class InputLifetimeTest {
 
     private fun release() = Actions.ActionsBuilder().withAdapter(newAdapter()).build().release(sessionId)
 
+    private fun pen(actions: String) =
+        perform("""{"type":"pointer","id":"pen","parameters":{"pointerType":"pen"},"actions":[$actions]}""")
+
+    @Test
+    fun liftingTheTipEndsContactEvenWithTheBarrelHeld() {
+        pen("${moveTo(10, 20)}, $DOWN, $BARREL_DOWN")
+        pen("$UP, ${moveTo(30, 40)}")
+        release()
+        release()
+        val hover = MotionEvent.ACTION_HOVER_MOVE
+        assertEquals(listOf(hover, MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP,
+            hover, hover), motion.map { it.action })
+        val barrel = MotionEvent.BUTTON_STYLUS_PRIMARY
+        assertEquals(listOf(0, 0, barrel, barrel, barrel, 0), motion.map { it.buttonState })
+        assertEquals(10f, motion[3].x, 0f)
+        assertEquals(0f, motion[4].pressure, 0f)
+    }
+
+    @Test
+    fun barrelAloneCannotStartAStroke() {
+        pen("${moveTo(10, 20)}, $BARREL_DOWN, ${moveTo(30, 40)}")
+        val hover = MotionEvent.ACTION_HOVER_MOVE
+        assertEquals(listOf(hover, hover, hover), motion.map { it.action })
+        pen("$DOWN, $BARREL_UP")
+        release()
+        val contact = motion.drop(3)
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP),
+            contact.map { it.action })
+        assertEquals(listOf(MotionEvent.BUTTON_STYLUS_PRIMARY, 0, 0), contact.map { it.buttonState })
+        assertEquals(30f, contact.first().x, 0f)
+    }
+
     @Test
     fun unknownOriginRejectsTheRequestBeforeTheFirstTap() {
         assertThrows(NoSuchElementException::class.java) {
@@ -329,6 +361,7 @@ class InputLifetimeTest {
             perform("""{"type":"pointer","id":"pen","parameters":{"pointerType":"pen"},"actions":[
                 ${moveTo(20, 30)}, {"type":"pointerDown","button":$button},
                 ${moveTo(30, 40)}, {"type":"pointerUp","button":$button}]}""")
+            assertEquals(List(4) { MotionEvent.ACTION_HOVER_MOVE }, motion.takeLast(4).map { it.action })
             val expected = if (button == 2) MotionEvent.BUTTON_STYLUS_PRIMARY else 0
             assertEquals(listOf(0, expected, expected, 0), motion.takeLast(4).map { it.buttonState })
         }
@@ -337,7 +370,7 @@ class InputLifetimeTest {
     @Test
     fun releasePreservesPenAxesAndClearsBarrelButton() {
         perform("""{"type":"pointer","id":"pen","parameters":{"pointerType":"pen"},"actions":[
-            ${moveTo(20, 30)}, {"type":"pointerDown","button":2,"pressure":0.25,"tiltX":45}]}""")
+            ${moveTo(20, 30)}, {"type":"pointerDown","button":0,"pressure":0.25,"tiltX":45}, $BARREL_DOWN]}""")
         release()
         val up = motion.last()
         assertEquals(MotionEvent.ACTION_UP, up.action)
@@ -576,6 +609,8 @@ class InputLifetimeTest {
         private const val SECOND_DOWN = """{"type": "pointerDown", "button": 1}"""
         private const val SECOND_UP = """{"type": "pointerUp", "button": 1}"""
         private const val UP = """{"type": "pointerUp", "button": 0}"""
+        private const val BARREL_DOWN = """{"type":"pointerDown","button":2}"""
+        private const val BARREL_UP = """{"type":"pointerUp","button":2}"""
         private const val PAUSE = """{"type": "pause", "duration": 0}"""
         private const val MOVE_TO_UNKNOWN_ELEMENT =
             """{"type": "pointerMove", "duration": 0, "x": 0, "y": 0, "origin": {"element-6066-11e4-a52e-4f735466cecf": "unknown"}}"""
