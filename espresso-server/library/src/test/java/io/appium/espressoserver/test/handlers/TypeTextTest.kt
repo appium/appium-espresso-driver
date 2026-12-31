@@ -22,6 +22,7 @@ class TypeTextTest {
     private open class Editor : EditText(RuntimeEnvironment.getApplication()) {
         override fun isFocused() = true
         override fun hasWindowFocus() = true
+        override fun isShown() = true
     }
 
     @Test
@@ -57,6 +58,24 @@ class TypeTextTest {
             override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? = null
         }
         assertFalse(commitToEditor(editor, "x"))
+    }
+
+    @Test
+    fun doesNotCommitIfFinishingCompositionMakesTheEditorReadOnly() {
+        val editor = object : Editor() {
+            override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection =
+                object : InputConnectionWrapper(super.onCreateInputConnection(outAttrs), false) {
+                    override fun finishComposingText(): Boolean {
+                        val result = super.finishComposingText()
+                        keyListener = null
+                        return result
+                    }
+                }
+        }
+        editor.setText("keep")
+        editor.setSelection(0, 4)
+        assertFalse(commitToEditor(editor, "replace"))
+        assertEquals("keep", editor.text.toString())
     }
 
     @Test

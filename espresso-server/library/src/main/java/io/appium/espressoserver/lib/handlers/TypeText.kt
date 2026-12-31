@@ -37,23 +37,27 @@ class TypeText : RequestHandler<TextValueParams, Boolean> {
 
         override fun perform(uiController: UiController, view: View) {
             val editor = view.findFocus() ?: return
-            if (!editor.hasWindowFocus() || !editor.isShown || !editor.isEnabled) return
             accepted = if (editor is EditText) {
                 commitToEditor(editor, text)
             } else {
-                ComposeHandlerBridge.insertTextIntoFocusedNode(editor, text)
+                editor.canReceiveText() && ComposeHandlerBridge.insertTextIntoFocusedNode(editor, text)
             }
         }
     }
 }
 
+private fun View.canReceiveText() = isFocused && hasWindowFocus() && isShown && isEnabled
+
+private fun EditText.isEditable() = canReceiveText() && onCheckIsTextEditor() && keyListener != null
+
 internal fun commitToEditor(editor: EditText, text: String): Boolean {
-    if (!editor.onCheckIsTextEditor() || editor.keyListener == null) return false
+    if (!editor.isEditable()) return false
     val connection = editor.onCreateInputConnection(EditorInfo()) ?: return false
     try {
         // Some IMEs mark the preceding word as composing. Preserve it when appending.
-        return connection.finishComposingText() && editor.isFocused && editor.hasWindowFocus()
-                && connection.commitText(text, 1)
+        if (!connection.finishComposingText()) return false
+        // Finishing composition can run app callbacks that move focus or lock the field.
+        return editor.isEditable() && connection.commitText(text, 1)
     } finally {
         connection.closeConnection()
     }
