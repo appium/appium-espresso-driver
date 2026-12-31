@@ -135,7 +135,7 @@ class InputStateTable {
             adapter.bindState(state)
             adapter.cancelPressedTouches()
             state.clearPressedPointers()
-            state.undoAll(adapter, adapter.tickTime())
+            state.undoAll(adapter, System.currentTimeMillis())
         }
 
         /** Drops all input states of the session, for Release Actions. */

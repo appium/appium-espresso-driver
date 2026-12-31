@@ -416,6 +416,15 @@ class MultiTouchTest {
         perform("""{"type": "pointer", "id": "pen", "parameters": {"pointerType": "pen"}, "actions": [$actions]}""")
 
     @Test
+    fun `a pen can start a new stroke after pointerCancel on the same source`() {
+        pen("${moveTo(10, 20)}, $DOWN, $CANCEL")
+        pen(DOWN)
+        release()
+        assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_CANCEL 0@10,20",
+            "ACTION_DOWN 0@10,20", "ACTION_UP 0@10,20"), events)
+    }
+
+    @Test
     fun `a failed tick cancels a pen through the controller that injected the press`() {
         pen("${moveTo(10, 20)}, $DOWN, $UP")
         events.clear()
