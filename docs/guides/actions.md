@@ -14,6 +14,12 @@ Moving the pen with only the barrel held produces hover events.
 Use the same [button number](https://www.w3.org/TR/pointerevents/#the-button-property)
 for `pointerDown` and `pointerUp`.
 
+Use `button: 5` for the pen eraser. Android receives `SOURCE_STYLUS` with
+[`TOOL_TYPE_ERASER`](https://developer.android.com/reference/android/view/MotionEvent#TOOL_TYPE_ERASER).
+The eraser alone leaves `buttonState` at zero. The app decides
+what to erase. Lift one end before switching to the other. If tip and eraser presses
+overlap, the first tool stays active until both are released or the stroke is cancelled.
+
 For native `POST /actions`, the driver preserves an explicit `pointerType: "pen"`. For every other pointer source, it replaces `parameters` with `{"pointerType":"touch"}` before server validation. This keeps clients that default to `mouse` working as finger input. It also means that `parameters: null` and unknown pointer types become touch input. The driver preserves the source ID and action sequence, including pressure and duration. Key, wheel and pause sources pass through unchanged.
 
 A second button on a touch source does not create another contact. The last button release ends the contact. Android cancels all contacts in the same touch stream together.
@@ -26,7 +32,7 @@ When testing the Android server directly, the following mappings apply before An
 | --- | --- |
 | Omitted or `touch` | Finger input. An omitted type defaults to touch for mobile compatibility, a departure from WebDriver's mouse default. |
 | `mouse` | Hover before pressing and drag while pressed. Button changes during a drag update the button mask on a move event. |
-| `pen` | Stylus hover and contact with pressure, tilt and orientation. |
+| `pen` | Stylus hover, tip and eraser contact, barrel button, pressure, tilt and orientation. |
 
 Direct server requests must use a consistent type for each ID across commands. For example, repeat `pointerType: "mouse"` when releasing a mouse button. Android does not expose a direct equivalent for every WebDriver property, including tangential pressure and twist.
 

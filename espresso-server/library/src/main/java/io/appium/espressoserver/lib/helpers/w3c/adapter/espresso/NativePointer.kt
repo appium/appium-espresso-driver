@@ -14,7 +14,9 @@ import io.appium.espressoserver.lib.helpers.w3c.models.TouchProperties
 import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
 import kotlin.math.*
 
-internal class NativePointer(private val type: PointerType) {
+internal class NativePointer(type: PointerType) {
+    private val pen = type == PointerType.PEN
+    private var tool = if (pen) MotionEvent.TOOL_TYPE_STYLUS else MotionEvent.TOOL_TYPE_MOUSE
     private var downTime: Long? = null
     private var x = 0f
     private var y = 0f
@@ -22,7 +24,11 @@ internal class NativePointer(private val type: PointerType) {
     fun update(controller: UiController, x: Float, y: Float, buttons: Set<Int>,
                keys: KeyInputState?, properties: TouchProperties) {
         // A pen can hover with its barrel button pressed. A mouse drags with any button.
-        val pressed = if (type == PointerType.PEN) PEN_TIP in buttons else buttons.isNotEmpty()
+        val pressed = if (pen) PEN_TIP in buttons || PEN_ERASER in buttons else buttons.isNotEmpty()
+        // Keep the tool chosen at DOWN through UP or CANCEL, even after the button is gone.
+        if (pen && downTime == null) {
+            tool = if (PEN_ERASER in buttons) MotionEvent.TOOL_TYPE_ERASER else MotionEvent.TOOL_TYPE_STYLUS
+        }
         val action = when {
             pressed && downTime == null -> MotionEvent.ACTION_DOWN
             pressed -> MotionEvent.ACTION_MOVE
@@ -35,7 +41,6 @@ internal class NativePointer(private val type: PointerType) {
     private fun send(controller: UiController, action: Int, x: Float, y: Float, buttons: Set<Int>,
                      keys: KeyInputState?, properties: TouchProperties) {
         val time = SystemClock.uptimeMillis()
-        val pen = type == PointerType.PEN
         val hover = action == MotionEvent.ACTION_HOVER_MOVE
         val coords = MotionEvent.PointerCoords().apply {
             this.x = x
@@ -45,7 +50,7 @@ internal class NativePointer(private val type: PointerType) {
             if (pen) setPenAxes(properties)
         }
         val mask = if (pen) {
-            // Android reports tip contact through the action, not a button bit.
+            // Only the barrel sets an Android button bit. The tool identifies the eraser.
             if (PEN_BARREL_BUTTON in buttons) MotionEvent.BUTTON_STYLUS_PRIMARY else 0
         } else {
             buttons.fold(0) { bits, button -> bits or mouseButtonMask(button) }
@@ -54,7 +59,7 @@ internal class NativePointer(private val type: PointerType) {
         this.y = y
         if (action == MotionEvent.ACTION_DOWN) downTime = time
         // If Android refuses a press, cleanup still needs the attempted position and time.
-        inject(controller, action, downTime ?: time, time, coords, mask, keys, pen)
+        inject(controller, action, downTime ?: time, time, coords, mask, keys, tool)
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) downTime = null
     }
 
@@ -86,6 +91,7 @@ internal class NativePointer(private val type: PointerType) {
     companion object {
         private const val PEN_TIP = 0
         private const val PEN_BARREL_BUTTON = 2
+        private const val PEN_ERASER = 5
 
         fun scroll(controller: UiController, context: Context, x: Float, y: Float,
                    dx: Int, dy: Int, keys: KeyInputState) {
@@ -100,16 +106,16 @@ internal class NativePointer(private val type: PointerType) {
                 setAxisValue(MotionEvent.AXIS_VSCROLL, -axis(dy, config.scaledVerticalScrollFactor))
             }
             val now = SystemClock.uptimeMillis()
-            inject(controller, MotionEvent.ACTION_SCROLL, now, now, coords, 0, keys, false)
+            inject(controller, MotionEvent.ACTION_SCROLL, now, now, coords, 0, keys, MotionEvent.TOOL_TYPE_MOUSE)
         }
 
         private fun inject(controller: UiController, action: Int, downTime: Long, time: Long,
-                           coords: MotionEvent.PointerCoords, mask: Int, keys: KeyInputState?, pen: Boolean) {
+                           coords: MotionEvent.PointerCoords, mask: Int, keys: KeyInputState?, tool: Int) {
             val pointer = MotionEvent.PointerProperties().apply {
                 id = 0
-                toolType = if (pen) MotionEvent.TOOL_TYPE_STYLUS else MotionEvent.TOOL_TYPE_MOUSE
+                toolType = tool
             }
-            val source = if (pen) InputDevice.SOURCE_STYLUS else InputDevice.SOURCE_MOUSE
+            val source = if (tool == MotionEvent.TOOL_TYPE_MOUSE) InputDevice.SOURCE_MOUSE else InputDevice.SOURCE_STYLUS
             val event = MotionEvent.obtain(downTime, time, action, 1, arrayOf(pointer), arrayOf(coords),
                 keys?.toMetaState() ?: 0, mask, 1f, 1f, 0, 0, source, 0)
             try {
