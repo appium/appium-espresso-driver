@@ -407,15 +407,15 @@ export class EspressoDriver
   private async teardownSession(): Promise<void> {
     this.log.debug('Deleting espresso session');
 
+    // The screenrecord based recording is discarded by the parent class
     const screenRecordingStopTasks = [
       async () => {
-        if (!isEmptyValue(this._screenRecordingProperties)) {
-          await this.stopRecordingScreen();
-        }
-      },
-      async () => {
-        if (await this.mobileIsMediaProjectionRecordingRunning()) {
-          await this.mobileStopMediaProjectionRecording();
+        const isSupported = (await this.adb.getApiLevel()) >= 29;
+        if (isSupported && (await this.mobileIsMediaProjectionRecordingRunning())) {
+          // The video stays on the device until the next recording starts, there is no need to pull it here
+          if (await this.settingsApp.makeMediaProjectionRecorder().stop()) {
+            this.log.info('The media projection recording has been stopped');
+          }
         }
       },
       async () => {
@@ -432,7 +432,13 @@ export class EspressoDriver
 
     if (this.adb) {
       // A failed recorder must not prevent device settings from being restored.
-      await Promise.allSettled(screenRecordingStopTasks.map((stop) => stop()));
+      for (const result of await Promise.allSettled(screenRecordingStopTasks.map((stop) => stop()))) {
+        if (result.status === 'rejected') {
+          const {reason} = result;
+          const message = reason instanceof Error ? reason.message : String(reason);
+          this.log.warn(`Unable to stop a recording or stream: ${message}`);
+        }
+      }
       if (this.wasAnimationEnabled) {
         try {
           await this.settingsApp.setAnimationState(true);
