@@ -914,6 +914,40 @@ under the hood.
 
 `null`
 
+### `mobile: type`
+
+Inserts Unicode text at the cursor in the focused Android `EditText` or Compose text field.
+It replaces the current selection and leaves the rest of the text in place. Focus the field
+first. Clicking it again can move the cursor or collapse a selection.
+
+If a slow keyboard such as Gboard causes repeated characters during key-by-key input,
+try this command when the test only needs the resulting text. Espresso submits the string
+once without switching keyboards or sending individual key events. For example, with
+the cursor at the end of `Left is best`, the following appends `hello` even if the
+keyboard still marks `best` as composing.
+
+```javascript
+await driver.execute('mobile: type', {text: 'hello'});
+```
+
+For Android Views, the command finishes composition and calls `InputConnection.commitText`.
+Compose support requires a server built with Compose enabled and a field that exposes
+the `InsertTextAtCursor` semantics action. Use `mobile: pressKey` for tests that need key
+events. Use Element Send Keys when you want to target a specific element by ID.
+
+#### Parameters
+
+|Name|Type|Description|
+|--|--|--|
+|`text`|`string` or `number` or `boolean`|Required. Numbers and booleans are converted to strings.|
+
+#### Response
+
+`boolean` - `true` if the editor accepted the operation, `false` for an empty string.
+A missing or non-editable focused field raises an invalid element state error.
+Input filters or application code can change the result. Check the field value before
+retrying to avoid inserting the same text twice.
+
 ### `mobile: pressKey`
 
 Emulates a single key press of the specified key. Creates a new [`KeyEvent`](https://developer.android.com/reference/android/view/KeyEvent#KeyEvent(long,%20long,%20int,%20int,%20int,%20int,%20int,%20int,%20int))
