@@ -12,6 +12,12 @@ import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidElementStateException
 import io.appium.espressoserver.lib.model.TextValueParams
 
+/**
+ * Inserts text into the focused editor. Empty text returns false without checking focus.
+ *
+ * @throws InvalidArgumentException if the text is missing.
+ * @throws InvalidElementStateException if no focused editor accepts the insertion.
+ */
 class TypeText : RequestHandler<TextValueParams, Boolean> {
     override fun handleCompose(params: TextValueParams) = handleEspresso(params)
 
@@ -46,10 +52,6 @@ class TypeText : RequestHandler<TextValueParams, Boolean> {
     }
 }
 
-private fun View.canReceiveText() = isFocused && hasWindowFocus() && isShown && isEnabled
-
-private fun EditText.isEditable() = canReceiveText() && onCheckIsTextEditor() && keyListener != null
-
 internal fun commitToEditor(editor: EditText, text: String): Boolean {
     if (!editor.isEditable()) return false
     val connection = editor.onCreateInputConnection(EditorInfo()) ?: return false
@@ -62,3 +64,7 @@ internal fun commitToEditor(editor: EditText, text: String): Boolean {
         connection.closeConnection()
     }
 }
+
+private fun View.canReceiveText() = isFocused && hasWindowFocus() && isShown && isEnabled
+
+private fun EditText.isEditable() = canReceiveText() && onCheckIsTextEditor() && keyListener != null
