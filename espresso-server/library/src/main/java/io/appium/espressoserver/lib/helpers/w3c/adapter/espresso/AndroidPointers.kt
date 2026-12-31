@@ -15,12 +15,11 @@ internal class AndroidPointers {
     private val pens = mutableMapOf<String, PenContact>()
 
     fun updatePen(controller: UiController, id: String, position: Point, buttons: Set<Int>, keys: KeyInputState?) {
-        val held = pens[id]
-        // A move before DOWN only updates the WebDriver coordinates.
-        if (held == null && buttons.isEmpty()) return
+        // Only the tip (button 0) makes contact. The barrel can stay pressed in the air.
+        val tipDown = 0 in buttons
         val action = when {
-            held == null -> MotionEvent.ACTION_DOWN
-            buttons.isEmpty() -> MotionEvent.ACTION_UP
+            id !in pens -> if (tipDown) MotionEvent.ACTION_DOWN else return
+            !tipDown -> MotionEvent.ACTION_UP
             else -> MotionEvent.ACTION_MOVE
         }
         // Keep the attempted position until Android accepts UP so failure cleanup can cancel it.
