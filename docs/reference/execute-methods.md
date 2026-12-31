@@ -916,18 +916,12 @@ under the hood.
 
 ### `mobile: type`
 
-Inserts Unicode text at the cursor in the focused Android `EditText` or Compose text field.
-It replaces the current selection and leaves the rest of the text in place. Focus the field
-first. Clicking it again can move the cursor or collapse a selection.
+Inserts Unicode text at the cursor or replaces the selection in the focused `EditText`
+or Compose text field. If a slow keyboard such as Gboard causes repeated characters,
+try this command. It inserts the text in one operation without switching keyboards.
 
-If a slow keyboard such as Gboard causes repeated characters during key-by-key input,
-try this command when the test only needs the resulting text. Espresso submits the string
-once without switching keyboards or sending individual key events.
-
-For Android Views, the command finishes composition and calls `InputConnection.commitText`.
-Compose support requires a server built with Compose enabled and a field that exposes
-the `InsertTextAtCursor` semantics action. Use `mobile: pressKey` for tests that need key
-events. Use Element Send Keys when you want to target a specific element by ID.
+Compose requires a server built with Compose support and a field that exposes
+the `InsertTextAtCursor` action.
 
 #### Parameters
 
@@ -939,8 +933,7 @@ events. Use Element Send Keys when you want to target a specific element by ID.
 
 `boolean` - `true` if the editor accepted the operation, `false` for an empty string.
 A missing or non-editable focused field raises an invalid element state error.
-Input filters or application code can change the result. Check the field value before
-retrying to avoid inserting the same text twice.
+Input filters can change the result. Check the field value before retrying.
 
 ### `mobile: pressKey`
 
