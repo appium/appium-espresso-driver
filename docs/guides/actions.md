@@ -63,6 +63,12 @@ Moving the pen with only the barrel held produces hover events.
 Use the same [button number](https://www.w3.org/TR/pointerevents/#the-button-property)
 for `pointerDown` and `pointerUp`.
 
+Use `button: 5` for the pen eraser. Android receives `SOURCE_STYLUS` with
+[`TOOL_TYPE_ERASER`](https://developer.android.com/reference/android/view/MotionEvent#TOOL_TYPE_ERASER).
+The eraser alone leaves `buttonState` at zero. The app decides
+what to erase. Lift one end before switching to the other. If tip and eraser presses
+overlap, the first tool stays active until both are released or the stroke is cancelled.
+
 The driver preserves an explicit pen source. For other pointer sources it replaces
 `parameters` with `{"pointerType":"touch"}`, even for `parameters: null` or an
 unknown type. The source ID and action sequence are preserved. The device server

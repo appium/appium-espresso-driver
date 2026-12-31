@@ -1,5 +1,6 @@
 package io.appium.espressoserver.test.helpers.w3c.adapter
 
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -81,6 +82,54 @@ class InputLifetimeTest {
 
     private fun pen(actions: String) =
         perform("""{"type":"pointer","id":"pen","parameters":{"pointerType":"pen"},"actions":[$actions]}""")
+
+    @Test
+    fun eraserKeepsItsToolThroughDragAndUpThenReturnsToStylus() {
+        pen("${moveTo(10, 20)}, $ERASER_DOWN")
+        pen("${moveTo(30, 40)}, $ERASER_UP, ${moveTo(50, 60)}")
+        val hover = MotionEvent.ACTION_HOVER_MOVE
+        assertEquals(listOf(hover, MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP, hover),
+            motion.map { it.action })
+        val tip = MotionEvent.TOOL_TYPE_STYLUS
+        val eraser = MotionEvent.TOOL_TYPE_ERASER
+        assertEquals(listOf(tip, eraser, eraser, eraser, tip), motion.map { it.getToolType(0) })
+        assertEquals(setOf(InputDevice.SOURCE_STYLUS), motion.map { it.source }.toSet())
+        assertEquals(setOf(0), motion.map { it.buttonState }.toSet())
+        assertEquals(1, motion.subList(1, 4).map { it.downTime }.distinct().size)
+    }
+
+    @Test
+    fun cancellingAnEraserAllowsTipContactOnTheSamePen() {
+        pen("""$ERASER_DOWN, {"type":"pointerCancel"}""")
+        pen(DOWN)
+        release()
+        val eraser = MotionEvent.TOOL_TYPE_ERASER
+        val tip = MotionEvent.TOOL_TYPE_STYLUS
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_DOWN,
+            MotionEvent.ACTION_UP), motion.map { it.action })
+        assertEquals(listOf(eraser, eraser, tip, tip), motion.map { it.getToolType(0) })
+    }
+
+    @Test
+    fun overlappingTipAndEraserKeepTheInitialToolUntilBothLift() {
+        pen("$DOWN, $ERASER_DOWN, $UP, $ERASER_UP")
+        pen("$ERASER_DOWN, $DOWN, $ERASER_UP, $UP")
+        val stroke = listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP)
+        assertEquals(stroke + stroke, motion.map { it.action })
+        assertEquals(List(4) { MotionEvent.TOOL_TYPE_STYLUS } + List(4) { MotionEvent.TOOL_TYPE_ERASER },
+            motion.map { it.getToolType(0) })
+    }
+
+    @Test
+    fun eraserWithBarrelHeldReleasesAsOneStroke() {
+        pen("$ERASER_DOWN, $BARREL_DOWN")
+        release()
+        release()
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_MOVE,
+            MotionEvent.ACTION_UP), motion.map { it.action })
+        assertEquals(listOf(0, MotionEvent.BUTTON_STYLUS_PRIMARY, 0, 0), motion.map { it.buttonState })
+        assertEquals(setOf(MotionEvent.TOOL_TYPE_ERASER), motion.map { it.getToolType(0) }.toSet())
+    }
 
     @Test
     fun liftingTheTipEndsContactEvenWithTheBarrelHeld() {
@@ -692,6 +741,8 @@ class InputLifetimeTest {
         private const val SECOND_DOWN = """{"type": "pointerDown", "button": 1}"""
         private const val SECOND_UP = """{"type": "pointerUp", "button": 1}"""
         private const val UP = """{"type": "pointerUp", "button": 0}"""
+        private const val ERASER_DOWN = """{"type":"pointerDown","button":5}"""
+        private const val ERASER_UP = """{"type":"pointerUp","button":5}"""
         private const val BARREL_DOWN = """{"type":"pointerDown","button":2}"""
         private const val BARREL_UP = """{"type":"pointerUp","button":2}"""
         private const val PAUSE = """{"type": "pause", "duration": 0}"""

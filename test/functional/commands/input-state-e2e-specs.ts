@@ -296,6 +296,25 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
       }
     });
   }
+  it('releases the pen eraser as an eraser across commands', async () => {
+    const pen = {type: 'pointer', id: 'pen', parameters: {pointerType: 'pen'}};
+    await post({...pen, actions: [await move('input_check'), {...down, button: 5}]});
+    await driver.releaseActions();
+    const r = await report();
+    assert.deepEqual(
+      r.events.map((e) => e.action),
+      ['ACTION_DOWN', 'ACTION_UP'],
+    );
+    for (const event of r.events) {
+      assert.equal(event.source, 0x4002); // SOURCE_STYLUS
+      assert.equal(event.pointers[0].toolType, 4); // TOOL_TYPE_ERASER
+      assert.equal(event.buttonState, 0);
+      assert.equal(event.downTime, r.events[0].downTime);
+    }
+    assert.equal(r.clicks, 1);
+    assert.equal(r.activePointers, 0);
+    assert.equal(await control('input_check').getAttribute('checked'), 'true');
+  });
   it('keeps W3C touch buttons out of the Android mouse button mask', async () => {
     await send(await move('input_check'), {...down, button: 2}, down, up, {...up, button: 2});
     const r = await report();

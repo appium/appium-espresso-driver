@@ -438,6 +438,16 @@ class MultiTouchTest {
     }
 
     @Test
+    fun `a pen can start a new stroke after pointerCancel on the same source`() {
+        pressPen()
+        pen(CANCEL)
+        pen(DOWN)
+        release()
+        assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_CANCEL 0@10,20",
+            "ACTION_DOWN 0@10,20", "ACTION_UP 0@10,20"), events)
+    }
+
+    @Test
     fun `a failed tick cancels a pen through the controller that injected the press`() {
         pen("${moveTo(10, 20)}, $DOWN, $UP")
         events.clear()
@@ -476,6 +486,19 @@ class MultiTouchTest {
         assertEquals(1L, teardown.injectionCount)
         assertEquals(1, downTimes.size)
         assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_MOVE 0@30,40", "ACTION_CANCEL 0@30,40"), events)
+    }
+
+    @Test
+    fun `a rejected eraser up falls back to cancel with the same tool`() {
+        pen("""${moveTo(10, 20)}, {"type":"pointerDown","button":5}""")
+        events.clear()
+        isRefused = {
+            assertEquals(MotionEvent.TOOL_TYPE_ERASER, it.getToolType(0))
+            it.actionMasked == MotionEvent.ACTION_UP
+        }
+        assertThrows(AppiumException::class.java) { release() }
+        release()
+        assertEquals(listOf("ACTION_UP 0@10,20", "ACTION_CANCEL 0@10,20"), events)
     }
 
     @Test
