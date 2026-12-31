@@ -50,6 +50,15 @@ class ActionSequenceTest {
     }
 
     @Test
+    fun slowPreparationCannotConsumeTheNextGap() {
+        val clock = TapClock()
+        clock.contactsReady(1, 0, 10)
+        assertEquals(50f, clock.remaining(70f, 20), 0f)
+        clock.contactsReady(3, 70, 110)
+        assertEquals(30f, clock.remaining(55f, 120), 0f)
+    }
+
+    @Test
     fun repeatedTouchTapsCountInjectionTimeTowardTheNextDeadline() {
         val starts = mutableListOf<Long>()
         val adapter = object : DummyW3CActionAdapter() {
@@ -73,20 +82,20 @@ class ActionSequenceTest {
     @Test
     fun recoverSmallDelaysWithoutSkippingAGap() {
         val clock = TapClock()
-        clock.beginTick(1, 0)
+        clock.contactsReady(1, 0, 0)
         assertEquals(70f, clock.remaining(70f, 0), 0f)
-        clock.beginTick(3, 100)
-        assertEquals(35f, clock.remaining(55f, 100), 0f)
-        clock.beginTick(6, 135)
-        assertEquals(60f, clock.remaining(70f, 135), 0f)
+        clock.contactsReady(3, 100, 100)
+        assertEquals(40f, clock.remaining(55f, 100), 0f)
+        clock.contactsReady(6, 140, 140)
+        assertEquals(55f, clock.remaining(70f, 140), 0f)
     }
 
     @Test
     fun anOverdueLiftPreservesTheRestBeforeTheNextPress() {
         val clock = TapClock()
-        clock.beginTick(1, 100)
-        assertEquals(0f, clock.remaining(70f, 170), 0f)
-        clock.beginTick(3, 250)
+        clock.contactsReady(1, 100, 100)
+        assertEquals(8f, clock.remaining(70f, 170), 0f)
+        clock.contactsReady(3, 250, 250)
         assertEquals(50f, clock.remaining(55f, 255), 0f)
     }
 

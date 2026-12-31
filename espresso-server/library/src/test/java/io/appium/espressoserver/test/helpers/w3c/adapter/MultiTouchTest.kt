@@ -30,6 +30,7 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class MultiTouchTest {
+    private val groups = mutableListOf<List<Int>>()
     private val events = mutableListOf<String>()
     private val downTimes = mutableSetOf<Long>()
     private val sessionId = UUID.randomUUID().toString()
@@ -46,7 +47,10 @@ class MultiTouchTest {
             return !isRefused(event)
         }
 
-        override fun injectMotionEventSequence(events: Iterable<MotionEvent>) = false
+        override fun injectMotionEventSequence(events: Iterable<MotionEvent>): Boolean {
+            groups.add(events.map { it.actionMasked })
+            return events.all { injectMotionEvent(it) }
+        }
         override fun injectKeyEvent(event: KeyEvent) = false
         override fun injectString(str: String) = false
         override fun loopMainThreadUntilIdle() {}
@@ -88,6 +92,37 @@ class MultiTouchTest {
     fun releaseTouches() {
         adapter.cancelPressedTouches()
         EspressoViewsCache.reset()
+    }
+
+    private fun twoChords() {
+        fun tap(x: Int) = """
+            {"type":"pointerMove","origin":"viewport","x":$x,"y":20,"duration":0},
+            {"type":"pointerDown","button":0},{"type":"pause","duration":70},
+            {"type":"pointerUp","button":0}
+        """
+        fun twice(x: Int) = """${tap(x)},{"type":"pause","duration":55},${tap(x)}"""
+        request("a" to twice(10), "b" to twice(20), "c" to twice(30))
+    }
+
+    @Test
+    fun groupsOnlyContactsInTheSameTick() {
+        twoChords()
+        val press = listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_DOWN)
+        val lift = listOf(MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP)
+        assertEquals(listOf(press, lift, press, lift), groups)
+        assertEquals(12, events.size)
+        assertEquals(12L, adapter.injectionCount)
+    }
+
+    @Test
+    fun cancelsAPartiallyRejectedLiftAndAllowsANewGesture() {
+        isRefused = { it.actionMasked == MotionEvent.ACTION_POINTER_UP && it.pointerCount == 2 }
+        assertThrows(AppiumException::class.java) { twoChords() }
+        assertEquals("ACTION_CANCEL", events.last().substringBefore(" "))
+        isRefused = { false }
+        groups.clear()
+        twoChords()
+        assertEquals(4, groups.size)
     }
 
     @Test

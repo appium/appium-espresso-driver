@@ -39,10 +39,33 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
     override var injectionCount = 0L
         private set
 
+    private var group: ContactGroup? = null
+
+    override fun dispatchTogether(dispatch: () -> Unit): Long {
+        val contacts = ContactGroup(uiController)
+        group = contacts
+        try {
+            dispatch()
+            val ready = tickTime()
+            contacts.send()
+            return ready
+        } catch (e: Exception) {
+            contacts.cancel()
+            throw e
+        } finally {
+            group = null
+        }
+    }
+
     private val uiController = object : UiController by controller {
         override fun injectMotionEvent(event: android.view.MotionEvent): Boolean {
             injectionCount++
             return controller.injectMotionEvent(event)
+        }
+
+        override fun injectMotionEventSequence(events: Iterable<android.view.MotionEvent>): Boolean {
+            injectionCount += events.count()
+            return controller.injectMotionEventSequence(events)
         }
 
         override fun injectKeyEvent(event: android.view.KeyEvent): Boolean {
@@ -123,7 +146,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
             // W3C button numbers are logical here. A finger has no Android button mask.
             // Android has one contact per touch source, even with multiple W3C buttons.
             if (depressedButtons.size > 1) return
-            multiTouchState.dispatch(uiController, ACTION_DOWN, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState,
+            multiTouchState.dispatch(group ?: uiController, ACTION_DOWN, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState,
                     touchProperties[sourceId] ?: TouchProperties())
         } else {
             native(sourceId, pointerType).update(uiController, x, y, depressedButtons, globalKeyInputState,
@@ -139,7 +162,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         val roundedCoords = coordinates(x, y)
         if (isTouch(pointerType)) {
             if (depressedButtons.isNotEmpty()) return
-            multiTouchState.dispatch(uiController, ACTION_UP, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState,
+            multiTouchState.dispatch(group ?: uiController, ACTION_UP, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState,
                     touchProperties[sourceId] ?: TouchProperties())
         } else {
             native(sourceId, pointerType).update(uiController, x, y, depressedButtons, globalKeyInputState,

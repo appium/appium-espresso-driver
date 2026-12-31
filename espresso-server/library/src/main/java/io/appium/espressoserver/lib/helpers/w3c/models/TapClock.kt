@@ -3,7 +3,9 @@ package io.appium.espressoserver.lib.helpers.w3c.models
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.ActionType
 
 private const val MAX_CATCH_UP_MS = 20L
-private val pauseRangeMs = 40f..250f
+private const val MIN_CONTACT_INTERVAL_MS = 40L
+private const val MIN_REST_AFTER_DISPATCH_MS = 8L
+private val pauseRangeMs = MIN_CONTACT_INTERVAL_MS.toFloat()..250f
 private val tapCycle = listOf(ActionType.POINTER_MOVE, ActionType.POINTER_DOWN, ActionType.PAUSE,
         ActionType.POINTER_UP, ActionType.PAUSE)
 
@@ -37,12 +39,15 @@ internal class TapClock {
     private var deadline = 0L
     private var phaseStart = 0L
 
-    fun beginTick(index: Int, now: Long) {
+    fun isContactTick(index: Int): Boolean {
         val type = tapCycle[index % tapCycle.size]
-        if (type == ActionType.POINTER_DOWN || type == ActionType.POINTER_UP) {
-            phaseStart = now
-            if (index == 1) deadline = now
-        }
+        return type == ActionType.POINTER_DOWN || type == ActionType.POINTER_UP
+    }
+
+    fun contactsReady(index: Int, start: Long, ready: Long) {
+        // Anchor to the last prepared finger, even when building a group was slow.
+        phaseStart = ready
+        if (index == 1) deadline = start
     }
 
     fun remaining(duration: Float, now: Long): Float {
@@ -52,7 +57,8 @@ internal class TapClock {
         // so a late UI callback cannot eliminate the next hold or gap.
         if (phaseStart - deadline >= phaseMs) deadline = phaseStart
         deadline += phaseMs
-        val earliest = phaseStart + phaseMs - MAX_CATCH_UP_MS
-        return (maxOf(deadline, earliest) - now).toFloat()
+        val earliest = phaseStart + maxOf(MIN_CONTACT_INTERVAL_MS, phaseMs - MAX_CATCH_UP_MS)
+        // Even a slow synchronous injection must leave a rest before the next tick.
+        return maxOf(maxOf(deadline, earliest) - now, MIN_REST_AFTER_DISPATCH_MS).toFloat()
     }
 }

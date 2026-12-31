@@ -14,6 +14,12 @@ import io.appium.espressoserver.lib.helpers.w3c.state.PointerInputState
 
 interface W3CActionAdapter {
 
+    /** Group simultaneous presses or lifts in source order. Return the last event preparation time. */
+    fun dispatchTogether(dispatch: () -> Unit): Long {
+        dispatch()
+        return tickTime()
+    }
+
     /** Counts requests to inject Android input, including injections Android refuses. */
     val injectionCount: Long get() = 0
 

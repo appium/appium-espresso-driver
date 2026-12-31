@@ -85,8 +85,6 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
             val timeAtBeginningOfTick = adapter.tickTime()
             val tickDuration = tick.calculateTickDuration()
 
-            clock?.beginTick(tickIndex, timeAtBeginningOfTick)
-
             // 1. Dispatch all of the events
             adapter.logger.info("Dispatching tick #${tickIndex + 1} of ${ticks.size}")
             try {
@@ -94,6 +92,14 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
             } catch (e: Exception) {
                 failedBeforeInjection = adapter.injectionCount == initialCount
                 throw e
+            }
+            if (clock != null && clock.isContactTick(tickIndex)) {
+                val ready = adapter.dispatchTogether {
+                    tick.dispatchAll(adapter, inputStateTable, tickDuration, timeAtBeginningOfTick)
+                }
+                clock.contactsReady(tickIndex, timeAtBeginningOfTick, ready)
+                adapter.waitForUiThread()
+                continue
             }
             var pending = tick.dispatchAll(adapter, inputStateTable, tickDuration, timeAtBeginningOfTick)
 
