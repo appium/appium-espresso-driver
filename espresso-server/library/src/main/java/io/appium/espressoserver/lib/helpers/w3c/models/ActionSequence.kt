@@ -25,6 +25,7 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
     private var tickCounter = 0
     internal var failedBeforeInjection = false
         private set
+    private val timedTaps: Boolean
     private val newIds: List<String>
 
     init {
@@ -45,6 +46,7 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
                     ticks[index].addAction(action)
                 }
             }
+            timedTaps = isRepeatedTapSequence(sources)
         } catch (e: Exception) {
             // Extraction registers sources before validating every action in the request.
             discardNewSources(activeInputSources, inputStateTable)
@@ -78,9 +80,12 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
     fun dispatch(adapter: W3CActionAdapter, inputStateTable: InputStateTable) {
         adapter.bindState(inputStateTable)
         val initialCount = adapter.injectionCount
+        val clock = if (timedTaps && inputStateTable.cancelList.isEmpty()) TapClock() else null
         for ((tickIndex, tick) in ticks.withIndex()) {
             val timeAtBeginningOfTick = adapter.tickTime()
             val tickDuration = tick.calculateTickDuration()
+
+            clock?.beginTick(tickIndex, timeAtBeginningOfTick)
 
             // 1. Dispatch all of the events
             adapter.logger.info("Dispatching tick #${tickIndex + 1} of ${ticks.size}")
@@ -109,12 +114,12 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
                 }
             }
 
-            //  2.2 At least tick duration milliseconds have passed
-            val timeSinceBeginningOfTick = (adapter.tickTime() - timeAtBeginningOfTick).toFloat()
-            if (timeSinceBeginningOfTick < tickDuration) {
-                val timeToSleep = tickDuration - timeSinceBeginningOfTick
-                adapter.logger.info("Wait for tick to finish for $timeToSleep ms")
-                adapter.sleep(timeToSleep)
+            val now = adapter.tickTime()
+            val remaining = clock?.remaining(tickDuration, now)
+                    ?: (tickDuration - (now - timeAtBeginningOfTick))
+            if (remaining > 0) {
+                adapter.logger.info("Wait for tick to finish for $remaining ms")
+                adapter.sleep(remaining)
             }
 
             // 2.3 The UI thread is complete

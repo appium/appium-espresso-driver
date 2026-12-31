@@ -15,6 +15,7 @@ import io.appium.espressoserver.lib.helpers.w3c.models.*
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.ActionType
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.PointerType
 import io.appium.espressoserver.lib.helpers.w3c.state.ActiveInputSources
+import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
 import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
 import io.appium.espressoserver.lib.helpers.w3c.state.PointerInputState
 
@@ -30,6 +31,75 @@ import org.junit.Assert.*
 import org.junit.Ignore
 
 class ActionSequenceTest {
+
+    private fun taps(id: String, count: Int, gap: Int = 55): InputSource {
+        val items = mutableListOf<InputSource.Action>()
+        repeat(count) { i ->
+            if (i > 0) items += InputSource.Action().apply { type = PAUSE; duration = gap.toFloat() }
+            items += InputSource.Action().apply {
+                type = POINTER_MOVE
+                duration = 0f
+                x = 10f
+                y = 20f
+            }
+            items += InputSource.Action().apply { type = POINTER_DOWN }
+            items += InputSource.Action().apply { type = PAUSE; duration = 70f }
+            items += InputSource.Action().apply { type = ActionType.POINTER_UP }
+        }
+        return InputSource(POINTER, id, null, items)
+    }
+
+    @Test
+    fun repeatedTouchTapsCountInjectionTimeTowardTheNextDeadline() {
+        val starts = mutableListOf<Long>()
+        val adapter = object : DummyW3CActionAdapter() {
+            var now = 0L
+            override fun tickTime() = now
+            override fun sleep(duration: Float) { now += duration.toLong() }
+            override fun pointerDown(button: Int, sourceId: String, pointerType: PointerType?,
+                                     x: Float, y: Float, depressedButtons: Set<Int>,
+                                     globalKeyInputState: KeyInputState?) {
+                if (sourceId == "a") starts += now
+                now += 4
+            }
+        }
+        val actions = Actions().apply { actions = listOf(taps("a", 101), taps("b", 101), taps("c", 101)) }
+        val states = InputStateTable()
+        ActionSequence(actions, ActiveInputSources(), states).dispatch(adapter, states)
+        assertEquals((0..100).map { it * 125L }, starts)
+        assertTrue(states.cancelList.isEmpty())
+    }
+
+    @Test
+    fun recoverSmallDelaysWithoutSkippingAGap() {
+        val clock = TapClock()
+        clock.beginTick(1, 0)
+        assertEquals(70f, clock.remaining(70f, 0), 0f)
+        clock.beginTick(3, 100)
+        assertEquals(35f, clock.remaining(55f, 100), 0f)
+        clock.beginTick(6, 135)
+        assertEquals(60f, clock.remaining(70f, 135), 0f)
+    }
+
+    @Test
+    fun anOverdueLiftPreservesTheRestBeforeTheNextPress() {
+        val clock = TapClock()
+        clock.beginTick(1, 100)
+        assertEquals(0f, clock.remaining(70f, 170), 0f)
+        clock.beginTick(3, 250)
+        assertEquals(50f, clock.remaining(55f, 255), 0f)
+    }
+
+    @Test
+    fun onlySynchronizedShortTapsUseSharedDeadlines() {
+        assertFalse(isRepeatedTapSequence(listOf(taps("a", 1))))
+        assertFalse(isRepeatedTapSequence(listOf(taps("a", 2), taps("b", 2, 60))))
+        assertFalse(isRepeatedTapSequence(listOf(taps("a", 2, 39))))
+        assertFalse(isRepeatedTapSequence(listOf(taps("a", 2, 251))))
+        val drag = taps("a", 2)
+        drag.actions!!.first().duration = 50f
+        assertFalse(isRepeatedTapSequence(listOf(drag)))
+    }
 
     @Test
     @Throws(IOException::class, InvalidArgumentException::class, NotYetImplementedException::class)
