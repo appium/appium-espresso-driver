@@ -488,6 +488,7 @@ Object.assign(EspressoDriver.prototype, {
   suspendChromedriverProxy: contextCmds.suspendChromedriverProxy,
 
   // element
+  mobileType: elementCmds.mobileType,
   mobilePerformEditorAction: elementCmds.mobilePerformEditorAction,
   mobileSwipe: elementCmds.mobileSwipe,
   mobileOpenDrawer: elementCmds.mobileOpenDrawer,

@@ -25,6 +25,36 @@ describe('element commands', function () {
     sandbox.restore();
   });
 
+  describe('mobile: type', function () {
+    for (const text of ['テスト🎯', '  ', 0, false]) {
+      it(`forwards ${JSON.stringify(text)} as text to the focused editor`, async function () {
+        command.resolves(true);
+        assert.equal(await execute('mobile: type', {text}), true);
+        sinon.assert.calledOnceWithExactly(command, '/appium/device/type', 'POST', {text: String(text)});
+      });
+    }
+
+    it('returns the server result for empty text', async function () {
+      command.resolves(false);
+      assert.equal(await execute('mobile: type', {text: ''}), false);
+    });
+
+    it('rejects missing or non-scalar text without sending input', async function () {
+      await assert.rejects(execute('mobile: type', {}), {name: 'BadParametersError'});
+      for (const args of [{text: null}, {text: []}, {text: {}}]) {
+        await assert.rejects(execute('mobile: type', args), {name: 'InvalidArgumentError'});
+      }
+      sinon.assert.notCalled(command);
+    });
+
+    it('does not retry a rejected insertion', async function () {
+      const error = new Error('Editor rejected input');
+      command.rejects(error);
+      await assert.rejects(execute('mobile: type', {text: 'hello'}), error);
+      sinon.assert.calledOnce(command);
+    });
+  });
+
   describe('proxied mobile commands', function () {
     // every optional argument gets a distinct value, so swapped arguments are caught too
     const cases: [string, Record<string, any>, string, Record<string, any>][] = [

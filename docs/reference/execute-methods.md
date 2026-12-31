@@ -1917,6 +1917,32 @@ invocation of such a callback on the focused element.
 
 `null`
 
+### `mobile: type`
+
+Inserts Unicode text at the cursor or replaces the selection in the focused `EditText`
+or Compose text field.
+
+If a slow keyboard such as Gboard causes repeated characters, try this command.
+It inserts the text in one operation without switching keyboards.
+
+Compose requires a server built with Compose support and a field that exposes
+the `InsertTextAtCursor` action.
+
+For non-empty text, the command raises an invalid element state error if no editable
+field has focus or the field rejects the insertion. An app can limit the length of
+the text or restrict which characters it accepts. Check the field value if the exact
+result matters.
+
+#### Parameters
+
+|Name|Type|Description|
+|--|--|--|
+|`text`|`string` or `number` or `boolean`|Text to type. Numbers and booleans are converted to strings.|
+
+#### Response
+
+`boolean` - `true` if the editor accepted the operation, `false` for an empty string.
+
 ### `mobile: dismissAutofill`
 
 Dismisses the [autofill](https://developer.android.com/guide/topics/text/autofill) picker for the
