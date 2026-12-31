@@ -16,6 +16,7 @@ internal class AndroidPointers {
 
     fun updatePen(controller: UiController, id: String, position: Point, buttons: Set<Int>, keys: KeyInputState?) {
         // Only the tip (button 0) makes contact. The barrel can stay pressed in the air.
+        // Eraser input (button 5) is unsupported here and does not start a tip stroke.
         val tipDown = 0 in buttons
         val action = when {
             id !in pens -> if (tipDown) MotionEvent.ACTION_DOWN else return
