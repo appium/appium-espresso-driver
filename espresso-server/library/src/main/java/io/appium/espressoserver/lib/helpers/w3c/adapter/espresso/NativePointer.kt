@@ -22,8 +22,21 @@ internal class NativePointer(private val type: PointerType) {
 
     val lostWindow get() = window?.disappeared() == true
 
-    fun send(controller: UiController, action: Int, x: Float, y: Float, buttons: Set<Int>,
-             keys: KeyInputState?, properties: TouchProperties) {
+    fun update(controller: UiController, x: Float, y: Float, buttons: Set<Int>,
+               keys: KeyInputState?, properties: TouchProperties) {
+        // A pen can hover with its barrel button pressed. A mouse drags with any button.
+        val pressed = if (type == PointerType.PEN) PEN_TIP in buttons else buttons.isNotEmpty()
+        val action = when {
+            pressed && downTime == null -> MotionEvent.ACTION_DOWN
+            pressed -> MotionEvent.ACTION_MOVE
+            downTime != null -> MotionEvent.ACTION_UP
+            else -> MotionEvent.ACTION_HOVER_MOVE
+        }
+        send(controller, action, x, y, buttons, keys, properties)
+    }
+
+    private fun send(controller: UiController, action: Int, x: Float, y: Float, buttons: Set<Int>,
+                     keys: KeyInputState?, properties: TouchProperties) {
         val time = SystemClock.uptimeMillis()
         val pen = type == PointerType.PEN
         val hover = action == MotionEvent.ACTION_HOVER_MOVE
@@ -80,6 +93,7 @@ internal class NativePointer(private val type: PointerType) {
     }
 
     companion object {
+        private const val PEN_TIP = 0
         private const val PEN_BARREL_BUTTON = 2
 
         fun scroll(controller: UiController, context: Context, x: Float, y: Float,

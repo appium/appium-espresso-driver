@@ -56,9 +56,11 @@ Use `parameters.pointerType: "pen"` for stylus input. Clients that previously
 used `pen` to simulate a finger should send `touch` instead.
 
 Use `button: 0` for the pen tip. Android reports contact through the motion action
-and leaves `buttonState` at zero. Use `button: 2` for the barrel button. While held,
+and leaves `buttonState` at zero for the tip alone. Use `button: 2` for the barrel button. While held,
 it sets [`BUTTON_STYLUS_PRIMARY`](https://developer.android.com/reference/android/view/MotionEvent#BUTTON_STYLUS_PRIMARY)
-(32). Use the same [button number](https://www.w3.org/TR/pointerevents/#the-button-property)
+(32). Lifting the tip ends the stroke even if the barrel button stays pressed.
+Moving the pen with only the barrel held produces hover events.
+Use the same [button number](https://www.w3.org/TR/pointerevents/#the-button-property)
 for `pointerDown` and `pointerUp`.
 
 The driver preserves an explicit pen source. For other pointer sources it replaces
