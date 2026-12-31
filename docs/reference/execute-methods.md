@@ -922,13 +922,7 @@ first. Clicking it again can move the cursor or collapse a selection.
 
 If a slow keyboard such as Gboard causes repeated characters during key-by-key input,
 try this command when the test only needs the resulting text. Espresso submits the string
-once without switching keyboards or sending individual key events. For example, with
-the cursor at the end of `Left is best`, the following appends `hello` even if the
-keyboard still marks `best` as composing.
-
-```javascript
-await driver.execute('mobile: type', {text: 'hello'});
-```
+once without switching keyboards or sending individual key events.
 
 For Android Views, the command finishes composition and calls `InputConnection.commitText`.
 Compose support requires a server built with Compose enabled and a field that exposes
