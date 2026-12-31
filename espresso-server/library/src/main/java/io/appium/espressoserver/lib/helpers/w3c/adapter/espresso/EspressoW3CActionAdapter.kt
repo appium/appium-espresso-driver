@@ -189,7 +189,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
     private val multiTouchState get() = pointers.touches
 
     override fun bindState(states: InputStateTable) {
-        pointers = states.pointers
+        pointers = states.adapterState as? AndroidPointers ?: AndroidPointers().also { states.adapterState = it }
     }
 
     private fun native(id: String, type: PointerType?) =

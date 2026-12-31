@@ -7,7 +7,6 @@ import io.appium.espressoserver.lib.helpers.w3c.models.InputSource
 import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
 
 class AndroidMotionEvent internal constructor(private val uiController: UiController) {
-    private var downTime: Long = 0
 
     @Throws(AppiumException::class)
     fun pointerEvent(x: List<Long>?, y: List<Long>?,
@@ -20,11 +19,10 @@ class AndroidMotionEvent internal constructor(private val uiController: UiContro
                      actionIndex: Int = 0,
                      touches: List<TouchState>? = null): MotionEvent {
         val metaState = globalKeyInputState?.toMetaState() ?: 0
-        downTime = downEvent?.downTime ?: eventTime
         return MotionEventBuilder()
                 .withAction(action)
                 .withPointerType(pointerType)
-                .withDownTime(downTime)
+                .withDownTime(downEvent?.downTime ?: eventTime)
                 .withEventTime(eventTime)
                 .withX(x)
                 .withY(y)
@@ -47,7 +45,7 @@ class AndroidMotionEvent internal constructor(private val uiController: UiContro
         val metaState = globalKeyInputState?.toMetaState() ?: 0
         MotionEventBuilder()
                 .withAction(MotionEvent.ACTION_MOVE)
-                .withDownTime(downEvent?.downTime ?: downTime)
+                .withDownTime(downEvent?.downTime ?: 0)
                 .withPointerType(pointerType)
                 .withX(x)
                 .withY(y)
@@ -58,5 +56,4 @@ class AndroidMotionEvent internal constructor(private val uiController: UiContro
                 .build()
                 .run(uiController)
     }
-
 }
