@@ -69,6 +69,34 @@ class InputLifetimeTest {
 
     private fun release() = Actions.ActionsBuilder().withAdapter(newAdapter()).build().release(sessionId)
 
+    private fun pen(actions: String) =
+        perform("""{"type":"pointer","id":"pen","parameters":{"pointerType":"pen"},"actions":[$actions]}""")
+
+    @Test
+    fun liftingTheTipEndsContactEvenWithTheBarrelHeld() {
+        pen("${moveTo(10, 20)}, $DOWN, $BARREL_DOWN")
+        pen("$UP, ${moveTo(30, 40)}")
+        release()
+        release()
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP),
+            motion.map { it.action })
+        val barrel = MotionEvent.BUTTON_STYLUS_PRIMARY
+        assertEquals(listOf(0, barrel, barrel), motion.map { it.buttonState })
+        assertEquals(10f, motion.last().x, 0f)
+    }
+
+    @Test
+    fun barrelAloneCannotStartAStroke() {
+        pen("${moveTo(10, 20)}, $BARREL_DOWN, ${moveTo(30, 40)}")
+        assertEquals(0, motion.size)
+        pen("$DOWN, $BARREL_UP")
+        release()
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP),
+            motion.map { it.action })
+        assertEquals(listOf(MotionEvent.BUTTON_STYLUS_PRIMARY, 0, 0), motion.map { it.buttonState })
+        assertEquals(30f, motion.first().x, 0f)
+    }
+
     @Test
     fun unknownOriginRejectsTheRequestBeforeTheFirstTap() {
         assertThrows(NoSuchElementException::class.java) {
@@ -485,6 +513,8 @@ class InputLifetimeTest {
         private const val SECOND_DOWN = """{"type": "pointerDown", "button": 1}"""
         private const val SECOND_UP = """{"type": "pointerUp", "button": 1}"""
         private const val UP = """{"type": "pointerUp", "button": 0}"""
+        private const val BARREL_DOWN = """{"type":"pointerDown","button":2}"""
+        private const val BARREL_UP = """{"type":"pointerUp","button":2}"""
         private const val PAUSE = """{"type": "pause", "duration": 0}"""
         private const val MOVE_TO_UNKNOWN_ELEMENT =
             """{"type": "pointerMove", "duration": 0, "x": 0, "y": 0, "origin": {"element-6066-11e4-a52e-4f735466cecf": "unknown"}}"""
