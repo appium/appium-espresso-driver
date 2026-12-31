@@ -5,7 +5,6 @@ import io.appium.espressoserver.lib.helpers.w3c.adapter.W3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.models.ActionObject
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.InputSourceType
 import io.appium.espressoserver.lib.helpers.w3c.models.isTouch
-import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.AndroidPointers
 import java.util.*
 
 /**
@@ -14,7 +13,8 @@ import java.util.*
  * (defined in 17.1 of spec)
  */
 class InputStateTable {
-    internal val pointers by lazy { AndroidPointers() }
+    /** Session storage owned by the adapter. Never retain a request controller here. */
+    internal var adapterState: Any? = null
     private val stateTable: MutableMap<String, InputState> = HashMap()
     val cancelList: MutableList<ActionObject> = ArrayList()
 

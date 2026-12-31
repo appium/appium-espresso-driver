@@ -17,6 +17,10 @@ interface W3CActionAdapter {
     /** Counts requests to inject Android input, including injections Android refuses. */
     val injectionCount: Long get() = 0
 
+    /**
+     * Monotonic tick time in milliseconds from nanoTime. Do not compare it with
+     * wall-clock timestamps from currentTimeMillis, such as those passed to undo.
+     */
     fun tickTime(): Long = System.nanoTime() / 1_000_000L
 
     /** Absolute coordinates, in the same space as Android element centers. */
@@ -75,6 +79,7 @@ interface W3CActionAdapter {
 
     fun waitForUiThread()
 
+    /** Attach this request to the session's adapter state before dispatch, release or teardown. */
     fun bindState(states: InputStateTable) {}
 
     fun scroll(x: Float, y: Float, deltaX: Int, deltaY: Int, keys: KeyInputState) {
@@ -90,7 +95,7 @@ interface W3CActionAdapter {
     @Throws(AppiumException::class)
     fun getElementCenterPoint(elementId: String?): Point
 
-    /** Cancels the fingers that are still down, because lifting them can click a control. */
+    /** Cancel all held contacts, including pens, without triggering a click. */
     fun cancelPressedTouches()
 
     /** Lifts the keys that are still down after a failed request. */

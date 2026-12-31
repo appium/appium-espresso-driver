@@ -14,12 +14,6 @@ import io.appium.espressoserver.lib.helpers.w3c.models.TouchProperties
 import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
 import kotlin.math.*
 
-/** Session data only. A UiController is valid for a single Espresso action. */
-internal class AndroidPointers {
-    val touches = MultiTouchState()
-    val native = mutableMapOf<String, NativePointer>()
-}
-
 internal class NativePointer(private val type: PointerType) {
     private var window: PointerWindow? = null
     private var downTime: Long? = null

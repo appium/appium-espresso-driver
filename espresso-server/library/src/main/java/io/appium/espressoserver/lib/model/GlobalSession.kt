@@ -18,11 +18,9 @@ package io.appium.espressoserver.lib.model
 
 import io.appium.espressoserver.lib.helpers.AndroidLogger
 import io.appium.espressoserver.lib.helpers.ComposeViewCache
-import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.EspressoW3CActionAdapter
-import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.UiAutomationController
-import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
 import io.appium.espressoserver.lib.helpers.EspressoViewsCache
 import io.appium.espressoserver.lib.helpers.extensions.withPermit
+import io.appium.espressoserver.lib.helpers.w3c.endInputSession
 import io.appium.espressoserver.lib.model.settings.ElementsCacheOverflowPolicySetting
 import java.util.*
 import java.util.concurrent.Semaphore
@@ -48,7 +46,7 @@ object GlobalSession {
             _sessionId?.let {
                 AndroidLogger.warn("Got request for new session creation while the one " +
                         "is still in progress. Overriding the old session having the id $_sessionId")
-                clearInputState(it)
+                endInputSession(it)
                 ElementsCacheOverflowPolicySetting.reset()
                 EspressoViewsCache.reset()
                 ComposeViewCache.reset()
@@ -59,18 +57,9 @@ object GlobalSession {
         }
     }
 
-    private fun clearInputState(id: String) {
-        try {
-            InputStateTable.endSession(id) { EspressoW3CActionAdapter(UiAutomationController()) }
-        } catch (e: Exception) {
-            // Session deletion must still finish if Android already detached the window.
-            AndroidLogger.warn("Could not release input during session teardown: ${e.message}")
-        }
-    }
-
     fun delete() {
         SESSION_GUARD.withPermit {
-            _sessionId?.let(::clearInputState)
+            _sessionId?.let(::endInputSession)
             _sessionId = null
             _capabilities = null
             ElementsCacheOverflowPolicySetting.reset()
