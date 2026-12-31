@@ -27,6 +27,8 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
 
     private val ticks = arrayListOf<Tick>()
     private var tickCounter = 0
+    internal var failedBeforeInjection = false
+        private set
     private val newIds: List<String>
 
     init {
@@ -79,12 +81,20 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
      */
     @Throws(AppiumException::class, InterruptedException::class, ExecutionException::class)
     fun dispatch(adapter: W3CActionAdapter, inputStateTable: InputStateTable) {
+        adapter.bindState(inputStateTable)
+        val initialCount = adapter.injectionCount
         for ((tickIndex, tick) in ticks.withIndex()) {
             val timeAtBeginningOfTick = System.currentTimeMillis()
             val tickDuration = tick.calculateTickDuration()
 
             // 1. Dispatch all of the events
             adapter.logger.info("Dispatching tick #${tickIndex + 1} of ${ticks.size}")
+            try {
+                tick.prepareMoves(adapter, inputStateTable)
+            } catch (e: Exception) {
+                failedBeforeInjection = adapter.injectionCount == initialCount
+                throw e
+            }
             val callables = tick.dispatchAll(adapter, inputStateTable, tickDuration)
             var callableCount = callables.size
 

@@ -5,6 +5,7 @@ import android.view.MotionEvent
 import androidx.test.espresso.UiController
 import com.google.gson.Gson
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
+import io.appium.espressoserver.lib.handlers.exceptions.MoveTargetOutOfBoundsException
 import io.appium.espressoserver.lib.handlers.exceptions.NoSuchElementException
 import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.EspressoW3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.models.Actions
@@ -18,8 +19,10 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class InputLifetimeTest {
+    private val keysSeenByMotion = mutableListOf<Int>()
     private val keys = mutableListOf<KeyEvent>()
     private val keyActions get() = keys.map { it.action }
+    private val motion = mutableListOf<MotionEvent>()
     private val events = mutableListOf<String>()
     private val sessionId = UUID.randomUUID().toString()
 
@@ -28,6 +31,8 @@ class InputLifetimeTest {
             val pointers = (0 until event.pointerCount).joinToString(" ") {
                 "${event.getPointerId(it)}@${event.getX(it).toInt()},${event.getY(it).toInt()}"
             }
+            keysSeenByMotion.add(keys.size)
+            motion.add(MotionEvent.obtain(event))
             events.add("${MotionEvent.actionToString(event.action)} $pointers")
             return true
         }
@@ -53,6 +58,36 @@ class InputLifetimeTest {
         val actions = Gson().fromJson("""{"actions": [$sources]}""", Actions::class.java)
         actions.adapter = newAdapter()
         actions.perform(sessionId)
+    }
+
+    private fun release() = Actions.ActionsBuilder().withAdapter(newAdapter()).build().release(sessionId)
+
+    private fun pen(actions: String) =
+        perform("""{"type":"pointer","id":"pen","parameters":{"pointerType":"pen"},"actions":[$actions]}""")
+
+    @Test
+    fun liftingTheTipEndsContactEvenWithTheBarrelHeld() {
+        pen("${moveTo(10, 20)}, $DOWN, $BARREL_DOWN")
+        pen("$UP, ${moveTo(30, 40)}")
+        release()
+        release()
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP),
+            motion.map { it.action })
+        val barrel = MotionEvent.BUTTON_STYLUS_PRIMARY
+        assertEquals(listOf(0, barrel, barrel), motion.map { it.buttonState })
+        assertEquals(10f, motion.last().x, 0f)
+    }
+
+    @Test
+    fun barrelAloneCannotStartAStroke() {
+        pen("${moveTo(10, 20)}, $BARREL_DOWN, ${moveTo(30, 40)}")
+        assertEquals(0, motion.size)
+        pen("$DOWN, $BARREL_UP")
+        release()
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP),
+            motion.map { it.action })
+        assertEquals(listOf(MotionEvent.BUTTON_STYLUS_PRIMARY, 0, 0), motion.map { it.buttonState })
+        assertEquals(30f, motion.first().x, 0f)
     }
 
     @Test
@@ -81,6 +116,28 @@ class InputLifetimeTest {
         }
         perform("""{"type":"key","id":"first","actions":[$PAUSE]}""")
         perform("""{"type":"key","id":"bad","actions":[$PAUSE]}""")
+    }
+
+    @Test
+    fun invalidMovePreventsAnEarlierPressAndKeyInTheSameTick() {
+        assertThrows(MoveTargetOutOfBoundsException::class.java) {
+            perform("""{"type":"pointer","id":"a","actions":[${moveTo(10, 20)}, $DOWN]},
+                {"type":"key","id":"k","actions":[$PAUSE, $SHIFT_DOWN]},
+                {"type":"pointer","id":"b","actions":[$PAUSE, ${moveTo(-1, 20)}]}""")
+        }
+        assertEquals(emptyList<String>(), events)
+        assertEquals(emptyList<Int>(), keyActions)
+    }
+
+    @Test
+    fun invalidMoveCancelsAnEarlierTickWithoutDispatchingUpOrShift() {
+        assertThrows(MoveTargetOutOfBoundsException::class.java) {
+            perform("""{"type":"pointer","id":"a","actions":[${moveTo(10, 20)}, $DOWN, $UP]},
+                {"type":"key","id":"k","actions":[$PAUSE, $PAUSE, $SHIFT_DOWN]},
+                {"type":"pointer","id":"b","actions":[$PAUSE, $PAUSE, ${moveTo(-1, 20)}]}""")
+        }
+        assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_CANCEL 0@10,20"), events)
+        assertEquals(emptyList<Int>(), keyActions)
     }
 
     @Test
@@ -152,11 +209,46 @@ class InputLifetimeTest {
         assertEquals(listOf("ACTION_DOWN 0@10,21", "ACTION_UP 0@10,21"), events)
     }
 
+    @Test
+    fun splitDragEndsAtTheRequestedPixelAndForgetsReleasedButtons() {
+        request("a" to "${moveTo(10, 20)}, $DOWN")
+        request("a" to """{"type":"pointerMove","duration":50,"x":120,"y":20}""")
+        request("a" to UP)
+        assertEquals("ACTION_UP 0@120,20", events.last())
+        val table = io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable.getInputStateTableOfSession(sessionId)
+        assertEquals(0, table.cancelList.size)
+    }
+
+    @Test
+    fun sessionContactsDoNotLeakBetweenAdapters() {
+        request("a" to "${moveTo(10,20)}, $DOWN")
+        val other = Gson().fromJson("""{"actions":[{"type":"pointer","parameters":{"pointerType":"touch"},
+            "id":"a","actions":[${moveTo(30,40)},$DOWN,$UP]}]}""", Actions::class.java)
+        other.adapter = newAdapter()
+        other.perform(UUID.randomUUID().toString())
+        request("a" to UP)
+        assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_DOWN 0@30,40",
+            "ACTION_UP 0@30,40", "ACTION_UP 0@10,20"), events)
+    }
+
+    @Test
+    fun shiftBetweenContactsOnlyAffectsTheSecondDown() {
+        perform("""{"type":"pointer","id":"a","parameters":{"pointerType":"touch"},"actions":[$DOWN]},
+            {"type":"key","id":"k","actions":[{"type":"keyDown","value":"\uE008"}]},
+            {"type":"pointer","id":"b","parameters":{"pointerType":"touch"},"actions":[$DOWN]}""")
+        assertEquals(listOf(0, 1), keysSeenByMotion)
+        assertEquals(listOf(false, true), motion.map { it.metaState and KeyEvent.META_SHIFT_ON != 0 })
+        release()
+    }
+
     private fun moveTo(x: Int, y: Int) = """{"type": "pointerMove", "duration": 0, "x": $x, "y": $y}"""
 
     companion object {
+        private const val SHIFT_DOWN = """{"type":"keyDown","value":"\uE008"}"""
         private const val DOWN = """{"type": "pointerDown", "button": 0}"""
         private const val UP = """{"type": "pointerUp", "button": 0}"""
+        private const val BARREL_DOWN = """{"type":"pointerDown","button":2}"""
+        private const val BARREL_UP = """{"type":"pointerUp","button":2}"""
         private const val PAUSE = """{"type": "pause", "duration": 0}"""
         private const val MOVE_TO_UNKNOWN_ELEMENT =
             """{"type": "pointerMove", "duration": 0, "x": 0, "y": 0, "origin": {"element-6066-11e4-a52e-4f735466cecf": "unknown"}}"""

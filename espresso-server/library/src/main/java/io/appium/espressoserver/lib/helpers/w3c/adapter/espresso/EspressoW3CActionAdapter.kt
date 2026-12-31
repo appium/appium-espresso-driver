@@ -18,8 +18,7 @@ import io.appium.espressoserver.lib.model.EspressoElement
 import android.view.KeyEvent.ACTION_DOWN
 import android.view.KeyEvent.ACTION_UP
 import android.view.MotionEvent.ACTION_MOVE
-import android.view.MotionEvent.ACTION_POINTER_DOWN
-import android.view.MotionEvent.ACTION_POINTER_UP
+import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
 import androidx.test.core.app.ApplicationProvider.getApplicationContext
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -29,9 +28,24 @@ import kotlin.math.roundToLong
  * be looked up on the main thread (Compose)
  */
 class EspressoW3CActionAdapter @JvmOverloads constructor(
-    private val uiController: UiController,
+    controller: UiController,
     private val elementCenters: Map<String, Point> = emptyMap(),
 ) : BaseW3CActionAdapter() {
+
+    override var injectionCount = 0L
+        private set
+
+    private val uiController = object : UiController by controller {
+        override fun injectMotionEvent(event: android.view.MotionEvent): Boolean {
+            injectionCount++
+            return controller.injectMotionEvent(event)
+        }
+
+        override fun injectKeyEvent(event: android.view.KeyEvent): Boolean {
+            injectionCount++
+            return controller.injectKeyEvent(event)
+        }
+    }
 
     private val androidKeyEvent: AndroidKeyEvent = AndroidKeyEvent(uiController)
     private val displayMetrics = getApplicationContext<Context>().resources.displayMetrics
@@ -47,15 +61,18 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
 
     @Throws(AppiumException::class)
     override fun keyDown(keyDownEvent: W3CKeyEvent) {
+        // Submit earlier contacts with the modifiers active at their dispatch.
+        multiTouchState.perform(uiController)
         androidKeyEvent.keyDown(keyDownEvent)
     }
 
     @Throws(AppiumException::class)
     override fun keyUp(keyUpEvent: W3CKeyEvent) {
+        multiTouchState.perform(uiController)
         androidKeyEvent.keyUp(keyUpEvent)
     }
 
-    override fun cancelPressedTouches() = multiTouchState.cancelAll(uiController)
+    override fun cancelPressedTouches() = pointers.cancelAll(uiController)
 
     override fun releasePressedKeys() = androidKeyEvent.releasePressedKeys()
 
@@ -69,16 +86,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         if (isTouch(pointerType)) {
             multiTouchState.updateTouchState(ACTION_DOWN, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState, button)
         } else {
-            val androidMotionEvent = AndroidMotionEvent.getMotionEvent(sourceId, uiController)
-            val xList = listOf(roundedCoords.x.toLong())
-            val yList = listOf(roundedCoords.y.toLong())
-            androidMotionEvent.pointerEvent(
-                    xList, yList,
-                    ACTION_DOWN, button, pointerType, globalKeyInputState, null, 0)
-
-            androidMotionEvent.pointerEvent(
-                    xList, yList,
-                    ACTION_POINTER_DOWN, button, pointerType, globalKeyInputState, null, 0)
+            pointers.updatePen(uiController, sourceId, roundedCoords, depressedButtons, globalKeyInputState)
         }
     }
 
@@ -91,13 +99,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         if (isTouch(pointerType)) {
             multiTouchState.updateTouchState(ACTION_UP, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState, button)
         } else {
-            val xList = listOf(roundedCoords.x.toLong())
-            val yList = listOf(roundedCoords.y.toLong())
-            val androidMotionEvent = AndroidMotionEvent.getMotionEvent(sourceId, uiController)
-            androidMotionEvent.pointerEvent(xList, yList,
-                    ACTION_POINTER_UP, button, pointerType, globalKeyInputState, null, 0)
-            androidMotionEvent.pointerEvent(xList, yList,
-                    ACTION_UP, button, pointerType, globalKeyInputState, null, 0)
+            pointers.updatePen(uiController, sourceId, roundedCoords, depressedButtons, globalKeyInputState)
         }
     }
 
@@ -111,8 +113,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
             multiTouchState.updateTouchState(ACTION_MOVE, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState, null)
             multiTouchState.pointerMove(uiController, sourceId)
         } else {
-            AndroidMotionEvent.getMotionEvent(sourceId, uiController)
-                    .pointerMove(listOf(roundedCoords.x.toLong()), listOf(roundedCoords.y.toLong()), pointerType, globalKeyInputState, null)
+            pointers.updatePen(uiController, sourceId, roundedCoords, buttons.orEmpty(), globalKeyInputState)
         }
     }
 
@@ -121,7 +122,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         if (isTouch(pointerType)) {
             multiTouchState.pointerCancel(sourceId)
         } else {
-            AndroidMotionEvent.getMotionEvent(sourceId, uiController).pointerCancel()
+            pointers.cancelPen(uiController, sourceId)
         }
     }
 
@@ -165,8 +166,10 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         uiController.loopMainThreadForAtLeast(roundedDuration)
     }
 
-    companion object {
-        // A finger can stay down until a later request
-        private val multiTouchState = MultiTouchState()
+    private var pointers = AndroidPointers()
+    private val multiTouchState get() = pointers.touches
+
+    override fun bindState(states: InputStateTable) {
+        pointers = states.adapterState as? AndroidPointers ?: AndroidPointers().also { states.adapterState = it }
     }
 }

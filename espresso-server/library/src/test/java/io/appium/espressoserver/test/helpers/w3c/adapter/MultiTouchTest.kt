@@ -1,6 +1,7 @@
 package io.appium.espressoserver.test.helpers.w3c.adapter
 
 import android.graphics.Point
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -62,6 +63,8 @@ class MultiTouchTest {
         adapter.pointerMove(finger, TOUCH, 0f, 0f, x.toFloat(), y.toFloat(), emptySet(), null)
 
     private fun tick(vararg actions: () -> Unit) {
+        // Direct adapter calls bypass the session binding in ActionSequence.dispatch.
+        adapter.bindState(InputStateTable.getInputStateTableOfSession(sessionId))
         actions.forEach { it() }
         adapter.sychronousTickActionsComplete()
     }
@@ -304,6 +307,34 @@ class MultiTouchTest {
     }
 
     @Test
+    fun `a rejected release cancels the contact and frees its source id`() {
+        request("a" to "${moveTo(10, 20)}, $DOWN")
+        isRefused = { it.actionMasked == MotionEvent.ACTION_UP }
+        assertThrows(AppiumException::class.java) { release() }
+        release()
+        perform("""{"type":"none","id":"a","actions":[$PAUSE]}""")
+
+        assertEquals(listOf(
+            "ACTION_DOWN 0@10,20",
+            "ACTION_UP 0@10,20",
+            "ACTION_CANCEL 0@10,20",
+        ), events)
+    }
+
+    @Test
+    fun `ending a session cancels all held fingers once without lifting them`() {
+        request("a" to "${moveTo(10, 20)}, $DOWN", "b" to "${moveTo(30, 40)}, $DOWN")
+        InputStateTable.endSession(sessionId) { newAdapter() }
+        InputStateTable.endSession(sessionId) { error("Session state was recreated") }
+
+        assertEquals(listOf(
+            "ACTION_DOWN 0@10,20",
+            "ACTION_POINTER_DOWN(1) 0@10,20 1@30,40",
+            "ACTION_CANCEL 0@10,20 1@30,40",
+        ), events)
+    }
+
+    @Test
     fun `should lift the fingers of an earlier request if the actions are released`() {
         request("a" to "${moveTo(10, 20)}, $DOWN", "b" to "${moveTo(30, 40)}, $DOWN")
         release()
@@ -382,16 +413,76 @@ class MultiTouchTest {
         ), events)
     }
 
+    private fun pen(actions: String) =
+        perform("""{"type": "pointer", "id": "pen", "parameters": {"pointerType": "pen"}, "actions": [$actions]}""")
+
+    @Test
+    fun `a pen can start a new stroke after pointerCancel on the same source`() {
+        pen("${moveTo(10, 20)}, $DOWN, $CANCEL")
+        pen(DOWN)
+        release()
+        assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_CANCEL 0@10,20",
+            "ACTION_DOWN 0@10,20", "ACTION_UP 0@10,20"), events)
+    }
+
+    @Test
+    fun `a failed tick cancels a pen through the controller that injected the press`() {
+        pen("${moveTo(10, 20)}, $DOWN, $UP")
+        events.clear()
+        assertThrows(MoveTargetOutOfBoundsException::class.java) {
+            pen("$DOWN, ${moveTo(50000, 50000)}")
+        }
+        assertEquals(2L, adapter.injectionCount)
+        release()
+        assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_CANCEL 0@10,20"), events)
+    }
+
+    @Test
+    fun `an invalid first tick preserves a held pen for release`() {
+        pen("${moveTo(10, 20)}, $DOWN")
+        assertThrows(MoveTargetOutOfBoundsException::class.java) {
+            pen(moveTo(50000, 50000))
+        }
+        release()
+        release()
+        assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_UP 0@10,20"), events)
+    }
+
+    @Test
+    fun `session teardown cancels a held pen once at its last position using the teardown controller`() {
+        pen("${moveTo(10, 20)}, $DOWN")
+        pen(moveTo(30, 40))
+        isRefused = { event ->
+            assertEquals(InputDevice.SOURCE_STYLUS, event.source)
+            assertEquals(MotionEvent.TOOL_TYPE_STYLUS, event.getToolType(0))
+            assertEquals(0, event.buttonState)
+            false
+        }
+        val teardown = newAdapter()
+        InputStateTable.endSession(sessionId) { teardown }
+        InputStateTable.endSession(sessionId) { error("Session state was recreated") }
+        assertEquals(1L, teardown.injectionCount)
+        assertEquals(1, downTimes.size)
+        assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_MOVE 0@30,40", "ACTION_CANCEL 0@30,40"), events)
+    }
+
+    @Test
+    fun `a rejected pen up falls back to cancel without a second release`() {
+        pen("${moveTo(10, 20)}, $DOWN")
+        isRefused = { it.actionMasked == MotionEvent.ACTION_UP }
+        assertThrows(AppiumException::class.java) { release() }
+        release()
+        assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_UP 0@10,20", "ACTION_CANCEL 0@10,20"), events)
+    }
+
     @Test
     fun `should lift a pen after a finger was cancelled`() {
-        fun pen(actions: String) =
-            perform("""{"type": "pointer", "id": "pen", "parameters": {"pointerType": "pen"}, "actions": [$actions]}""")
         pen("${moveTo(10, 20)}, $DOWN")
         request("a" to "${moveTo(30, 40)}, $DOWN, $CANCEL")
         events.clear()
         pen(UP)
 
-        assertEquals(listOf("ACTION_POINTER_UP(0) 0@10,20", "ACTION_UP 0@10,20"), events)
+        assertEquals(listOf("ACTION_UP 0@10,20"), events)
     }
 
     @Test

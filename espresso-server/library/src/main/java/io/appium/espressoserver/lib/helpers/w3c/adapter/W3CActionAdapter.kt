@@ -6,10 +6,20 @@ import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.helpers.Logger
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.W3CKeyEvent
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.PointerType
+import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
 import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
 import io.appium.espressoserver.lib.helpers.w3c.state.PointerInputState
 
 interface W3CActionAdapter {
+
+    /** Counts requests to inject Android input, including injections Android refuses. */
+    val injectionCount: Long get() = 0
+
+    /**
+     * Monotonic milliseconds from nanoTime. Do not compare with the wall-clock
+     * currentTimeMillis timestamps used by dispatch and undo.
+     */
+    fun tickTime(): Long = System.nanoTime() / 1_000_000L
 
     val viewportWidth: Long
 
@@ -63,6 +73,9 @@ interface W3CActionAdapter {
 
     fun waitForUiThread()
 
+    /** Attach this request to the session's adapter state before dispatch, release or teardown. */
+    fun bindState(states: InputStateTable) {}
+
     /** Fails before dispatch if [elementId] is not known, without resolving its coordinates. */
     @Throws(AppiumException::class)
     fun requireElementExists(elementId: String?)
@@ -73,7 +86,7 @@ interface W3CActionAdapter {
     @Throws(AppiumException::class)
     fun sychronousTickActionsComplete()
 
-    /** Cancels the fingers that are still down, because lifting them can click a control. */
+    /** Cancel all held contacts, including pens, without triggering a click. */
     fun cancelPressedTouches()
 
     /** Lifts the keys that are still down after a failed request. */

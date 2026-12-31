@@ -140,6 +140,65 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
       assert.equal(await control('input_check').getAttribute('checked'), 'true');
     });
   }
+  for (const phase of ['down', 'up'] as const) {
+    it(`rejects a mixed tick before pointer ${phase} or Shift reaches the checkbox`, async () => {
+      const check = await move('input_check');
+      const pause = {type: 'pause'};
+      const lead = phase === 'down' ? [pause] : [pause, pause];
+      const finger = phase === 'down' ? [check, down] : [check, down, up];
+      await assert.rejects(
+        post(
+          pointer('finger', ...finger),
+          {type: 'key', id: 'keyboard', actions: [...lead, {type: 'keyDown', value: '\uE008'}]},
+          pointer('other', ...lead, {...check, x: -1}),
+        ),
+        (err: unknown) => axios.isAxiosError(err) && err.response?.data.value.error === 'move target out of bounds',
+      );
+      const {events, clicks, activePointers} = await report();
+      assert.equal(await control('input_check').getAttribute('checked'), 'false');
+      assert.equal(clicks, 0);
+      assert.equal(activePointers, 0);
+      assert.deepEqual(
+        events.map((e) => e.action),
+        phase === 'down' ? [] : ['ACTION_DOWN', 'ACTION_CANCEL'],
+      );
+      await send(check, down, up);
+      assert.equal((await report()).clicks, 1);
+      assert.equal(await control('input_check').getAttribute('checked'), 'true');
+    });
+  }
+  it('preserves a held finger when another move fails before a queued down', async () => {
+    await send(await move('input_check'), down);
+    await assert.rejects(
+      post(pointer('c', down), pointer('b', {type: 'pointerMove', x: -10, y: 20})),
+      (e: unknown) => axios.isAxiosError(e) && e.response?.data.value.error === 'move target out of bounds',
+    );
+    await send(up);
+    const r = await report();
+    assert.deepEqual(
+      r.events.map((e) => e.action),
+      ['ACTION_DOWN', 'ACTION_UP'],
+    );
+    assert.equal(r.events[0].downTime, r.events[1].downTime);
+    assert.equal(r.clicks, 1);
+    assert.equal(r.activePointers, 0);
+    assert.equal(await control('input_check').getAttribute('checked'), 'true');
+  });
+  it('releases a held touch once and allows its ID to be reused', async () => {
+    await send(await move('input_check'), down);
+    await driver.releaseActions();
+    await driver.releaseActions();
+    await post({type: 'none', id: 'finger', actions: [{type: 'pause', duration: 0}]});
+    const r = await report();
+    assert.deepEqual(
+      r.events.map((e) => e.action),
+      ['ACTION_DOWN', 'ACTION_UP'],
+    );
+    assert.equal(r.events[0].downTime, r.events[1].downTime);
+    assert.equal(r.clicks, 1);
+    assert.equal(r.activePointers, 0);
+    assert.equal(await control('input_check').getAttribute('checked'), 'true');
+  });
   it('rejects duplicate source IDs before dispatch', async () => {
     await assert.rejects(
       post(pointer('same', await move('input_check'), down, up), pointer('same', down)),
