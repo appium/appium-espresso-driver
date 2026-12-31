@@ -21,8 +21,6 @@ import android.view.KeyEvent.ACTION_DOWN
 import android.view.KeyEvent.ACTION_UP
 import android.view.MotionEvent.ACTION_MOVE
 import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
-import android.view.MotionEvent.ACTION_POINTER_DOWN
-import android.view.MotionEvent.ACTION_POINTER_UP
 import androidx.test.core.app.ApplicationProvider.getApplicationContext
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -82,7 +80,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         androidKeyEvent.keyUp(keyUpEvent)
     }
 
-    override fun cancelPressedTouches() = multiTouchState.cancelAll(uiController)
+    override fun cancelPressedTouches() = pointers.cancelAll(uiController)
 
     override fun releasePressedKeys() = androidKeyEvent.releasePressedKeys()
 
@@ -100,16 +98,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
             multiTouchState.updateTouchState(ACTION_DOWN, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState,
                     touchProperties[sourceId] ?: TouchProperties())
         } else {
-            val androidMotionEvent = AndroidMotionEvent.getMotionEvent(sourceId, uiController)
-            val xList = listOf(roundedCoords.x.toLong())
-            val yList = listOf(roundedCoords.y.toLong())
-            androidMotionEvent.pointerEvent(
-                    xList, yList,
-                    ACTION_DOWN, button, pointerType, globalKeyInputState, null, 0)
-
-            androidMotionEvent.pointerEvent(
-                    xList, yList,
-                    ACTION_POINTER_DOWN, button, pointerType, globalKeyInputState, null, 0)
+            pointers.updatePen(uiController, sourceId, roundedCoords, depressedButtons, globalKeyInputState)
         }
     }
 
@@ -125,13 +114,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
             multiTouchState.updateTouchState(ACTION_UP, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState,
                     touchProperties[sourceId] ?: TouchProperties())
         } else {
-            val xList = listOf(roundedCoords.x.toLong())
-            val yList = listOf(roundedCoords.y.toLong())
-            val androidMotionEvent = AndroidMotionEvent.getMotionEvent(sourceId, uiController)
-            androidMotionEvent.pointerEvent(xList, yList,
-                    ACTION_POINTER_UP, button, pointerType, globalKeyInputState, null, 0)
-            androidMotionEvent.pointerEvent(xList, yList,
-                    ACTION_UP, button, pointerType, globalKeyInputState, null, 0)
+            pointers.updatePen(uiController, sourceId, roundedCoords, depressedButtons, globalKeyInputState)
         }
     }
 
@@ -146,8 +129,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
                     touchProperties[sourceId] ?: TouchProperties())
             multiTouchState.pointerMove(uiController, sourceId)
         } else {
-            AndroidMotionEvent.getMotionEvent(sourceId, uiController)
-                    .pointerMove(listOf(roundedCoords.x.toLong()), listOf(roundedCoords.y.toLong()), pointerType, globalKeyInputState, null)
+            pointers.updatePen(uiController, sourceId, roundedCoords, buttons.orEmpty(), globalKeyInputState)
         }
     }
 
@@ -156,7 +138,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         if (isTouch(pointerType)) {
             multiTouchState.pointerCancel(sourceId)
         } else {
-            AndroidMotionEvent.getMotionEvent(sourceId, uiController).pointerCancel()
+            pointers.cancelPen(uiController, sourceId)
         }
     }
 
@@ -200,9 +182,10 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         uiController.loopMainThreadForAtLeast(roundedDuration)
     }
 
-    private var multiTouchState = MultiTouchState()
+    private var pointers = AndroidPointers()
+    private val multiTouchState get() = pointers.touches
 
     override fun bindState(states: InputStateTable) {
-        multiTouchState = states.touches
+        pointers = states.adapterState as? AndroidPointers ?: AndroidPointers().also { states.adapterState = it }
     }
 }
