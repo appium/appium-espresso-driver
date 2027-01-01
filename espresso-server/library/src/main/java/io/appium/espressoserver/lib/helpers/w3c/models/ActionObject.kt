@@ -88,8 +88,8 @@ class ActionObject {
             }
             if (inputSourceType == InputSourceType.KEY) {
                 when (actionType) {
-                    InputSource.ActionType.KEY_DOWN -> dispatchKeyDown(adapter, this, (deviceState as KeyInputState), inputStateTable, tickDuration)
-                    InputSource.ActionType.KEY_UP -> dispatchKeyUp(adapter, this, (deviceState as KeyInputState), inputStateTable, tickDuration)
+                    InputSource.ActionType.KEY_DOWN -> dispatchKeyDown(adapter, this, (deviceState as KeyInputState), inputStateTable)
+                    InputSource.ActionType.KEY_UP -> dispatchKeyUp(adapter, this, (deviceState as KeyInputState), inputStateTable)
                     else -> {}
                 }
             } else if (inputSourceType == InputSourceType.POINTER) {

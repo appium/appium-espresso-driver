@@ -36,10 +36,10 @@ class ActionSequenceTest {
     fun shouldPullOutPointerActionsInW3CActions() {
         val multiTouchJson = readAssetFile("multi-touch-actions.json")
         val actions = Actions::class.java.cast(Gson().fromJson(multiTouchJson, Actions::class.java))
-        val actionSequence = ActionSequence(actions!!, ActiveInputSources(), InputStateTable())
+        val actionSequence = ActionSequence(actions!!, ActiveInputSources(), InputStateTable()).iterator()
 
         // Tick #1 of 6
-        var tick = actionSequence.next()
+        var tick = actionSequence.next().iterator()
         var action = tick.next()
         assertEquals(action.id, "finger1")
         assertEquals(action.type, POINTER)
@@ -59,7 +59,7 @@ class ActionSequenceTest {
         assertFalse(tick.hasNext())
 
         // Tick #2 of 6
-        tick = actionSequence.next()
+        tick = actionSequence.next().iterator()
         action = tick.next()
         assertEquals(action.id, "finger1")
         assertEquals(action.type, POINTER)
@@ -73,7 +73,7 @@ class ActionSequenceTest {
         assertEquals(action.button.toLong(), 0)
 
         // Tick #3 of 6
-        tick = actionSequence.next()
+        tick = actionSequence.next().iterator()
         action = tick.next()
         assertEquals(action.id, "finger1")
         assertEquals(action.type, POINTER)
@@ -89,7 +89,7 @@ class ActionSequenceTest {
         assertFalse(tick.hasNext())
 
         // Tick #4 of 6
-        tick = actionSequence.next()
+        tick = actionSequence.next().iterator()
         action = tick.next()
         assertEquals(action.id, "finger1")
         assertEquals(action.type, POINTER)
@@ -111,7 +111,7 @@ class ActionSequenceTest {
         assertFalse(tick.hasNext())
 
         // Tick #5 of 6
-        tick = actionSequence.next()
+        tick = actionSequence.next().iterator()
         action = tick.next()
         assertEquals(action.id, "finger1")
         assertEquals(action.type, POINTER)
@@ -127,7 +127,7 @@ class ActionSequenceTest {
         assertFalse(tick.hasNext())
 
         // Tick #6 of 6
-        tick = actionSequence.next()
+        tick = actionSequence.next().iterator()
         action = tick.next()
         assertEquals(action.id, "finger2")
         assertEquals(action.type, POINTER)
@@ -144,10 +144,10 @@ class ActionSequenceTest {
     fun shouldPullOutKeyActionsInW3CActions() {
         val keyJson = readAssetFile("key-actions.json")
         val actions = Actions::class.java.cast(Gson().fromJson(keyJson, Actions::class.java))
-        val actionSequence = ActionSequence(actions!!, ActiveInputSources(), InputStateTable())
+        val actionSequence = ActionSequence(actions!!, ActiveInputSources(), InputStateTable()).iterator()
 
         var action: ActionObject
-        var tick: Tick
+        var tick: Iterator<ActionObject>
 
         val unicodeChar = '\uE009'.toString()
 
@@ -156,7 +156,7 @@ class ActionSequenceTest {
 
 
         for (i in expectedSubTypes.indices) {
-            tick = actionSequence.next()
+            tick = actionSequence.next().iterator()
             action = tick.next()
             assertEquals(action.type, KEY)
             assertEquals(action.subType, expectedSubTypes[i])

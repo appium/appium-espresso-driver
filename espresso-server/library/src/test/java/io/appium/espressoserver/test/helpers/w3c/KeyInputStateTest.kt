@@ -1,5 +1,6 @@
 package io.appium.espressoserver.test.helpers.w3c
 
+import io.appium.espressoserver.lib.helpers.w3c.state.KeyIdentity
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys
 import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
 import io.appium.espressoserver.lib.helpers.w3c.state.getGlobalKeyState
@@ -19,7 +20,7 @@ class KeyInputStateTest {
 
     @Test
     fun shouldSetAltToTrueIfJustOneIsTrue() {
-        keyInputStateOne!!.addPressed(NormalizedKeys.ALT)
+        keyInputStateOne!!.pressed.add(KeyIdentity(NormalizedKeys.ALT))
         val keyInputStates = arrayOf(keyInputStateOne, keyInputStateTwo)
         val aggregateKeyInputState = getGlobalKeyState(listOfNotNull(*keyInputStates))
         Assert.assertTrue(aggregateKeyInputState.isAlt)
@@ -34,10 +35,10 @@ class KeyInputStateTest {
 
     @Test
     fun shouldTestSeveralKeyStates() {
-        keyInputStateOne!!.addPressed(NormalizedKeys.ALT)
-        keyInputStateOne!!.addPressed(NormalizedKeys.CONTROL)
-        keyInputStateTwo!!.addPressed(NormalizedKeys.CONTROL)
-        keyInputStateTwo!!.addPressed(NormalizedKeys.META)
+        keyInputStateOne!!.pressed.add(KeyIdentity(NormalizedKeys.ALT))
+        keyInputStateOne!!.pressed.add(KeyIdentity(NormalizedKeys.CONTROL))
+        keyInputStateTwo!!.pressed.add(KeyIdentity(NormalizedKeys.CONTROL))
+        keyInputStateTwo!!.pressed.add(KeyIdentity(NormalizedKeys.META))
         val keyInputStates = arrayOf(keyInputStateOne, keyInputStateTwo)
         val aggregateKeyInputState = getGlobalKeyState(listOfNotNull(*keyInputStates))
         Assert.assertTrue(aggregateKeyInputState.isAlt)
@@ -48,13 +49,13 @@ class KeyInputStateTest {
 
     @Test
     fun shouldCombinePressed() {
-        keyInputStateOne!!.addPressed("a")
-        keyInputStateOne!!.addPressed("b")
-        keyInputStateOne!!.addPressed("c")
-        keyInputStateOne!!.addPressed("d")
-        keyInputStateTwo!!.addPressed("d")
-        keyInputStateTwo!!.addPressed("e")
-        keyInputStateTwo!!.addPressed("f")
+        keyInputStateOne!!.pressed.add(KeyIdentity("a"))
+        keyInputStateOne!!.pressed.add(KeyIdentity("b"))
+        keyInputStateOne!!.pressed.add(KeyIdentity("c"))
+        keyInputStateOne!!.pressed.add(KeyIdentity("d"))
+        keyInputStateTwo!!.pressed.add(KeyIdentity("d"))
+        keyInputStateTwo!!.pressed.add(KeyIdentity("e"))
+        keyInputStateTwo!!.pressed.add(KeyIdentity("f"))
         val keyInputStates = arrayOf(keyInputStateOne, keyInputStateTwo)
         val aggregateKeyInputState = getGlobalKeyState(listOfNotNull(*keyInputStates))
         Assert.assertTrue(aggregateKeyInputState.isPressed("a"))
