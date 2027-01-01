@@ -68,22 +68,19 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
 
     @Throws(AppiumException::class)
     override fun keyDown(keyDownEvent: W3CKeyEvent) {
-        // Submit earlier contacts with the modifiers active at their dispatch.
-        multiTouchState.perform(uiController)
         androidKeyEvent.keyDown(keyDownEvent)
     }
 
     @Throws(AppiumException::class)
     override fun keyUp(keyUpEvent: W3CKeyEvent) {
-        multiTouchState.perform(uiController)
         androidKeyEvent.keyUp(keyUpEvent)
     }
 
     override fun cancelPressedTouches() = pointers.cancelAll(uiController)
 
-    private fun updateTouch(action: Int, sourceId: String, point: Point, keys: KeyInputState?) {
-        multiTouchState.updateTouchState(
-            action, sourceId, point.x.toLong(), point.y.toLong(), keys,
+    private fun dispatchTouch(action: Int, sourceId: String, point: Point, keys: KeyInputState?) {
+        multiTouchState.dispatch(
+            uiController, action, sourceId, point.x.toLong(), point.y.toLong(), keys,
             touchProperties[sourceId] ?: TouchProperties()
         )
     }
@@ -99,7 +96,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
             // W3C button numbers are logical here. A finger has no Android button mask.
             // Android has one contact per touch source, even with multiple W3C buttons.
             if (depressedButtons.size > 1) return
-            updateTouch(ACTION_DOWN, sourceId, roundedCoords, globalKeyInputState)
+            dispatchTouch(ACTION_DOWN, sourceId, roundedCoords, globalKeyInputState)
         } else {
             pointers.updatePen(uiController, sourceId, roundedCoords, depressedButtons, globalKeyInputState)
         }
@@ -113,7 +110,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         val roundedCoords = toCoordinates(x, y)
         if (isTouch(pointerType)) {
             if (depressedButtons.isNotEmpty()) return
-            updateTouch(ACTION_UP, sourceId, roundedCoords, globalKeyInputState)
+            dispatchTouch(ACTION_UP, sourceId, roundedCoords, globalKeyInputState)
         } else {
             pointers.updatePen(uiController, sourceId, roundedCoords, depressedButtons, globalKeyInputState)
         }
@@ -126,8 +123,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         this.logger.info("Running pointer move at coordinates: $x $y $pointerType")
         val roundedCoords = toCoordinates(x, y)
         if (isTouch(pointerType)) {
-            updateTouch(ACTION_MOVE, sourceId, roundedCoords, globalKeyInputState)
-            multiTouchState.pointerMove(uiController, sourceId)
+            dispatchTouch(ACTION_MOVE, sourceId, roundedCoords, globalKeyInputState)
         } else {
             pointers.updatePen(uiController, sourceId, roundedCoords, buttons.orEmpty(), globalKeyInputState)
         }
@@ -136,16 +132,10 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
     @Throws(AppiumException::class)
     override fun pointerCancel(sourceId: String, pointerType: PointerType) {
         if (isTouch(pointerType)) {
-            multiTouchState.pointerCancel(sourceId)
+            multiTouchState.pointerCancel(uiController)
         } else {
             pointers.cancelPen(uiController, sourceId)
         }
-    }
-
-    @Throws(AppiumException::class)
-    override fun sychronousTickActionsComplete() {
-        multiTouchState.perform(uiController)
-        AndroidLogger.info("Pointer event: Tick complete")
     }
 
     override fun getKeyCode(keyValue: String?, location: Int): Int {

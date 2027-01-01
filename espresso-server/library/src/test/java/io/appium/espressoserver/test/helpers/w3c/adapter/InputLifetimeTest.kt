@@ -182,9 +182,45 @@ class InputLifetimeTest {
             assertEquals(0.25f, event.getSize(1), 0f)
             assertEquals(12f, event.getTouchMajor(0), 0f)
             assertEquals(6f, event.getTouchMinor(0), 0f)
+            assertEquals(0f, event.getOrientation(0), 0f)
             assertEquals(8f, event.getTouchMajor(1), 0f)
             assertEquals(4f, event.getTouchMinor(1), 0f)
+            assertEquals((Math.PI / 2).toFloat(), event.getOrientation(1), 0.0001f)
         }
+    }
+
+    @Test
+    fun newFingerSeesTheHeldContactBeforeItLiftsInTheSameTick() {
+        val held = """{"type":"pointerDown","button":0,"pressure":0.75,"width":8,"height":4}"""
+        val lift = """{"type":"pointerUp","button":0,"pressure":0,"width":2,"height":1}"""
+        request("a" to held)
+        request("b" to DOWN, "a" to lift)
+        release()
+
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN,
+                MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP), motion.map { it.actionMasked })
+        assertEquals(0.75f, motion[1].getPressure(0), 0f)
+        assertEquals(8f, motion[1].getTouchMajor(0), 0f)
+        assertEquals(0f, motion[2].getPressure(0), 0f)
+        assertEquals(2f, motion[2].getTouchMajor(0), 0f)
+    }
+
+    @Test
+    fun twoUpsInOneTickApplyReleasePropertiesOneAtATime() {
+        val held = """{"type":"pointerDown","button":0,"pressure":0.75,"size":0.5}"""
+        val lift = """{"type":"pointerUp","button":0,"pressure":0,"size":0.25}"""
+        request("a" to DOWN, "b" to held)
+        request("a" to lift, "b" to lift)
+
+        val firstUp = motion[2]
+        assertEquals(MotionEvent.ACTION_POINTER_UP, firstUp.actionMasked)
+        assertEquals(0, firstUp.actionIndex)
+        assertEquals(0f, firstUp.getPressure(0), 0f)
+        assertEquals(0.75f, firstUp.getPressure(1), 0f)
+        assertEquals(0.5f, firstUp.getSize(1), 0f)
+        assertEquals(MotionEvent.ACTION_UP, motion.last().actionMasked)
+        assertEquals(0f, motion.last().pressure, 0f)
+        assertEquals(0.25f, motion.last().size, 0f)
     }
 
     @Test

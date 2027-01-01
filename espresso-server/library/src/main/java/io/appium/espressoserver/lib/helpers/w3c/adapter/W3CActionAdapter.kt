@@ -81,9 +81,6 @@ interface W3CActionAdapter {
     @Throws(AppiumException::class)
     fun getElementCenterPoint(elementId: String?): Point
 
-    @Throws(AppiumException::class)
-    fun sychronousTickActionsComplete()
-
     /** Cancel all held contacts, including pens, without triggering a click. */
     fun cancelPressedTouches()
 }
