@@ -51,6 +51,17 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
     private val androidKeyEvent: AndroidKeyEvent = AndroidKeyEvent(uiController)
     private val displayMetrics = getApplicationContext<Context>().resources.displayMetrics
 
+    private val touchProperties = mutableMapOf<String, TouchProperties>()
+
+    override fun setTouchProperties(sourceId: String, properties: TouchProperties) {
+        touchProperties[sourceId] = properties
+    }
+
+    override fun hasTouchPropertyChange(sourceId: String): Boolean {
+        val properties = touchProperties[sourceId] ?: return false
+        return multiTouchState.hasChangedProperties(sourceId, properties)
+    }
+
     override val viewportHeight: Long
         get() = displayMetrics.heightPixels.toLong()
 
@@ -70,23 +81,19 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         androidKeyEvent.keyUp(keyUpEvent)
     }
 
-    override fun hasTouchPropertyChange(sourceId: String, properties: TouchProperties) =
-        multiTouchState.hasChangedProperties(sourceId, properties)
-
     override fun cancelPressedTouches() = pointers.cancelAll(uiController)
 
-    private fun dispatchTouch(action: Int, sourceId: String, point: Point, keys: KeyInputState?,
-                              properties: TouchProperties) {
+    private fun dispatchTouch(action: Int, sourceId: String, point: Point, keys: KeyInputState?) {
         multiTouchState.dispatch(
-            uiController, action, sourceId, point.x.toLong(), point.y.toLong(), keys, properties
+            uiController, action, sourceId, point.x.toLong(), point.y.toLong(), keys,
+            touchProperties[sourceId] ?: TouchProperties()
         )
     }
 
     @Throws(AppiumException::class)
     override fun pointerDown(button: Int, sourceId: String, pointerType: PointerType?,
                     x: Float, y: Float, depressedButtons: Set<Int>,
-                    globalKeyInputState: KeyInputState?,
-                    properties: TouchProperties) {
+                    globalKeyInputState: KeyInputState?) {
         this.logger.info("Running pointer down at coordinates: ${x}, ${y}, $pointerType")
         val roundedCoords = toCoordinates(x, y)
 
@@ -94,7 +101,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
             // W3C button numbers are logical here. A finger has no Android button mask.
             // Android has one contact per touch source, even with multiple W3C buttons.
             if (depressedButtons.size > 1) return
-            dispatchTouch(ACTION_DOWN, sourceId, roundedCoords, globalKeyInputState, properties)
+            dispatchTouch(ACTION_DOWN, sourceId, roundedCoords, globalKeyInputState)
         } else {
             pointers.updatePen(uiController, sourceId, roundedCoords, depressedButtons, globalKeyInputState)
         }
@@ -103,13 +110,12 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
     @Throws(AppiumException::class)
     override fun pointerUp(button: Int, sourceId: String, pointerType: PointerType?,
                   x: Float, y: Float, depressedButtons: Set<Int>,
-                  globalKeyInputState: KeyInputState?,
-                  properties: TouchProperties) {
+                  globalKeyInputState: KeyInputState?) {
         this.logger.info("Running pointer up at coordinates: $x $y $pointerType")
         val roundedCoords = toCoordinates(x, y)
         if (isTouch(pointerType)) {
             if (depressedButtons.isNotEmpty()) return
-            dispatchTouch(ACTION_UP, sourceId, roundedCoords, globalKeyInputState, properties)
+            dispatchTouch(ACTION_UP, sourceId, roundedCoords, globalKeyInputState)
         } else {
             pointers.updatePen(uiController, sourceId, roundedCoords, depressedButtons, globalKeyInputState)
         }
@@ -118,12 +124,11 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
     @Throws(AppiumException::class)
     override fun pointerMove(sourceId: String, pointerType: PointerType?,
                              currentX: Float, currentY: Float, x: Float, y: Float,
-                             buttons: Set<Int>?, globalKeyInputState: KeyInputState?,
-                             properties: TouchProperties) {
+                             buttons: Set<Int>?, globalKeyInputState: KeyInputState?) {
         this.logger.info("Running pointer move at coordinates: $x $y $pointerType")
         val roundedCoords = toCoordinates(x, y)
         if (isTouch(pointerType)) {
-            dispatchTouch(ACTION_MOVE, sourceId, roundedCoords, globalKeyInputState, properties)
+            dispatchTouch(ACTION_MOVE, sourceId, roundedCoords, globalKeyInputState)
         } else {
             pointers.updatePen(uiController, sourceId, roundedCoords, buttons.orEmpty(), globalKeyInputState)
         }

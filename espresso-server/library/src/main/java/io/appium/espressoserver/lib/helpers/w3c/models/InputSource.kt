@@ -57,6 +57,10 @@ class InputSource {
     }
 
     class Action {
+        var tiltX: Int? = null
+        var tiltY: Int? = null
+        var altitudeAngle: Double? = null
+        var azimuthAngle: Double? = null
         var width: Float? = null
         var height: Float? = null
         var pressure: Float? = null

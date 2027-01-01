@@ -229,7 +229,8 @@ class InputLifetimeTest {
         val pressure = """{"type":"pointerMove","origin":"pointer","x":0,"y":0,"pressure":0.9}"""
         val axes = """{"type":"pointerMove","x":10,"y":20,"duration":40,"pressure":0.9,"width":8,"height":4}"""
         request("a" to "${moveTo(10, 20)}, $down")
-        request("a" to "$pressure, $pressure, $axes")
+        val tiltOnly = pressure.replace("}", ""","tiltX":45,"azimuthAngle":1}""")
+        request("a" to "$pressure, $pressure, $tiltOnly, $axes")
         request("b" to DOWN)
         release()
 

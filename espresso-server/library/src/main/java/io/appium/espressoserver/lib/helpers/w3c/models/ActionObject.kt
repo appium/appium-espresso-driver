@@ -142,12 +142,16 @@ class ActionObject {
     }
 }
 /**
- * Android finger contact axes. Size is normalized. Pens use a separate injection path.
- * Tilt and angle fields are validated on input but do not affect finger events.
+ * Finger events use pressure, normalized size, width and height.
+ * Tilt and angle values are validated but ignored by this adapter's finger and pen paths.
  */
 data class TouchProperties(
     val pressure: Float = 1f,
     val size: Float = 1f,
+    val tiltX: Int? = null,
+    val tiltY: Int? = null,
+    val altitudeAngle: Double? = null,
+    val azimuthAngle: Double? = null,
     val width: Float? = null,
     val height: Float? = null
 )

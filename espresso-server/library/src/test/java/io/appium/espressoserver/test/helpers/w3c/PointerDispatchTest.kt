@@ -1,6 +1,5 @@
 package io.appium.espressoserver.test.helpers.w3c
 
-import io.appium.espressoserver.lib.helpers.w3c.models.TouchProperties
 import org.junit.Test
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
@@ -306,8 +305,7 @@ class PointerDispatchTest {
             @Throws(AppiumException::class)
             override fun pointerDown(button: Int, sourceId: String, pointerType: PointerType?,
                             x: Float, y: Float, depressedButtons: Set<Int>,
-                            globalKeyInputState: KeyInputState?,
-                            properties: TouchProperties) {
+                            globalKeyInputState: KeyInputState?) {
                 throw AppiumException("Should not reach this point. Button already pressed.")
             }
 

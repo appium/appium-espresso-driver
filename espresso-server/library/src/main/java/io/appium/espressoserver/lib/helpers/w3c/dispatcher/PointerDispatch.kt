@@ -52,6 +52,7 @@ object PointerDispatch {
                 return
             }
         }
+        dispatcherAdapter.setTouchProperties(actionObject.id!!, actionObject.touchProperties)
         val x = pointerInputState.x
         val y = pointerInputState.y
         if (down) {
@@ -74,11 +75,11 @@ object PointerDispatch {
 
                 // Dispatch implementation specific pointer down
                 dispatcherAdapter.pointerDown(button, actionObject.id!!, pointerType, x, y,
-                        pointerInputState.buttons, globalKeyInputState, actionObject.touchProperties)
+                        pointerInputState.buttons, globalKeyInputState)
             } else {
                 // Dispatch implementation specific pointer up
                 dispatcherAdapter.pointerUp(button, actionObject.id!!, pointerType, x, y,
-                        pointerInputState.buttons, globalKeyInputState, actionObject.touchProperties)
+                        pointerInputState.buttons, globalKeyInputState)
                 inputStateTable.forgetRelease(actionObject)
             }
         } finally {
@@ -174,6 +175,7 @@ object PointerDispatch {
                             tickDuration: Float,
                             timeAtBeginningOfTick: Long,
                             globalKeyInputState: KeyInputState?): Callable<BaseDispatchResult> {
+        dispatcherAdapter.setTouchProperties(requireNotNull(sourceId), actionObject.touchProperties)
         val startX = pointerInputState.x
         val startY = pointerInputState.y
         val (x, y) = actionObject.moveTarget ?: resolveTarget(dispatcherAdapter, actionObject, pointerInputState)
@@ -188,7 +190,7 @@ object PointerDispatch {
                 startX, startY,
                 x, y,
                 timeAtBeginningOfTick,
-                globalKeyInputState, actionObject.touchProperties
+                globalKeyInputState
         )
 
 
@@ -218,8 +220,7 @@ object PointerDispatch {
                            startX: Float, startY: Float,
                            targetX: Float, targetY: Float,
                            timeAtBeginningOfTick: Long,
-                           globalKeyInputState: KeyInputState?,
-                           properties: TouchProperties = TouchProperties()): Callable<BaseDispatchResult> {
+                           globalKeyInputState: KeyInputState?): Callable<BaseDispatchResult> {
         return Callable {
             val isLast: Boolean
 
@@ -250,7 +251,7 @@ object PointerDispatch {
                     currentX, currentY,
                     x, y,
                     pointerInputState.buttons,
-                    globalKeyInputState, properties
+                    globalKeyInputState
             )
             if (currentX != x || currentY != y) {
 
@@ -273,7 +274,7 @@ object PointerDispatch {
                         startX, startY,
                         targetX, targetY,
                         timeAtBeginningOfTick,
-                        globalKeyInputState, properties
+                        globalKeyInputState
                 )
             }
             dispatchResult
