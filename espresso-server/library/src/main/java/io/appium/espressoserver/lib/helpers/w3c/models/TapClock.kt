@@ -2,9 +2,13 @@ package io.appium.espressoserver.lib.helpers.w3c.models
 
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.ActionType
 
-private const val MAX_CATCH_UP_MS = 20L
+private const val MAX_RECOVERY_MS = 2L
+private const val REBASE_THRESHOLD_MS = 20L
+private const val MAX_LIFT_ADVANCE_MS = 20L
+private const val MAX_DISPATCH_COST_MS = 40L
+private const val MIN_HOLD_AFTER_DISPATCH_MS = 20L
 private const val MIN_CONTACT_INTERVAL_MS = 40L
-private const val MIN_REST_AFTER_DISPATCH_MS = 8L
+private const val MIN_REST_AFTER_DISPATCH_MS = 40L
 private val pauseRangeMs = MIN_CONTACT_INTERVAL_MS.toFloat()..250f
 private val tapCycle = listOf(ActionType.POINTER_MOVE, ActionType.POINTER_DOWN, ActionType.PAUSE,
         ActionType.POINTER_UP, ActionType.PAUSE)
@@ -34,31 +38,52 @@ private fun InputSource.Action.matchesTick(expected: ActionType, referenceMs: Fl
     }
 }
 
-/** Charge synchronous input and UI processing to the current hold or gap. */
+/** One monotonic timeline per repeated tap sequence, in milliseconds. */
 internal class TapClock {
     private var deadline = 0L
-    private var phaseStart = 0L
+    private var earliest = 0L
+    private var remainingDelay = 0L
+    private var peakCost = 0L
+    private var pressed = false
 
     fun isContactTick(index: Int): Boolean {
         val type = tapCycle[index % tapCycle.size]
         return type == ActionType.POINTER_DOWN || type == ActionType.POINTER_UP
     }
 
-    fun contactsReady(index: Int, start: Long, ready: Long) {
-        // Anchor to the last prepared finger, even when building a group was slow.
-        phaseStart = ready
+    fun recordDispatch(index: Int, start: Long, ready: Long, end: Long) {
+        pressed = tapCycle[index % tapCycle.size] == ActionType.POINTER_DOWN
         if (index == 1) deadline = start
+        val late = start - deadline
+        if (late > REBASE_THRESHOLD_MS) {
+            deadline = start
+            remainingDelay = 0
+        } else if (pressed) {
+            // Recover small delays gradually instead of rushing the next press.
+            remainingDelay = maxOf(0L, late - MAX_RECOVERY_MS)
+        }
+
+        // Retain the existing contact interval and also protect the entire
+        // group after synchronous injection, even when it took longer than expected.
+        val minimum = if (pressed) MIN_HOLD_AFTER_DISPATCH_MS else MIN_REST_AFTER_DISPATCH_MS
+        earliest = maxOf(ready + MIN_CONTACT_INTERVAL_MS, end + minimum)
+
+        // Decay the peak by one millisecond per tap so stalls age out.
+        val previous = if (pressed) peakCost else peakCost - 1
+        peakCost = maxOf(previous, end - start).coerceAtMost(MAX_DISPATCH_COST_MS)
     }
 
-    fun remaining(duration: Float, now: Long): Float {
+    fun remaining(duration: Float, now: Long, followingGap: Float? = null): Float {
         if (duration == 0f) return 0f
-        val phaseMs = duration.toLong()
-        // Re-anchor if a whole phase was missed. Recover smaller delays gradually
-        // so a late UI callback cannot eliminate the next hold or gap.
-        if (phaseStart - deadline >= phaseMs) deadline = phaseStart
-        deadline += phaseMs
-        val earliest = phaseStart + maxOf(MIN_CONTACT_INTERVAL_MS, phaseMs - MAX_CATCH_UP_MS)
-        // Even a slow synchronous injection must leave a rest before the next tick.
-        return maxOf(maxOf(deadline, earliest) - now, MIN_REST_AFTER_DISPATCH_MS).toFloat()
+        deadline += duration.toLong()
+        var target = deadline + remainingDelay
+        if (pressed && followingGap != null) {
+            // Reserve the observed group cost plus 25% headroom only if the
+            // requested gap cannot cover it alongside the minimum rest.
+            val budget = peakCost + peakCost / 4
+            val shortfall = budget + MIN_REST_AFTER_DISPATCH_MS - followingGap.toLong()
+            target -= shortfall.coerceIn(0L, MAX_LIFT_ADVANCE_MS)
+        }
+        return (maxOf(target, earliest) - now).coerceAtLeast(0L).toFloat()
     }
 }

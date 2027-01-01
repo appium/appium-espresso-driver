@@ -52,10 +52,10 @@ class ActionSequenceTest {
     @Test
     fun slowPreparationCannotConsumeTheNextGap() {
         val clock = TapClock()
-        clock.contactsReady(1, 0, 10)
+        clock.recordDispatch(1, 0, 10, 20)
         assertEquals(50f, clock.remaining(70f, 20), 0f)
-        clock.contactsReady(3, 70, 110)
-        assertEquals(30f, clock.remaining(55f, 120), 0f)
+        clock.recordDispatch(3, 70, 110, 120)
+        assertEquals(40f, clock.remaining(55f, 120), 0f)
     }
 
     @Test
@@ -82,21 +82,50 @@ class ActionSequenceTest {
     @Test
     fun recoverSmallDelaysWithoutSkippingAGap() {
         val clock = TapClock()
-        clock.contactsReady(1, 0, 0)
-        assertEquals(70f, clock.remaining(70f, 0), 0f)
-        clock.contactsReady(3, 100, 100)
-        assertEquals(40f, clock.remaining(55f, 100), 0f)
-        clock.contactsReady(6, 140, 140)
-        assertEquals(55f, clock.remaining(70f, 140), 0f)
+        clock.recordDispatch(1, 0, 0, 0)
+        assertEquals(70f, clock.remaining(70f, 0, 55f), 0f)
+        clock.recordDispatch(3, 70, 70, 92)
+        assertEquals(40f, clock.remaining(55f, 92), 0f)
+        clock.recordDispatch(6, 132, 132, 132)
+        // Seven ms late. Recover two ms now and carry five to the next press.
+        assertEquals(56f, clock.remaining(70f, 132, 55f), 0f)
+        clock.recordDispatch(8, 188, 188, 188)
+        assertEquals(67f, clock.remaining(55f, 188), 0f)
     }
 
     @Test
-    fun anOverdueLiftPreservesTheRestBeforeTheNextPress() {
+    fun budgetDispatchOnlyWhenTheFollowingGapIsShort() {
         val clock = TapClock()
-        clock.contactsReady(1, 100, 100)
-        assertEquals(8f, clock.remaining(70f, 170), 0f)
-        clock.contactsReady(3, 250, 250)
-        assertEquals(50f, clock.remaining(55f, 255), 0f)
+        clock.recordDispatch(1, 0, 0, 20)
+        assertEquals(40f, clock.remaining(70f, 20, 55f), 0f)
+        clock.recordDispatch(3, 60, 60, 80)
+        assertEquals(45f, clock.remaining(55f, 80), 0f)
+        clock.recordDispatch(6, 125, 125, 145)
+        assertEquals(50f, clock.remaining(70f, 145, 90f), 0f)
+        clock.recordDispatch(8, 195, 195, 215)
+        assertEquals(70f, clock.remaining(90f, 215), 0f)
+        clock.recordDispatch(11, 285, 285, 305)
+        assertEquals(50f, clock.remaining(70f, 305), 0f)
+    }
+
+    @Test
+    fun slowGroupsStillGetMinimumHoldAndRestAfterInjection() {
+        val clock = TapClock()
+        clock.recordDispatch(1, 100, 100, 184)
+        assertEquals(20f, clock.remaining(70f, 184, 55f), 0f)
+        clock.recordDispatch(3, 204, 204, 255)
+        assertEquals(40f, clock.remaining(55f, 255), 0f)
+        clock.recordDispatch(6, 295, 295, 305)
+        assertEquals(60f, clock.remaining(70f, 305), 0f)
+    }
+
+    @Test
+    fun idleProcessingCountsTowardsThePause() {
+        val clock = TapClock()
+        clock.recordDispatch(1, 0, 0, 70)
+        assertEquals(0f, clock.remaining(70f, 100, 55f), 0f)
+        clock.recordDispatch(3, 100, 100, 110)
+        assertEquals(25f, clock.remaining(55f, 130), 0f)
     }
 
     @Test
