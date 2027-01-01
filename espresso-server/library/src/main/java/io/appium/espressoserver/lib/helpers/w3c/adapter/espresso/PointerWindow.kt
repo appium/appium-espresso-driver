@@ -4,7 +4,6 @@ import android.os.Looper
 import android.view.View
 import android.view.WindowId
 import android.view.WindowManager.LayoutParams
-import androidx.test.platform.view.inspector.WindowInspectorCompat
 import java.lang.ref.WeakReference
 
 /** A press belongs to the window at DOWN, even if another pane later takes focus. */
@@ -36,11 +35,7 @@ internal class PointerWindow private constructor(view: View, private val id: Win
 
         private fun roots(): List<View> {
             if (Looper.myLooper() != Looper.getMainLooper()) return emptyList()
-            return try {
-                WindowInspectorCompat.getGlobalWindowViews().filter { it.isAttachedToWindow }
-            } catch (_: WindowInspectorCompat.ViewRetrievalException) {
-                emptyList()
-            }
+            return windowRoots().orEmpty().filter { it.isAttachedToWindow }
         }
     }
 }
