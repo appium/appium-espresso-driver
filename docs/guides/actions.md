@@ -4,7 +4,21 @@ Use [WebDriver Actions](https://www.w3.org/TR/webdriver2/#actions) to send input
 
 ## Pointer input through Appium
 
-For stylus input, send `parameters.pointerType: "pen"` with the same source ID in every request, including the release. Clients that previously used `pen` to simulate a finger should send `touch` instead.
+Some clients send `mouse` for finger gestures. By default the driver converts all
+pointer sources to touch, including `pen`. To use a mouse or stylus, set
+[`appium:useNativePointerTypes`](../reference/capabilities.md#usenativepointertypes)
+to `true` and specify the same pointer type and source ID on every request, including release.
+
+| `parameters.pointerType` | Default | Native pointer types enabled |
+| --- | --- | --- |
+| Omitted or `touch` | Finger | Finger |
+| `mouse` | Finger | Mouse |
+| `pen` | Finger | Stylus |
+
+By default the driver replaces the entire `parameters` object, including null or
+unknown types. When enabled, invalid parameters or an unsupported type return HTTP 400
+before dispatch. Both modes preserve the action sequence and leave keys, wheel and
+pause sources unchanged. Web contexts use the browser driver.
 
 Use `button: 0` for the pen tip. Android reports contact through the motion action
 and leaves `buttonState` at zero for the tip alone. Use `button: 2` for the barrel button. While held,
@@ -19,8 +33,6 @@ Use `button: 5` for the pen eraser. Android receives `SOURCE_STYLUS` with
 The eraser alone leaves `buttonState` at zero. The app decides
 what to erase. Lift one end before switching to the other. If tip and eraser presses
 overlap, the first tool stays active until both are released or the stroke is cancelled.
-
-For native `POST /actions`, the driver preserves an explicit `pointerType: "pen"`. For every other pointer source, it replaces `parameters` with `{"pointerType":"touch"}` before server validation. This keeps clients that default to `mouse` working as finger input. It also means that `parameters: null` and unknown pointer types become touch input. The driver preserves the source ID and action sequence, including pressure and duration. Key, wheel and pause sources pass through unchanged.
 
 A second button on a touch source does not create another contact. The last button release ends the contact. Android cancels all contacts in the same touch stream together.
 
