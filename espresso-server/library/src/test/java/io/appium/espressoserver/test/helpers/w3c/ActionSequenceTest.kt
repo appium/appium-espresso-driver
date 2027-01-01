@@ -80,6 +80,27 @@ class ActionSequenceTest {
     }
 
     @Test
+    fun reserveDispatchTimeOnlyForNonfinalLifts() {
+        val starts = mutableListOf<Long>()
+        val adapter = object : DummyW3CActionAdapter() {
+            var now = 0L
+            override fun tickTime() = now
+            override fun sleep(duration: Float) { now += duration.toLong() }
+            override fun dispatchTogether(dispatch: () -> Unit): Long {
+                starts += now
+                dispatch()
+                val ready = now
+                now += 20
+                return ready
+            }
+        }
+        val actions = Actions().apply { actions = listOf(taps("a", 2), taps("b", 2)) }
+        val states = InputStateTable()
+        ActionSequence(actions, ActiveInputSources(), states).dispatch(adapter, states)
+        assertEquals(listOf(0L, 60L, 125L, 195L), starts)
+    }
+
+    @Test
     fun recoverSmallDelaysWithoutSkippingAGap() {
         val clock = TapClock()
         clock.recordDispatch(1, 0, 0, 0)

@@ -121,13 +121,8 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
             }
 
             val now = adapter.tickTime()
-            val remaining = if (clock != null) {
-                // A hold is followed by a lift and, except on the last tap, a gap.
-                val gap = ticks.getOrNull(tickIndex + 2)?.calculateTickDuration()
-                clock.remaining(tickDuration, now, gap)
-            } else {
-                tickDuration - (now - timeAtBeginningOfTick)
-            }
+            val remaining = clock?.remainingForTick(ticks, tickIndex, tickDuration, now)
+                    ?: (tickDuration - (now - timeAtBeginningOfTick))
             if (remaining > 0) {
                 adapter.logger.info("Wait for tick to finish for $remaining ms")
                 adapter.sleep(remaining)

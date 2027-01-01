@@ -5,6 +5,7 @@ import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.ActionType
 private const val MAX_RECOVERY_MS = 2L
 private const val REBASE_THRESHOLD_MS = 20L
 private const val MAX_LIFT_ADVANCE_MS = 20L
+private const val PEAK_DECAY_MS = 1L
 private const val MAX_DISPATCH_COST_MS = 40L
 private const val MIN_HOLD_AFTER_DISPATCH_MS = 20L
 private const val MIN_CONTACT_INTERVAL_MS = 40L
@@ -41,6 +42,7 @@ private fun InputSource.Action.matchesTick(expected: ActionType, referenceMs: Fl
 /** One monotonic timeline per repeated tap sequence, in milliseconds. */
 internal class TapClock {
     private var deadline = 0L
+    private var started = false
     private var earliest = 0L
     private var remainingDelay = 0L
     private var peakCost = 0L
@@ -53,7 +55,10 @@ internal class TapClock {
 
     fun recordDispatch(index: Int, start: Long, ready: Long, end: Long) {
         pressed = tapCycle[index % tapCycle.size] == ActionType.POINTER_DOWN
-        if (index == 1) deadline = start
+        if (!started) {
+            deadline = start
+            started = true
+        }
         val late = start - deadline
         if (late > REBASE_THRESHOLD_MS) {
             deadline = start
@@ -69,21 +74,30 @@ internal class TapClock {
         earliest = maxOf(ready + MIN_CONTACT_INTERVAL_MS, end + minimum)
 
         // Decay the peak by one millisecond per tap so stalls age out.
-        val previous = if (pressed) peakCost else peakCost - 1
+        val previous = if (pressed) peakCost else peakCost - PEAK_DECAY_MS
         peakCost = maxOf(previous, end - start).coerceAtMost(MAX_DISPATCH_COST_MS)
+    }
+
+    fun remainingForTick(ticks: List<Tick>, index: Int, duration: Float, now: Long): Float {
+        // A hold precedes a lift and, except on the final tap, a gap.
+        val gap = if (pressed && duration > 0f) {
+            ticks.getOrNull(index + 2)?.calculateTickDuration()
+        } else null
+        return remaining(duration, now, gap)
+    }
+
+    private fun liftAdvance(gap: Long): Long {
+        // Allow 25% headroom for variation in the cost of a synchronous group.
+        val budget = peakCost + peakCost / 4
+        val shortfall = budget + MIN_REST_AFTER_DISPATCH_MS - gap
+        return shortfall.coerceIn(0L, MAX_LIFT_ADVANCE_MS)
     }
 
     fun remaining(duration: Float, now: Long, followingGap: Float? = null): Float {
         if (duration == 0f) return 0f
         deadline += duration.toLong()
-        var target = deadline + remainingDelay
-        if (pressed && followingGap != null) {
-            // Reserve the observed group cost plus 25% headroom only if the
-            // requested gap cannot cover it alongside the minimum rest.
-            val budget = peakCost + peakCost / 4
-            val shortfall = budget + MIN_REST_AFTER_DISPATCH_MS - followingGap.toLong()
-            target -= shortfall.coerceIn(0L, MAX_LIFT_ADVANCE_MS)
-        }
+        val advance = if (pressed && followingGap != null) liftAdvance(followingGap.toLong()) else 0L
+        val target = deadline + remainingDelay - advance
         return (maxOf(target, earliest) - now).coerceAtLeast(0L).toFloat()
     }
 }
