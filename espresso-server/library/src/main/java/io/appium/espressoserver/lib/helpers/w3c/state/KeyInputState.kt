@@ -3,6 +3,7 @@ package io.appium.espressoserver.lib.helpers.w3c.state
 import android.view.KeyEvent
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys
 
+/** Combines the pressed keys of all keyboards for pointer and wheel events. */
 fun getGlobalKeyState(keyInputStates: List<KeyInputState>): KeyInputState =
         KeyInputState().apply {
             for (source in keyInputStates) {
@@ -13,15 +14,7 @@ fun getGlobalKeyState(keyInputStates: List<KeyInputState>): KeyInputState =
 // Left and right modifiers have the same normalized value, but separate DOWN/UP pairs.
 internal data class KeyIdentity(val value: String, val right: Boolean = false)
 
-// Modifiers required by the character map are independent of held WebDriver modifiers.
-internal class PhysicalKey(val code: Int, val modifiers: Int, val downTime: Long) {
-    var repeatCount = 0
-}
-
-/** https://www.w3.org/TR/webdriver/#input-source-state */
 class KeyInputState : InputState {
-    // A new adapter handles each request. Keep the physical downs with their logical source.
-    internal val androidDowns = mutableMapOf<KeyIdentity, MutableList<PhysicalKey>>()
     internal val pressed = mutableSetOf<KeyIdentity>()
 
     val isAlt get() = isPressed(NormalizedKeys.ALT)
