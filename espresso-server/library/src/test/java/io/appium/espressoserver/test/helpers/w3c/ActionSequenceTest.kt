@@ -225,14 +225,24 @@ class ActionSequenceTest {
     }
 
     @Test
+    fun distinguishPlainTapsFromHeldTapsWithTheSameTickCount() {
+        val plain = taps("a", 3)
+        assertEquals(0..13, tapWindow(listOf(plain))?.indices)
+        val other = taps("b", 3)
+        other.actions!!.first().type = PAUSE
+        assertNull(tapWindow(listOf(plain, other)))
+        assertNull(tapWindow(listOf(other, plain)))
+    }
+
+    @Test
     fun onlySynchronizedShortTapsUseSharedDeadlines() {
-        assertFalse(isRepeatedTapSequence(listOf(taps("a", 1))))
-        assertFalse(isRepeatedTapSequence(listOf(taps("a", 2), taps("b", 2, 60))))
-        assertFalse(isRepeatedTapSequence(listOf(taps("a", 2, 39))))
-        assertFalse(isRepeatedTapSequence(listOf(taps("a", 2, 251))))
+        assertNull(tapWindow(listOf(taps("a", 1))))
+        assertNull(tapWindow(listOf(taps("a", 2), taps("b", 2, 60))))
+        assertNull(tapWindow(listOf(taps("a", 2, 39))))
+        assertNull(tapWindow(listOf(taps("a", 2, 251))))
         val drag = taps("a", 2)
         drag.actions!!.first().duration = 50f
-        assertFalse(isRepeatedTapSequence(listOf(drag)))
+        assertNull(tapWindow(listOf(drag)))
     }
 
     @Test

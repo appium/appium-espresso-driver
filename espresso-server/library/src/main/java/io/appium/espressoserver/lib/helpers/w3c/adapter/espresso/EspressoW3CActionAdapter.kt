@@ -137,7 +137,6 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
     override fun pointerDown(button: Int, sourceId: String, pointerType: PointerType?,
                     x: Float, y: Float, depressedButtons: Set<Int>,
                     globalKeyInputState: KeyInputState?) {
-        this.logger.info("Running pointer down at coordinates: ${x}, ${y}, $pointerType")
         val roundedCoords = coordinates(x, y)
 
         if (isTouch(pointerType)) {
@@ -156,7 +155,6 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
     override fun pointerUp(button: Int, sourceId: String, pointerType: PointerType?,
                   x: Float, y: Float, depressedButtons: Set<Int>,
                   globalKeyInputState: KeyInputState?) {
-        this.logger.info("Running pointer up at coordinates: $x $y $pointerType")
         val roundedCoords = coordinates(x, y)
         if (isTouch(pointerType)) {
             if (depressedButtons.isNotEmpty()) return
@@ -172,7 +170,6 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
     override fun pointerMove(sourceId: String, pointerType: PointerType?,
                              currentX: Float, currentY: Float, x: Float, y: Float,
                              buttons: Set<Int>?, globalKeyInputState: KeyInputState?) {
-        this.logger.info("Running pointer move at coordinates: $x $y $pointerType")
         val roundedCoords = coordinates(x, y)
         if (isTouch(pointerType)) {
             multiTouchState.dispatch(uiController, ACTION_MOVE, sourceId, roundedCoords.x.toLong(), roundedCoords.y.toLong(), globalKeyInputState,

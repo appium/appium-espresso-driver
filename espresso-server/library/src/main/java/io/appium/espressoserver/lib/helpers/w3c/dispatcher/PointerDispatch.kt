@@ -65,11 +65,6 @@ object PointerDispatch {
         } else {
             pointerInputState.removePressed(button)
         }
-        dispatcherAdapter.logger.info(String.format(
-                "Dispatching pointer event '%s' on input source with id '%s' with coordinates [%s, %s] " +
-                        "and button '%s'",
-                if (down) "pointerDown" else "pointerUp", actionObject.id, x, y, button
-        ))
         dispatcherAdapter.lockAdapter()
         try {
             if (down) {
@@ -90,12 +85,6 @@ object PointerDispatch {
         } finally {
             dispatcherAdapter.unlockAdapter()
         }
-
-        // Log the new state of the pointer
-        dispatcherAdapter.logger.info(String.format(
-                "State of pointer input source with id %s is now: %s",
-                actionObject.id, pointerInputState.logMessage()
-        ))
     }
 
     /**
@@ -197,12 +186,6 @@ object PointerDispatch {
                 globalKeyInputState
         )
 
-
-        // Log the new state of the pointer
-        dispatcherAdapter.logger.info(String.format(
-                "State of pointer input source with id %s is now: %s",
-                actionObject.id, pointerInputState.logMessage()
-        ))
         return callable
     }
 

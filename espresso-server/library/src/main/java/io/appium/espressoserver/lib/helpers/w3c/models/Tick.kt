@@ -69,7 +69,7 @@ class Tick : Iterator<ActionObject> {
         }
     }
 
-    /** Interleave moves and scrolls on the UI thread until all sources finish this tick. */
+    /** Interleave input samples on the UI thread until all sources finish this tick. */
     internal fun dispatchWithSamples(adapter: W3CActionAdapter, states: InputStateTable,
                                      duration: Float, start: Long) {
         var pending = dispatchAll(adapter, states, duration, start)
