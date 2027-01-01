@@ -7,9 +7,7 @@ private const val REBASE_THRESHOLD_MS = 20L
 private const val MAX_LIFT_ADVANCE_MS = 20L
 private const val PEAK_DECAY_MS = 1L
 private const val MAX_DISPATCH_COST_MS = 40L
-private const val MIN_HOLD_AFTER_DISPATCH_MS = 20L
 private const val MIN_CONTACT_INTERVAL_MS = 40L
-private const val MIN_REST_AFTER_DISPATCH_MS = 40L
 private val pauseRangeMs = MIN_CONTACT_INTERVAL_MS.toFloat()..250f
 private val tapCycle = listOf(ActionType.POINTER_MOVE, ActionType.POINTER_DOWN, ActionType.PAUSE,
         ActionType.POINTER_UP, ActionType.PAUSE)
@@ -53,7 +51,7 @@ internal class TapClock {
         return type == ActionType.POINTER_DOWN || type == ActionType.POINTER_UP
     }
 
-    fun recordDispatch(index: Int, start: Long, ready: Long, end: Long) {
+    fun recordDispatch(index: Int, start: Long, end: Long) {
         pressed = tapCycle[index % tapCycle.size] == ActionType.POINTER_DOWN
         if (!started) {
             deadline = start
@@ -68,10 +66,9 @@ internal class TapClock {
             remainingDelay = maxOf(0L, late - MAX_RECOVERY_MS)
         }
 
-        // Retain the existing contact interval and also protect the entire
-        // group after synchronous injection, even when it took longer than expected.
-        val minimum = if (pressed) MIN_HOLD_AFTER_DISPATCH_MS else MIN_REST_AFTER_DISPATCH_MS
-        earliest = maxOf(ready + MIN_CONTACT_INTERVAL_MS, end + minimum)
+        // The last finger may arrive well after the first. Start both the
+        // hold and the rest at completion of the entire synchronous group.
+        earliest = end + MIN_CONTACT_INTERVAL_MS
 
         // Decay the peak by one millisecond per tap so stalls age out.
         val previous = if (pressed) peakCost else peakCost - PEAK_DECAY_MS
@@ -89,7 +86,7 @@ internal class TapClock {
     private fun liftAdvance(gap: Long): Long {
         // Allow 25% headroom for variation in the cost of a synchronous group.
         val budget = peakCost + peakCost / 4
-        val shortfall = budget + MIN_REST_AFTER_DISPATCH_MS - gap
+        val shortfall = budget + MIN_CONTACT_INTERVAL_MS - gap
         return shortfall.coerceIn(0L, MAX_LIFT_ADVANCE_MS)
     }
 

@@ -41,14 +41,12 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
 
     private var group: ContactGroup? = null
 
-    override fun dispatchTogether(dispatch: () -> Unit): Long {
+    override fun dispatchTogether(dispatch: () -> Unit) {
         val contacts = ContactGroup(uiController)
         group = contacts
         try {
             dispatch()
-            val ready = tickTime()
             contacts.send()
-            return ready
         } catch (e: Exception) {
             contacts.cancel()
             throw e

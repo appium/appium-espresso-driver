@@ -49,22 +49,25 @@ class ActionSequenceTest {
         return InputSource(POINTER, id, null, items)
     }
 
+    private open class TimedAdapter : DummyW3CActionAdapter() {
+        var now = 0L
+        override fun tickTime() = now
+        override fun sleep(duration: Float) { now += duration.toLong() }
+    }
+
     @Test
-    fun slowPreparationCannotConsumeTheNextGap() {
+    fun slowLiftCannotConsumeTheNextGap() {
         val clock = TapClock()
-        clock.recordDispatch(1, 0, 10, 20)
+        clock.recordDispatch(1, 0, 20)
         assertEquals(50f, clock.remaining(70f, 20), 0f)
-        clock.recordDispatch(3, 70, 110, 120)
+        clock.recordDispatch(3, 70, 120)
         assertEquals(40f, clock.remaining(55f, 120), 0f)
     }
 
     @Test
     fun repeatedTouchTapsCountInjectionTimeTowardTheNextDeadline() {
         val starts = mutableListOf<Long>()
-        val adapter = object : DummyW3CActionAdapter() {
-            var now = 0L
-            override fun tickTime() = now
-            override fun sleep(duration: Float) { now += duration.toLong() }
+        val adapter = object : TimedAdapter() {
             override fun pointerDown(button: Int, sourceId: String, pointerType: PointerType?,
                                      x: Float, y: Float, depressedButtons: Set<Int>,
                                      globalKeyInputState: KeyInputState?) {
@@ -82,16 +85,11 @@ class ActionSequenceTest {
     @Test
     fun reserveDispatchTimeOnlyForNonfinalLifts() {
         val starts = mutableListOf<Long>()
-        val adapter = object : DummyW3CActionAdapter() {
-            var now = 0L
-            override fun tickTime() = now
-            override fun sleep(duration: Float) { now += duration.toLong() }
-            override fun dispatchTogether(dispatch: () -> Unit): Long {
+        val adapter = object : TimedAdapter() {
+            override fun dispatchTogether(dispatch: () -> Unit) {
                 starts += now
                 dispatch()
-                val ready = now
                 now += 20
-                return ready
             }
         }
         val actions = Actions().apply { actions = listOf(taps("a", 2), taps("b", 2)) }
@@ -103,50 +101,75 @@ class ActionSequenceTest {
     @Test
     fun recoverSmallDelaysWithoutSkippingAGap() {
         val clock = TapClock()
-        clock.recordDispatch(1, 0, 0, 0)
+        clock.recordDispatch(1, 0, 0)
         assertEquals(70f, clock.remaining(70f, 0, 55f), 0f)
-        clock.recordDispatch(3, 70, 70, 92)
+        clock.recordDispatch(3, 70, 92)
         assertEquals(40f, clock.remaining(55f, 92), 0f)
-        clock.recordDispatch(6, 132, 132, 132)
+        clock.recordDispatch(6, 132, 132)
         // Seven ms late. Recover two ms now and carry five to the next press.
         assertEquals(56f, clock.remaining(70f, 132, 55f), 0f)
-        clock.recordDispatch(8, 188, 188, 188)
+        clock.recordDispatch(8, 188, 188)
         assertEquals(67f, clock.remaining(55f, 188), 0f)
     }
 
     @Test
     fun budgetDispatchOnlyWhenTheFollowingGapIsShort() {
         val clock = TapClock()
-        clock.recordDispatch(1, 0, 0, 20)
+        clock.recordDispatch(1, 0, 20)
         assertEquals(40f, clock.remaining(70f, 20, 55f), 0f)
-        clock.recordDispatch(3, 60, 60, 80)
+        clock.recordDispatch(3, 60, 80)
         assertEquals(45f, clock.remaining(55f, 80), 0f)
-        clock.recordDispatch(6, 125, 125, 145)
+        clock.recordDispatch(6, 125, 145)
         assertEquals(50f, clock.remaining(70f, 145, 90f), 0f)
-        clock.recordDispatch(8, 195, 195, 215)
+        clock.recordDispatch(8, 195, 215)
         assertEquals(70f, clock.remaining(90f, 215), 0f)
-        clock.recordDispatch(11, 285, 285, 305)
+        clock.recordDispatch(11, 285, 305)
         assertEquals(50f, clock.remaining(70f, 305), 0f)
+    }
+
+    @Test
+    fun delayedThirdFingerGetsTheFullHoldEvenWhenTheNextPressMustSlip() {
+        val starts = mutableListOf<Long>()
+        val idleChecks = mutableListOf<Long>()
+        val costs = listOf(24L, 25L, 24L, 25L).iterator()
+        val adapter = object : TimedAdapter() {
+            override fun dispatchTogether(dispatch: () -> Unit) {
+                starts += now
+                dispatch()
+                now += costs.next()
+            }
+
+            override fun waitForUiThread() { idleChecks += now }
+        }
+        val actions = Actions().apply { actions = listOf(taps("a", 2), taps("b", 2), taps("c", 2)) }
+        val states = InputStateTable()
+        ActionSequence(actions, ActiveInputSources(), states).dispatch(adapter, states)
+
+        // The third down completes at 24 ms and the last lift at 89 ms.
+        // Both floors take priority over the next scheduled press at 125 ms.
+        assertEquals(listOf(0L, 64L, 129L, 197L), starts)
+        // Synchronize after each group and pause. Unpressed moves need no extra wait.
+        assertEquals(listOf(24L, 64L, 89L, 129L, 153L, 197L, 222L), idleChecks)
     }
 
     @Test
     fun slowGroupsStillGetMinimumHoldAndRestAfterInjection() {
         val clock = TapClock()
-        clock.recordDispatch(1, 100, 100, 184)
-        assertEquals(20f, clock.remaining(70f, 184, 55f), 0f)
-        clock.recordDispatch(3, 204, 204, 255)
+        clock.recordDispatch(1, 100, 184)
+        assertEquals(40f, clock.remaining(70f, 184, 55f), 0f)
+        clock.recordDispatch(3, 224, 255)
         assertEquals(40f, clock.remaining(55f, 255), 0f)
-        clock.recordDispatch(6, 295, 295, 305)
-        assertEquals(60f, clock.remaining(70f, 305), 0f)
+        clock.recordDispatch(6, 305, 315)
+        assertEquals(60f, clock.remaining(70f, 315), 0f)
     }
 
     @Test
     fun idleProcessingCountsTowardsThePause() {
         val clock = TapClock()
-        clock.recordDispatch(1, 0, 0, 70)
-        assertEquals(0f, clock.remaining(70f, 100, 55f), 0f)
-        clock.recordDispatch(3, 100, 100, 110)
-        assertEquals(25f, clock.remaining(55f, 130), 0f)
+        clock.recordDispatch(1, 0, 70)
+        assertEquals(10f, clock.remaining(70f, 100, 55f), 0f)
+        clock.recordDispatch(3, 110, 110)
+        assertEquals(35f, clock.remaining(55f, 130), 0f)
     }
 
     @Test

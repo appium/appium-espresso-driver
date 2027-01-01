@@ -86,7 +86,7 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
             val tickDuration = tick.calculateTickDuration()
 
             // 1. Dispatch all of the events
-            adapter.logger.info("Dispatching tick #${tickIndex + 1} of ${ticks.size}")
+            if (clock == null) adapter.logger.info("Dispatching tick #${tickIndex + 1} of ${ticks.size}")
             try {
                 tick.preparePointerTargets(adapter, inputStateTable)
             } catch (e: Exception) {
@@ -94,10 +94,10 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
                 throw e
             }
             if (clock != null && clock.isContactTick(tickIndex)) {
-                val ready = adapter.dispatchTogether {
+                adapter.dispatchTogether {
                     tick.dispatchAll(adapter, inputStateTable, tickDuration, timeAtBeginningOfTick)
                 }
-                clock.recordDispatch(tickIndex, timeAtBeginningOfTick, ready, adapter.tickTime())
+                clock.recordDispatch(tickIndex, timeAtBeginningOfTick, adapter.tickTime())
                 adapter.waitForUiThread()
                 continue
             }
@@ -124,11 +124,13 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
             val remaining = clock?.remainingForTick(ticks, tickIndex, tickDuration, now)
                     ?: (tickDuration - (now - timeAtBeginningOfTick))
             if (remaining > 0) {
-                adapter.logger.info("Wait for tick to finish for $remaining ms")
+                if (clock == null) adapter.logger.info("Wait for tick to finish for $remaining ms")
                 adapter.sleep(remaining)
             }
 
-            // 2.3 The UI thread is complete
+            // The only zero-time noncontact tick on the tap path is a hover-free
+            // viewport move. It updates coordinates without injecting UI input.
+            if (clock != null && tickDuration == 0f) continue
             adapter.waitForUiThread()
 
         }
