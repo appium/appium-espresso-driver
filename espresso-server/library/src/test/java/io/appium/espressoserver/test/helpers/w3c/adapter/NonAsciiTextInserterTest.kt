@@ -1,7 +1,6 @@
 package io.appium.espressoserver.test.helpers.w3c.adapter
 
 import org.robolectric.annotation.Config
-import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
 import android.text.InputFilter
 import android.view.KeyEvent
 import android.text.Selection
@@ -22,7 +21,7 @@ class NonAsciiTextInserterTest {
     private fun editable(text: String, start: Int = -1, end: Int = start) =
             SpannableStringBuilder(text).also { if (start >= 0) Selection.setSelection(it, start, end) }
 
-    private fun keyEvent(value: String) = W3CKeyEvent(KeyInputState()).also { it.key = value; it.keyCode = -1 }
+    private fun keyEvent(value: String) = W3CKeyEvent("keys").also { it.key = value; it.keyCode = -1 }
 
     @Test
     fun typeableCodePoints() {
@@ -99,14 +98,14 @@ class NonAsciiTextInserterTest {
     fun releasesPressedKeys() {
         val uiController = AndroidKeyEventTest.MockUiController()
         val androidKeyEvent = AndroidKeyEvent(uiController)
-        val shift = W3CKeyEvent(KeyInputState()).also { it.key = "\uE008"; it.keyCode = KeyEvent.KEYCODE_SHIFT_LEFT }
+        val shift = W3CKeyEvent("keys").also { it.key = "\uE008"; it.keyCode = KeyEvent.KEYCODE_SHIFT_LEFT }
         androidKeyEvent.keyDown(shift)
-        androidKeyEvent.releasePressedKeys()
+        androidKeyEvent.keyUp(shift)
         val last = uiController.keyEvents.last()
         Assert.assertEquals(KeyEvent.ACTION_UP, last.action)
         Assert.assertEquals(KeyEvent.KEYCODE_SHIFT_LEFT, last.keyCode)
         val count = uiController.keyEvents.size
-        androidKeyEvent.releasePressedKeys()
+        androidKeyEvent.keyUp(shift)
         Assert.assertEquals(count, uiController.keyEvents.size)
     }
 }

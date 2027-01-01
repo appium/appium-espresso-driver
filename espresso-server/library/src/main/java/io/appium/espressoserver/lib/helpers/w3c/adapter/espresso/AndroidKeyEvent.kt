@@ -10,8 +10,6 @@ import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.helpers.AndroidLogger
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.W3CKeyEvent
 import io.appium.espressoserver.lib.helpers.w3c.state.KeyIdentity
-import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
-import io.appium.espressoserver.lib.helpers.w3c.state.PhysicalKey
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys.ALT
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys.ARROW_DOWN
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys.ARROW_LEFT
@@ -161,33 +159,42 @@ private object ImeSettle {
     }
 }
 
+// Only accepted Android downs survive across requests. Never store the request controller.
+internal class PhysicalKey(val code: Int, val modifiers: Int, val downTime: Long) {
+    var repeatCount = 0
+}
+
+internal data class AndroidKey(val sourceId: String, val identity: KeyIdentity)
+
 class AndroidKeyEvent(private val uiController: UiController) {
     private val keyMap = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)
-    private val pending = mutableSetOf<Pair<KeyInputState, KeyIdentity>>()
+    private var downs = mutableMapOf<AndroidKey, MutableList<PhysicalKey>>()
+
+    internal fun bind(state: AndroidInputState) {
+        downs = state.keys
+    }
+
     private val textInserter by lazy { NonAsciiTextInserter(uiController) }
 
     @Throws(AppiumException::class)
     fun keyDown(w3cKeyEvent: W3CKeyEvent) {
-        val source = w3cKeyEvent.source
-        val key = w3cKeyEvent.identity
-        val held = source.androidDowns[key]
-        val now = SystemClock.uptimeMillis()
-        // A repeat must use the original mapping even if the keyboard layout changed.
-        val physicalKeys = held ?: if (w3cKeyEvent.keyCode >= 0) {
-            listOf(PhysicalKey(w3cKeyEvent.keyCode, 0, now))
-        } else {
-            val mapped = keyMap.getEvents(key.value.toCharArray()) ?: return insertText(w3cKeyEvent)
-            mapped.filter { it.action == KeyEvent.ACTION_DOWN }
-                    .map { PhysicalKey(it.keyCode, it.metaState, now) }
-        }
+        val key = AndroidKey(w3cKeyEvent.sourceId, w3cKeyEvent.identity)
+        val held = downs[key]
+        // A repeat uses the original mapping even if the keyboard layout changed.
+        val mapped = if (held == null && w3cKeyEvent.keyCode < 0) {
+            keyMap.getEvents(key.identity.value.toCharArray()) ?: return insertText(w3cKeyEvent)
+        } else null
 
         ImeSettle.await(uiController, false)
+        val now = SystemClock.uptimeMillis()
+        val physicalKeys = held ?: mapped?.filter { it.action == KeyEvent.ACTION_DOWN }
+                ?.map { PhysicalKey(it.keyCode, it.metaState, now) }
+                ?: listOf(PhysicalKey(w3cKeyEvent.keyCode, 0, now))
         for (physical in physicalKeys) {
             inject(physical.event(KeyEvent.ACTION_DOWN, w3cKeyEvent))
             if (held == null) {
                 // Cleanup must never release the unattempted part of a failed chord.
-                source.androidDowns.getOrPut(key) { mutableListOf() }.add(physical)
-                pending.add(source to key)
+                downs.getOrPut(key) { mutableListOf() }.add(physical)
             }
         }
         ImeSettle.mark(false)
@@ -195,26 +202,24 @@ class AndroidKeyEvent(private val uiController: UiController) {
 
     @Throws(AppiumException::class)
     fun keyUp(w3cKeyEvent: W3CKeyEvent) {
-        val source = w3cKeyEvent.source
-        val key = w3cKeyEvent.identity
+        val key = AndroidKey(w3cKeyEvent.sourceId, w3cKeyEvent.identity)
         // Direct insertion has no physical key to release.
-        val held = source.androidDowns[key] ?: return
+        val held = downs[key] ?: return
         ImeSettle.await(uiController, false)
         while (held.isNotEmpty()) {
             inject(held.last().event(KeyEvent.ACTION_UP, w3cKeyEvent))
             held.removeAt(held.lastIndex)
         }
         ImeSettle.mark(false)
-        source.androidDowns.remove(key)
-        pending.remove(source to key)
+        downs.remove(key)
     }
 
-    private fun PhysicalKey.event(action: Int, input: W3CKeyEvent? = null): KeyEvent {
-        if (action == KeyEvent.ACTION_DOWN && input?.isRepeat == true) {
+    private fun PhysicalKey.event(action: Int, input: W3CKeyEvent): KeyEvent {
+        if (action == KeyEvent.ACTION_DOWN && input.isRepeat) {
             repeatCount++
         }
         val repeat = if (action == KeyEvent.ACTION_DOWN) repeatCount else 0
-        val meta = modifiers or (input?.metaState ?: 0)
+        val meta = modifiers or input.metaState
         return KeyEvent(downTime, SystemClock.uptimeMillis(), action, code, repeat, meta,
                 KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0)
     }
@@ -231,23 +236,6 @@ class AndroidKeyEvent(private val uiController: UiController) {
         ImeSettle.mark(true)
     }
 
-    /**
-     * Release only keys first pressed by this request if injection fails.
-     */
-    fun releasePressedKeys() {
-        val pressed = pending.mapNotNull { (source, key) -> source.androidDowns.remove(key) }
-        pending.clear()
-        for (keyEvents in pressed.asReversed()) {
-            for (down in keyEvents.asReversed()) {
-                try {
-                    uiController.injectKeyEvent(down.event(KeyEvent.ACTION_UP))
-                } catch (e: InjectEventSecurityException) {
-                    AndroidLogger.info("Could not release the key ${down.code}: ${e.message}")
-                }
-            }
-        }
-    }
-
     private fun inject(event: KeyEvent) {
         val keyName = if (event.isPrintingKey) "printing key" else KeyEvent.keyCodeToString(event.keyCode)
         AndroidLogger.info("Calling key event: action=${event.action} key=[$keyName]")
@@ -256,7 +244,7 @@ class AndroidKeyEvent(private val uiController: UiController) {
                 throw AppiumException("Could not inject key event: key=[$keyName]")
             }
         } catch (e: InjectEventSecurityException) {
-            throw AppiumException(e.cause.toString())
+            throw AppiumException("Could not inject key event: key=[$keyName]")
         }
     }
 }
