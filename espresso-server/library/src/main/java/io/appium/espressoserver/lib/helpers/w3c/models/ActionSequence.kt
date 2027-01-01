@@ -19,10 +19,9 @@ import io.appium.espressoserver.lib.helpers.w3c.processor.ActionsProcessor.proce
  */
 class ActionSequence @Throws(InvalidArgumentException::class, NotYetImplementedException::class)
 constructor(actions: Actions, activeInputSources: ActiveInputSources,
-            inputStateTable: InputStateTable) : Iterator<Tick> {
+            inputStateTable: InputStateTable) : Iterable<Tick> {
 
     private val ticks = arrayListOf<Tick>()
-    private var tickCounter = 0
     internal var failedBeforeInjection = false
         private set
     private val newIds: List<String>
@@ -59,13 +58,7 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
         }
     }
 
-    override fun hasNext(): Boolean {
-        return tickCounter < ticks.size
-    }
-
-    override fun next(): Tick {
-        return ticks[tickCounter++]
-    }
+    override fun iterator(): Iterator<Tick> = ticks.iterator()
 
     /**
      * Call the dispatchAll algorithm defined in 17.4
@@ -78,7 +71,7 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
     fun dispatch(adapter: W3CActionAdapter, inputStateTable: InputStateTable) {
         adapter.bindState(inputStateTable)
         val initialCount = adapter.injectionCount
-        for ((tickIndex, tick) in ticks.withIndex()) {
+        for ((tickIndex, tick) in withIndex()) {
             val timeAtBeginningOfTick = adapter.tickTime()
             val tickDuration = tick.calculateTickDuration()
 

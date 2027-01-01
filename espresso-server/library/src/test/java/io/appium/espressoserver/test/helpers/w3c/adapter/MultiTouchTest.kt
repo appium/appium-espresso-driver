@@ -1,5 +1,6 @@
 package io.appium.espressoserver.test.helpers.w3c.adapter
 
+import org.junit.Assert.assertNull
 import android.graphics.Point
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -534,7 +535,7 @@ class MultiTouchTest {
     fun `should forget the input sources if the actions are released`() {
         request("a" to "${moveTo(10, 20)}, $DOWN")
         release()
-        assertFalse(InputStateTable.getInputStateTableOfSession(sessionId).hasInputState("a"))
+        assertNull(InputStateTable.getInputStateTableOfSession(sessionId).getInputState("a"))
         perform("""{"type": "key", "id": "a", "actions": [$PAUSE]}""")
         release()
         request("a" to "$MOVE_FROM_POINTER, $DOWN, $UP")

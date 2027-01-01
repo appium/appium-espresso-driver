@@ -31,14 +31,6 @@ class KeyInputState : InputState {
 
     fun isPressed(key: String): Boolean = pressed.any { it.value == key }
 
-    fun addPressed(key: String) {
-        pressed.add(KeyIdentity(key))
-    }
-
-    fun removePressed(key: String) {
-        pressed.remove(KeyIdentity(key))
-    }
-
     fun logMessage(): String {
         return "alt=[$isAlt] shift=[$isShift] ctrl=[$isCtrl] meta=[$isMeta] pressedCount=[${pressed.size}]"
     }
