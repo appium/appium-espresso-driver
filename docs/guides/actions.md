@@ -40,20 +40,22 @@ For example, tap a point inside the app. Use a different source ID for each fing
 Reuse the same ID and pointer type across requests to continue a gesture. A
 `pointerUp` with another ID cannot release the original contact.
 
-| Requested `pointerType` | WebDriver | Native Appium session | Direct Android server request |
-| --- | --- | --- | --- |
-| Omitted | Mouse | Finger | Finger |
-| `touch` | Touch | Finger | Finger |
-| `mouse` | Mouse | Finger | Mouse |
-| `pen` | Pen | Stylus | Stylus |
+Some clients send `mouse` for finger gestures. By default the driver converts all
+pointer sources to touch, including `pen`. To use a mouse or stylus, set
+[`appium:useNativePointerTypes`](../reference/capabilities.md#usenativepointertypes)
+to `true` and specify the same pointer type and source ID on every request, including release.
 
-Some clients default to `mouse` for finger gestures. The driver keeps those
-gestures working by converting them to touch before forwarding the request.
-A direct request to the device server bypasses this conversion. A `wheel`
-source is independent of this mapping.
+| Requested `pointerType` | WebDriver | Appium default | Native pointer types enabled | Direct Android server request |
+| --- | --- | --- | --- | --- |
+| Omitted | Mouse | Finger | Finger | Finger |
+| `touch` | Touch | Finger | Finger | Finger |
+| `mouse` | Mouse | Finger | Mouse | Mouse |
+| `pen` | Pen | Finger | Stylus | Stylus |
 
-Use `parameters.pointerType: "pen"` for stylus input. Clients that previously
-used `pen` to simulate a finger should send `touch` instead.
+By default the driver replaces the entire `parameters` object, including null or
+unknown types. When enabled, invalid parameters or an unsupported type return HTTP 400
+before dispatch. Both modes preserve the action sequence and leave keys, wheel and
+pause sources unchanged. Web contexts use the browser driver.
 
 Use `button: 0` for the pen tip. Android reports contact through the motion action
 and leaves `buttonState` at zero for the tip alone. Use `button: 2` for the barrel button. While held,
@@ -69,11 +71,8 @@ The eraser alone leaves `buttonState` at zero. The app decides
 what to erase. Lift one end before switching to the other. If tip and eraser presses
 overlap, the first tool stays active until both are released or the stroke is cancelled.
 
-The driver preserves an explicit pen source. For other pointer sources it replaces
-`parameters` with `{"pointerType":"touch"}`, even for `parameters: null` or an
-unknown type. The source ID and action sequence are preserved. The device server
-rejects null parameters and unknown types with HTTP 400 (`invalid argument`)
-when called directly.
+Direct requests bypass the driver conversion. The device server rejects null
+parameters and unknown types with HTTP 400 (`invalid argument`).
 
 ## Coordinates and Android extensions
 
@@ -105,7 +104,7 @@ inputs and clear the registered sources. A release can trigger a click. Use
 does not create a second contact. Android cancels all fingers in the same touch
 stream together.
 
-When testing the server directly, a mouse can hover before pressing and drag
+With native pointer types enabled or on the server directly, a mouse can hover before pressing and drag
 while pressed. Button changes during a drag update the button mask on a move.
 Keep the same pointer type when releasing a button. Stylus motion supports
 pressure, tilt and orientation. Android has no direct equivalent for every

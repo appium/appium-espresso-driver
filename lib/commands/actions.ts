@@ -12,11 +12,23 @@ export async function performActions(this: EspressoDriver, actions: StringRecord
   if (!Array.isArray(actions)) {
     throw new errors.InvalidArgumentError('Expected an array of input sources');
   }
-  // Some clients default to mouse for finger gestures. Only an explicit pen opts into stylus input.
-  const normalizedActions = actions.map((action) =>
-    action?.type === 'pointer' && action.parameters?.pointerType !== 'pen'
-      ? {...action, parameters: {pointerType: 'touch'}}
-      : action,
-  );
+  const normalizedActions = actions.map((action) => {
+    if (action?.type !== 'pointer') {
+      return action;
+    }
+    // Some clients send mouse for finger gestures. Preserve that behavior unless the session opts in.
+    if (!this.opts.useNativePointerTypes) {
+      return {...action, parameters: {pointerType: 'touch'}};
+    }
+    const {parameters = {}} = action;
+    if (!parameters || typeof parameters !== 'object' || Array.isArray(parameters)) {
+      throw new errors.InvalidArgumentError('Pointer parameters must be an object');
+    }
+    const {pointerType = 'touch'} = parameters;
+    if (!['touch', 'mouse', 'pen'].includes(pointerType)) {
+      throw new errors.InvalidArgumentError('pointerType must be touch, mouse or pen');
+    }
+    return {...action, parameters: {...parameters, pointerType}};
+  });
   await this.espresso.jwproxy.command('/actions', 'POST', {actions: normalizedActions});
 }
