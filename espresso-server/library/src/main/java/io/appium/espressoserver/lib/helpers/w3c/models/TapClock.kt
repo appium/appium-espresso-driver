@@ -28,6 +28,53 @@ internal fun isRepeatedTapSequence(sources: List<InputSource>): Boolean {
     }
 }
 
+private const val FIRST_TAP = 3 // Initial move, press and lead-in pause
+
+/** Only the inner taps use shared deadlines. Setup and release use ordinary ticks. */
+internal class TapWindow(val indices: IntRange, val singleTapWithHolds: Boolean)
+
+internal fun tapWindow(sources: List<InputSource>): TapWindow? {
+    val actions = sources.firstOrNull()?.actions ?: return null
+    if (isRepeatedTapSequence(sources)) return TapWindow(actions.indices, false)
+
+    val count = actions.lastIndex - FIRST_TAP
+    if (sources.size < 2 || count < 2 * tapCycle.size || count % tapCycle.size != 0) return null
+    val taps = sources.firstOrNull { it.actions?.firstOrNull()?.type == ActionType.PAUSE }
+            ?.actions ?: return null
+    if (taps.size != actions.size) return null
+
+    var tappingSources = 0
+    for (source in sources) {
+        val items = source.actions ?: return null
+        if (source.type != InputSource.InputSourceType.POINTER || !isTouch(source.pointerType)
+                || items.size != taps.size) return null
+        if (items.first().type == ActionType.POINTER_MOVE) {
+            if (!items.isStationaryContact(taps)) return null
+        } else {
+            if (!items.matchesInnerTaps(taps)) return null
+            tappingSources++
+        }
+    }
+    if (tappingSources == sources.size) return null
+    return TapWindow(FIRST_TAP until taps.lastIndex, tappingSources == 1)
+}
+
+private fun List<InputSource.Action>.isStationaryContact(taps: List<InputSource.Action>) =
+        first().matchesTick(ActionType.POINTER_MOVE, null) &&
+                this[1].matchesTick(ActionType.POINTER_DOWN, null) &&
+                last().matchesTick(ActionType.POINTER_UP, null) &&
+                (2 until lastIndex).all { this[it].waitsFor(taps[it].duration) }
+
+private fun List<InputSource.Action>.matchesInnerTaps(taps: List<InputSource.Action>) =
+        this[0].waitsFor(null) && this[1].waitsFor(null) &&
+                this[2].matchesTick(ActionType.PAUSE, taps[2].duration) && last().waitsFor(null) &&
+                (FIRST_TAP until lastIndex).all { i ->
+                    this[i].matchesTick(tapCycle[(i - FIRST_TAP) % tapCycle.size], taps[i].duration)
+                }
+
+private fun InputSource.Action.waitsFor(tickMs: Float?): Boolean =
+        type == ActionType.PAUSE && (duration == null || duration == 0f || duration == tickMs)
+
 private fun InputSource.Action.matchesTick(expected: ActionType, referenceMs: Float?): Boolean {
     if (type != expected) return false
     return when (expected) {
@@ -38,7 +85,7 @@ private fun InputSource.Action.matchesTick(expected: ActionType, referenceMs: Fl
 }
 
 /** One monotonic timeline per repeated tap sequence, in milliseconds. */
-internal class TapClock {
+internal class TapClock(private val singleTapWithHolds: Boolean = false) {
     private var deadline = 0L
     private var started = false
     private var earliestContact = 0L
@@ -66,9 +113,13 @@ internal class TapClock {
             carriedDelay = maxOf(0L, late - MAX_RECOVERY_MS)
         }
 
-        // The last finger may arrive well after the first. Start both the
-        // hold and the rest at completion of the entire synchronous group.
-        earliestContact = end + MIN_CONTACT_INTERVAL_MS
+        // A single additional pointer has no inter-finger skew. Its synchronous
+        // return can include a whole frame of idling after the app got the event.
+        // Give the input a full interval from dispatch plus half an interval
+        // after return. Groups still need the full floor after the last finger.
+        earliestContact = if (singleTapWithHolds) {
+            maxOf(start + MIN_CONTACT_INTERVAL_MS, end + MIN_CONTACT_INTERVAL_MS / 2)
+        } else end + MIN_CONTACT_INTERVAL_MS
 
         // Decay the peak by one millisecond per tap so stalls age out.
         val previous = if (pressed) peakDispatchCost else peakDispatchCost - PEAK_DECAY_MS
@@ -77,7 +128,9 @@ internal class TapClock {
 
     fun remainingForTick(ticks: List<Tick>, index: Int, duration: Float, now: Long): Float {
         // A hold precedes a lift and, except on the final tap, a gap.
-        val gap = if (pressed) ticks.getOrNull(index + 2)?.calculateTickDuration() else null
+        val gap = if (pressed && index + tapCycle.size < ticks.size) {
+            ticks[index + 2].calculateTickDuration()
+        } else null
         return remaining(duration, now, gap)
     }
 
@@ -91,7 +144,11 @@ internal class TapClock {
     fun remaining(duration: Float, now: Long, followingGap: Float? = null): Float {
         if (duration == 0f) return 0f
         deadline += duration.toLong()
-        val advance = if (pressed && followingGap != null) liftAdvance(followingGap.toLong()) else 0L
+        val advance = if (pressed && followingGap != null) {
+            val gap = followingGap.toLong()
+            val limit = if (singleTapWithHolds) maxOf(0L, (duration.toLong() - gap) / 2) else MAX_LIFT_ADVANCE_MS
+            minOf(liftAdvance(gap), limit)
+        } else 0L
         val target = deadline + carriedDelay - advance
         return (maxOf(target, earliestContact) - now).coerceAtLeast(0L).toFloat()
     }

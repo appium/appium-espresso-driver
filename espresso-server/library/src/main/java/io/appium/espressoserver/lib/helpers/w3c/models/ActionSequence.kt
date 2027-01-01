@@ -23,7 +23,7 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
     private var tickCounter = 0
     internal var failedBeforeInjection = false
         private set
-    private val timedTaps: Boolean
+    private val window: TapWindow?
     private val newIds: List<String>
 
     init {
@@ -44,7 +44,7 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
                     ticks[index].addAction(action)
                 }
             }
-            timedTaps = isRepeatedTapSequence(sources)
+            window = tapWindow(sources)
         } catch (e: Exception) {
             // Extraction registers sources before validating every action in the request.
             discardNewSources(activeInputSources, inputStateTable)
@@ -78,8 +78,11 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
     fun dispatch(adapter: W3CActionAdapter, inputStateTable: InputStateTable) {
         adapter.bindState(inputStateTable)
         val initialCount = adapter.injectionCount
-        val clock = if (timedTaps && inputStateTable.cancelList.isEmpty()) TapClock() else null
+        val taps = window?.takeIf { inputStateTable.cancelList.isEmpty() }
+        val timeline = taps?.let { TapClock(it.singleTapWithHolds) }
+        val tapIndices = taps?.indices ?: IntRange.EMPTY
         for ((index, tick) in ticks.withIndex()) {
+            val clock = if (index in tapIndices) timeline else null
             val start = adapter.tickTime()
             val duration = tick.calculateTickDuration()
             if (clock == null) adapter.logger.info("Dispatching tick #${index + 1} of ${ticks.size}")
@@ -90,12 +93,13 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
                 throw e
             }
 
-            if (clock != null && clock.isContactTick(index)) {
+            val tapIndex = index - tapIndices.first
+            if (clock != null && clock.isContactTick(tapIndex)) {
                 // A tap group shares one synchronous injection boundary across all fingers.
                 adapter.dispatchTogether {
                     tick.dispatchAll(adapter, inputStateTable, duration, start)
                 }
-                clock.recordDispatch(index, start, adapter.tickTime())
+                clock.recordDispatch(tapIndex, start, adapter.tickTime())
             } else {
                 tick.dispatchWithSamples(adapter, inputStateTable, duration, start)
                 // In a repeated tap sequence only unpressed viewport moves have zero duration here.

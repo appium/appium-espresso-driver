@@ -56,6 +56,58 @@ class ActionSequenceTest {
     }
 
     @Test
+    fun timedTapsInsideAStationaryHold() {
+        fun pause(ms: Float? = null) = InputSource.Action().apply { type = PAUSE; duration = ms }
+        val anchor = taps("held", 1)
+        val single = anchor.actions!!
+        anchor.actions = single.take(2) + List(11) { pause() } + single.last()
+        val tap = taps("tap", 2, 40)
+        tap.actions = listOf(pause(), pause(), pause(200f)) + tap.actions!! + listOf(pause(40f), pause())
+        val sources = listOf(anchor, tap)
+        assertEquals(3..12, tapWindow(sources)?.indices)
+        assertEquals(true, tapWindow(sources)?.singleTapWithHolds)
+        assertEquals(false, tapWindow(sources + tap)?.singleTapWithHolds)
+        assertNotNull(tapWindow(sources.reversed()))
+        assertNull(tapWindow(listOf(tap)))
+
+        val starts = mutableListOf<Long>()
+        val adapter = object : TimedAdapter() {
+            override fun dispatchTogether(dispatch: () -> Unit) {
+                starts += now
+                dispatch()
+                now += 6
+            }
+        }
+        val states = InputStateTable()
+        val actions = Actions().apply { this.actions = sources }
+        ActionSequence(actions, ActiveInputSources(), states).dispatch(adapter, states)
+        assertEquals(4, starts.size)
+        assertEquals(110L, starts[2] - starts[0])
+        // The final pause precedes the stationary release, not another tap.
+        assertEquals(70L, starts[3] - starts[2])
+        assertTrue(states.cancelList.isEmpty())
+
+        anchor.actions!![4].duration = 60f
+        assertNull(tapWindow(sources))
+        anchor.actions!![4].type = POINTER_MOVE
+        assertNull(tapWindow(sources))
+    }
+
+    @Test
+    fun aSingleFingerOverHeldContactsCountsPostInjectionIdleTime() {
+        val clock = TapClock(singleTapWithHolds = true)
+        clock.recordDispatch(1, 0, 24)
+        // The 60/40 cycle can reserve at most half the difference for the lift.
+        assertEquals(26f, clock.remaining(60f, 24, 40f), 0f)
+        clock.recordDispatch(3, 50, 74)
+        assertEquals(26f, clock.remaining(40f, 74), 0f)
+
+        // A long stall still leaves recovery time and cannot skip a press.
+        clock.recordDispatch(6, 100, 180)
+        assertEquals(20f, clock.remaining(60f, 180, 40f), 0f)
+    }
+
+    @Test
     fun slowLiftCannotConsumeTheNextGap() {
         val clock = TapClock()
         clock.recordDispatch(1, 0, 20)
