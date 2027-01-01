@@ -75,13 +75,13 @@ class KeyDispatchTest {
         val event = events.single()
         assertEquals("F", event.key)
         assertEquals(adapter.getKeyCode("F", 0), event.keyCode)
-        assertTrue(event.source === state)
+        assertEquals("keyboard", event.sourceId)
     }
 
     @Test
     fun unknownKeyHasStandardLocation() {
         val adapter = DummyW3CActionAdapter()
-        val event = getKeyEvent(adapter, "\uFFFF", KeyInputState())
+        val event = getKeyEvent(adapter, "\uFFFF", "keys")
         assertEquals(0, event.location)
     }
 
