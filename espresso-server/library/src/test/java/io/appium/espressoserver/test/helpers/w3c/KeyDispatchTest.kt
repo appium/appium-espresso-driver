@@ -1,11 +1,14 @@
 package io.appium.espressoserver.test.helpers.w3c
 
+import io.appium.espressoserver.lib.helpers.w3c.state.KeyIdentity
+import io.appium.espressoserver.lib.helpers.w3c.dispatcher.W3CKeyEvent
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.helpers.w3c.adapter.DummyW3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.KeyNormalizer
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.dispatchKeyDown
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.dispatchKeyUp
+import io.appium.espressoserver.lib.helpers.w3c.dispatcher.getKeyEvent
 import io.appium.espressoserver.lib.helpers.w3c.models.ActionObject
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.InputSourceType
@@ -14,7 +17,6 @@ import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class KeyDispatchTest {
@@ -58,29 +60,29 @@ class KeyDispatchTest {
 
     @Test
     @Throws(AppiumException::class)
-    fun shouldPassKeyCodeToEvent() {
-        val adapter = DummyW3CActionAdapter()
-        val inputStateTable = InputStateTable()
-        val id = "keyboard"
-        val actionObject = ActionObject(id, InputSourceType.KEY, InputSource.ActionType.KEY_DOWN, 0)
-        actionObject.value = "F"
-        val keyInputState = KeyInputState()
-        val keyEvent = dispatchKeyDown(adapter, actionObject, keyInputState, inputStateTable)
-        assertEquals(keyEvent!!.code, "KeyF")
+    fun sendsTheMappedKeyToTheAdapter() {
+        val events = mutableListOf<W3CKeyEvent>()
+        val adapter = object : DummyW3CActionAdapter() {
+            override fun keyDown(keyDownEvent: W3CKeyEvent) {
+                events.add(keyDownEvent)
+            }
+        }
+        val state = KeyInputState()
+        val table = InputStateTable()
+        val action = ActionObject("keyboard", InputSourceType.KEY, InputSource.ActionType.KEY_DOWN, 0)
+        action.value = "F"
+        dispatchKeyDown(adapter, action, state, table)
+        val event = events.single()
+        assertEquals("F", event.key)
+        assertEquals(adapter.getKeyCode("F", 0), event.keyCode)
+        assertTrue(event.source === state)
     }
 
     @Test
-    @Throws(AppiumException::class)
-    fun shouldPassNullKeyCodeAndLocationZeroIfNotDefined() {
+    fun unknownKeyHasStandardLocation() {
         val adapter = DummyW3CActionAdapter()
-        val inputStateTable = InputStateTable()
-        val id = "keyboard"
-        val actionObject = ActionObject(id, InputSourceType.KEY, InputSource.ActionType.KEY_DOWN, 0)
-        actionObject.value = "\uFFFF"
-        val keyInputState = KeyInputState()
-        val keyEvent = dispatchKeyDown(adapter, actionObject, keyInputState, inputStateTable)
-        assertNull(keyEvent!!.code)
-        assertEquals(keyEvent.location, 0)
+        val event = getKeyEvent(adapter, "\uFFFF", KeyInputState())
+        assertEquals(0, event.location)
     }
 
     @Test
@@ -93,8 +95,8 @@ class KeyDispatchTest {
         val actionObject = ActionObject(id, InputSourceType.KEY, InputSource.ActionType.KEY_DOWN, 0)
         actionObject.value = alt
         val keyInputState = KeyInputState()
-        keyInputState.addPressed(NormalizedKeys.ALT)
-        keyInputState.addPressed(NormalizedKeys.CONTROL)
+        keyInputState.pressed.add(KeyIdentity(NormalizedKeys.ALT))
+        keyInputState.pressed.add(KeyIdentity(NormalizedKeys.CONTROL))
         assertTrue(keyInputState.isAlt)
         assertTrue(keyInputState.isCtrl)
         dispatchKeyUp(adapter, actionObject, keyInputState, inputStateTable)
