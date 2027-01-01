@@ -1,5 +1,7 @@
 package io.appium.espressoserver.test.helpers.w3c.adapter
 
+import android.app.Activity
+import android.app.Dialog
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -20,13 +22,17 @@ import io.appium.espressoserver.lib.helpers.w3c.models.Actions
 import io.appium.espressoserver.lib.helpers.w3c.models.Origin
 import io.appium.espressoserver.lib.helpers.w3c.adapter.DummyW3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
+import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.windowRoots
 import java.util.UUID
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class InputLifetimeTest {
@@ -40,6 +46,28 @@ class InputLifetimeTest {
 
     private var rejectMouseUp = false
     private var rejectPenUp = false
+
+    @Test
+    @Config(sdk = [28, 34])
+    fun windowLookupTracksDialogsAlongsideTheActivity() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val activity = controller.get()
+            val root = activity.window.decorView
+            val dialog = Dialog(activity)
+            dialog.show()
+            val popup = requireNotNull(dialog.window).decorView
+            try {
+                val visible = requireNotNull(windowRoots())
+                assertTrue(root in visible)
+                assertTrue(popup in visible)
+            } finally {
+                dialog.dismiss()
+            }
+            val remaining = requireNotNull(windowRoots())
+            assertTrue(root in remaining)
+            assertFalse(popup in remaining)
+        }
+    }
 
     private fun newAdapter() = EspressoW3CActionAdapter(object : UiController {
         override fun injectMotionEvent(event: MotionEvent): Boolean {
