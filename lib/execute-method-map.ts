@@ -139,6 +139,10 @@ export const executeMethodMap = {
     command: 'mobileWaitForUIThread',
   },
 
+  'mobile: type': {
+    command: 'mobileType',
+    params: {required: ['text']},
+  },
   'mobile: pressKey': {
     command: 'mobilePressKey',
     params: {

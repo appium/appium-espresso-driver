@@ -172,6 +172,14 @@ describe('Jetpack Compose', {timeout: E2E_TEST_TIMEOUT}, function () {
     assert.ok(xpath.select1('//*[@text="Hello from Jetpack Compose"]', doc as unknown as Node));
   });
 
+  it('should insert text into a focused Compose field with mobile: type', async function () {
+    const field = await openTextInput();
+    await driver.elementSendKeys(field.elementId, '!');
+    assert.equal(await driver.execute('mobile: type', {text: 'テスト🎯'}), true);
+    assert.equal(await driver.execute('mobile: type', {text: 0}), true);
+    assert.equal(await field.getText(), 'Enter your text here!テスト🎯0');
+  });
+
   it('should append, replace and clear text in a Compose field', async function () {
     const field = await openTextInput();
     assert.strictEqual(await field.getText(), 'Enter your text here');

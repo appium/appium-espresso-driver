@@ -1,67 +1,42 @@
 package io.appium.espressoserver.lib.helpers.w3c.state
 
 import android.view.KeyEvent
-import java.util.*
+import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys
 
-/**
- * Implement 'calculated global key state' in spec 17.2
- */
-fun getGlobalKeyState(keyInputStates: List<KeyInputState>): KeyInputState {
-    var isAlt = false
-    var isShift = false
-    var isCtrl = false
-    var isMeta = false
-    val outputState = KeyInputState()
-    for (keyInputState in keyInputStates) {
-        if (keyInputState.isAlt) {
-            isAlt = true
+fun getGlobalKeyState(keyInputStates: List<KeyInputState>): KeyInputState =
+        KeyInputState().apply {
+            for (source in keyInputStates) {
+                pressed.addAll(source.pressed)
+            }
         }
-        if (keyInputState.isShift) {
-            isShift = true
-        }
-        if (keyInputState.isCtrl) {
-            isCtrl = true
-        }
-        if (keyInputState.isMeta) {
-            isMeta = true
-        }
-        for (key in keyInputState.pressed) {
-            outputState.addPressed(key)
-        }
-    }
-    outputState.isAlt = isAlt
-    outputState.isShift = isShift
-    outputState.isCtrl = isCtrl
-    outputState.isMeta = isMeta
-    return outputState
-}
+
+// Left and right modifiers have the same normalized value, but separate DOWN/UP pairs.
+internal data class KeyIdentity(val value: String, val right: Boolean = false)
 
 // Modifiers required by the character map are independent of held WebDriver modifiers.
-internal data class PhysicalKey(val code: Int, val modifiers: Int, val downTime: Long)
+internal class PhysicalKey(val code: Int, val modifiers: Int, val downTime: Long) {
+    var repeatCount = 0
+}
 
-/**
- * Key input state specified in 17.2 of spec
- *
- * https://www.w3.org/TR/webdriver/#input-source-state
- */
+/** https://www.w3.org/TR/webdriver/#input-source-state */
 class KeyInputState : InputState {
     // A new adapter handles each request. Keep the physical downs with their logical source.
-    internal val androidDowns = mutableMapOf<String?, MutableList<PhysicalKey>>()
-    val pressed: MutableSet<String> = HashSet()
-    var isAlt = false
-    var isShift = false
-    var isCtrl = false
-    var isMeta = false
-    fun isPressed(key: String): Boolean {
-        return pressed.contains(key)
-    }
+    internal val androidDowns = mutableMapOf<KeyIdentity, MutableList<PhysicalKey>>()
+    internal val pressed = mutableSetOf<KeyIdentity>()
+
+    val isAlt get() = isPressed(NormalizedKeys.ALT)
+    val isShift get() = isPressed(NormalizedKeys.SHIFT)
+    val isCtrl get() = isPressed(NormalizedKeys.CONTROL)
+    val isMeta get() = isPressed(NormalizedKeys.META)
+
+    fun isPressed(key: String): Boolean = pressed.any { it.value == key }
 
     fun addPressed(key: String) {
-        pressed.add(key)
+        pressed.add(KeyIdentity(key))
     }
 
     fun removePressed(key: String) {
-        pressed.remove(key)
+        pressed.remove(KeyIdentity(key))
     }
 
     fun logMessage(): String {
@@ -70,17 +45,18 @@ class KeyInputState : InputState {
 
     fun toMetaState(): Int {
         var metaState = 0
-        if (isAlt) {
-            metaState = metaState or KeyEvent.META_ALT_MASK
-        }
-        if (isCtrl) {
-            metaState = metaState or KeyEvent.META_CTRL_MASK
-        }
-        if (isShift) {
-            metaState = metaState or KeyEvent.META_SHIFT_MASK
-        }
-        if (isMeta) {
-            metaState = metaState or KeyEvent.META_META_MASK
+        for ((key, right) in pressed) {
+            metaState = metaState or when (key) {
+                NormalizedKeys.ALT -> KeyEvent.META_ALT_ON or
+                        (if (right) KeyEvent.META_ALT_RIGHT_ON else KeyEvent.META_ALT_LEFT_ON)
+                NormalizedKeys.CONTROL -> KeyEvent.META_CTRL_ON or
+                        (if (right) KeyEvent.META_CTRL_RIGHT_ON else KeyEvent.META_CTRL_LEFT_ON)
+                NormalizedKeys.SHIFT -> KeyEvent.META_SHIFT_ON or
+                        (if (right) KeyEvent.META_SHIFT_RIGHT_ON else KeyEvent.META_SHIFT_LEFT_ON)
+                NormalizedKeys.META -> KeyEvent.META_META_ON or
+                        (if (right) KeyEvent.META_META_RIGHT_ON else KeyEvent.META_META_LEFT_ON)
+                else -> 0
+            }
         }
         return metaState
     }

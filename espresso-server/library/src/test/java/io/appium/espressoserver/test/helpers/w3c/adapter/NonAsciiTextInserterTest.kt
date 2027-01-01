@@ -83,7 +83,7 @@ class NonAsciiTextInserterTest {
     @Test
     fun rejectsModifiedNonAsciiCharacter() {
         val androidKeyEvent = AndroidKeyEvent(AndroidKeyEventTest.MockUiController()) { null }
-        val event = keyEvent("Ж").also { it.isCtrlKey = true }
+        val event = keyEvent("Ж").also { it.metaState = KeyEvent.META_CTRL_ON }
         Assert.assertThrows(InvalidArgumentException::class.java) { androidKeyEvent.keyDown(event) }
     }
 

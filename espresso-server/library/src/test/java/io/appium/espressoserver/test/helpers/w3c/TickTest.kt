@@ -5,6 +5,7 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorCompletionService
 import java.util.concurrent.Executors
 
+import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.helpers.w3c.adapter.DummyW3CActionAdapter
@@ -162,7 +163,7 @@ class TickTest {
     fun `should dispatch a series of pointer move events`() {
         val inputStateTable = InputStateTable()
         val keyInputState = KeyInputState()
-        keyInputState.isShift = true
+        keyInputState.addPressed(NormalizedKeys.SHIFT)
         inputStateTable.addInputState("keyInputs", keyInputState)
         val tick = Tick()
 
