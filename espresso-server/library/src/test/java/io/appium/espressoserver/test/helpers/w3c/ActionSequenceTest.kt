@@ -11,6 +11,7 @@ import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.handlers.exceptions.NotYetImplementedException
 import io.appium.espressoserver.lib.helpers.w3c.adapter.DummyW3CActionAdapter
+import io.appium.espressoserver.lib.helpers.w3c.dispatcher.W3CKeyEvent
 import io.appium.espressoserver.lib.helpers.w3c.models.*
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.ActionType
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.PointerType
@@ -28,7 +29,6 @@ import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.InputSourceTy
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.InputSourceType.POINTER
 import io.appium.espressoserver.test.assets.readAssetFile
 import org.junit.Assert.*
-import org.junit.Ignore
 
 class ActionSequenceTest {
 
@@ -385,30 +385,16 @@ class ActionSequenceTest {
     @Test
     @Throws(IOException::class, AppiumException::class, InterruptedException::class, ExecutionException::class)
     fun shouldDispatchW3CPointerActions() {
-        class AlteredDummyAdapter : DummyW3CActionAdapter() {
-            override// Bump up viewport width so we don't get out of bounds issues
-            val viewportWidth: Long
-                get() = 251
-
-            override val viewportHeight: Long
-                get() = 401
+        val adapter = object : TimedAdapter() {
+            override val viewportWidth = 251L
+            override val viewportHeight = 401L
         }
-
         val inputStateTable = InputStateTable()
-        val multiTouchJson = readAssetFile("multi-touch-actions.json")
-        val actions = Actions::class.java.cast(Gson().fromJson(multiTouchJson, Actions::class.java))
-        val actionSequence = ActionSequence(actions!!, ActiveInputSources(), InputStateTable())
+        val actions = Gson().fromJson(readAssetFile("multi-touch-actions.json"), Actions::class.java)
+        ActionSequence(actions, ActiveInputSources(), inputStateTable).dispatch(adapter, inputStateTable)
 
-        val timeBefore = System.currentTimeMillis()
-        actionSequence.dispatch(AlteredDummyAdapter(), inputStateTable)
-        val elapsedTime = System.currentTimeMillis() - timeBefore
-
-        // Must be greater than 2s because that's the total duration
-        assertTrue(elapsedTime >= 2000)
-
-        // Check that it's under 2.5s though to verify that it's not TOO long
-        assertTrue(elapsedTime < 2500)
-
+        // Each tick takes the duration of its longest action.
+        assertEquals(10L + 1000L + 1000L, adapter.now)
         val finger1State = inputStateTable.getInputState("finger1") as PointerInputState
         val finger2State = inputStateTable.getInputState("finger2") as PointerInputState
 
@@ -419,18 +405,17 @@ class ActionSequenceTest {
     }
 
     @Test
-    @Ignore("The test is unstable in CI env")
-    @Throws(IOException::class, AppiumException::class, InterruptedException::class, ExecutionException::class)
     fun shouldDispatchW3CKeyActions() {
-        val inputStateTable = InputStateTable()
-        val multiTouchJson = readAssetFile("key-actions.json")
-        val actions = Actions::class.java.cast(Gson().fromJson(multiTouchJson, Actions::class.java))
-        val actionSequence = ActionSequence(actions!!, ActiveInputSources(), InputStateTable())
+        val times = mutableListOf<Long>()
+        val adapter = object : TimedAdapter() {
+            override fun keyDown(keyDownEvent: W3CKeyEvent) { times.add(now) }
+            override fun keyUp(keyUpEvent: W3CKeyEvent) { times.add(now) }
+        }
+        val states = InputStateTable()
+        val actions = Gson().fromJson(readAssetFile("key-actions.json"), Actions::class.java)
+        ActionSequence(actions, ActiveInputSources(), states).dispatch(adapter, states)
 
-        val timeBefore = System.currentTimeMillis()
-        actionSequence.dispatch(DummyW3CActionAdapter(), inputStateTable)
-        val elapsedTime = System.currentTimeMillis() - timeBefore
-        assertTrue(elapsedTime >= 500)
-        assertTrue(elapsedTime <= 600)
+        assertEquals(listOf(0L, 500L, 500L, 500L), times)
+        assertTrue(states.cancelList.isEmpty())
     }
 }
