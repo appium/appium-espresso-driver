@@ -307,6 +307,27 @@ class InputLifetimeTest {
     }
 
     @Test
+    fun repeatsKeepTheirCountAndFirstDownTimeWithTouchAndAcrossRequests() {
+        val down = """{"type":"keyDown","value":"a"}"""
+        val up = """{"type":"keyUp","value":"a"}"""
+        val tap = """{"type":"pointer","id":"p","parameters":{"pointerType":"touch"},
+            "actions":[${moveTo(10, 20)}, $DOWN, $UP]}"""
+        fun keyboard(actions: String) = """{"type":"key","id":"k","actions":[$actions]}"""
+
+        perform("${keyboard("$down,$down,$up")},$tap")
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), motion.map { it.action })
+        perform("$tap,${keyboard("$down,$down")}")
+        perform(keyboard(down))
+        release()
+        release()
+
+        assertEquals(listOf(0, 1, 0, 0, 1, 2, 0), keys.map { it.repeatCount })
+        assertEquals(listOf(0, 0, 1, 0, 0, 0, 1), keyActions)
+        assertEquals(1, keys.take(3).map { it.downTime }.distinct().size)
+        assertEquals(1, keys.drop(3).map { it.downTime }.distinct().size)
+    }
+
+    @Test
     fun mappedKeyUpUsesTheCurrentModifiersAcrossRequests() {
         perform("""{"type":"key","id":"k","actions":[
             {"type":"keyDown","value":"\uE008"},{"type":"keyDown","value":"a"}]}""")

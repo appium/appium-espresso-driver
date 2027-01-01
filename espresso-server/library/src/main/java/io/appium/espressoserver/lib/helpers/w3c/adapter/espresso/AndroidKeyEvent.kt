@@ -215,7 +215,10 @@ class AndroidKeyEvent @JvmOverloads constructor(
     }
 
     private fun PhysicalKey.event(action: Int, input: W3CKeyEvent? = null): KeyEvent {
-        val repeat = if (action == KeyEvent.ACTION_DOWN && input?.isRepeat == true) 1 else 0
+        if (action == KeyEvent.ACTION_DOWN && input?.isRepeat == true) {
+            repeatCount++
+        }
+        val repeat = if (action == KeyEvent.ACTION_DOWN) repeatCount else 0
         val meta = modifiers or (input?.metaState ?: 0)
         return KeyEvent(downTime, SystemClock.uptimeMillis(), action, code, repeat, meta,
                 KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0)

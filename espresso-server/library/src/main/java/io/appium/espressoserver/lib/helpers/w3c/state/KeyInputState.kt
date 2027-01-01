@@ -14,7 +14,9 @@ fun getGlobalKeyState(keyInputStates: List<KeyInputState>): KeyInputState =
 internal data class KeyIdentity(val value: String, val right: Boolean = false)
 
 // Modifiers required by the character map are independent of held WebDriver modifiers.
-internal data class PhysicalKey(val code: Int, val modifiers: Int, val downTime: Long)
+internal class PhysicalKey(val code: Int, val modifiers: Int, val downTime: Long) {
+    var repeatCount = 0
+}
 
 /** https://www.w3.org/TR/webdriver/#input-source-state */
 class KeyInputState : InputState {
