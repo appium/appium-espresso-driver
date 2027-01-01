@@ -10,7 +10,7 @@ import org.junit.Test
 class KeyLogRedactionTest {
     @Test
     fun keyEventLogDoesNotContainTypedCharacters() {
-        val event = W3CKeyEvent(KeyInputState()).apply {
+        val event = W3CKeyEvent("keys").apply {
             key = "ж"
         }
         val message = event.logMessage()
@@ -19,7 +19,7 @@ class KeyLogRedactionTest {
 
     @Test
     fun keyEventLogKeepsSpecialKeysApart() {
-        val event = W3CKeyEvent(KeyInputState()).apply { key = "" }
+        val event = W3CKeyEvent("keys").apply { key = "" }
         assertTrue(event.logMessage().contains("key=[special]"))
     }
 

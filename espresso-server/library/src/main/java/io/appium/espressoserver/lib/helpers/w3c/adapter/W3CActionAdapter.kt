@@ -82,7 +82,4 @@ interface W3CActionAdapter {
 
     /** Cancel all held contacts, including pens, without triggering a click. */
     fun cancelPressedTouches()
-
-    /** Lifts the keys that are still down after a failed request. */
-    fun releasePressedKeys()
 }

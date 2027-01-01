@@ -18,12 +18,20 @@ private fun dispatchKeyEvent(dispatcherAdapter: W3CActionAdapter,
                              inputState: KeyInputState,
                              inputStateTable: InputStateTable,
                              down: Boolean) {
-    val keyEvent = getKeyEvent(dispatcherAdapter, actionObject.value!!, inputState)
-    val identity = keyEvent.identity
+    val sourceId = requireNotNull(actionObject.id)
+    val rawKey = requireNotNull(actionObject.value)
+    val keyEvent = getKeyEvent(dispatcherAdapter, rawKey, sourceId)
     if (down) {
-        keyEvent.isRepeat = !inputState.pressed.add(identity)
+        keyEvent.isRepeat = !inputState.pressed.add(keyEvent.identity)
     } else {
-        inputState.pressed.remove(identity)
+        // Prefer the requested side. A lone modifier also answers to its normalized alias.
+        val requested = keyEvent.identity
+        if (!inputState.pressed.remove(requested)) {
+            val other = requested.copy(right = !requested.right)
+            if (!inputState.pressed.remove(other)) return
+            keyEvent.location = if (other.right) 2 else 1
+            keyEvent.keyCode = dispatcherAdapter.getKeyCode(keyEvent.key, keyEvent.location)
+        }
     }
     keyEvent.metaState = inputState.toMetaState()
 
@@ -46,8 +54,14 @@ private fun dispatchKeyEvent(dispatcherAdapter: W3CActionAdapter,
             dispatcherAdapter.keyDown(keyEvent)
         } else {
             // 13: Call implementation specific key-up event
-            dispatcherAdapter.keyUp(keyEvent)
-            inputStateTable.forgetRelease(actionObject)
+            try {
+                dispatcherAdapter.keyUp(keyEvent)
+            } catch (e: Exception) {
+                // Keep the logical key and its queued release until Android accepts the UP.
+                inputState.pressed.add(keyEvent.identity)
+                throw e
+            }
+            inputStateTable.forgetKeyRelease(sourceId, keyEvent.identity)
         }
     } finally {
         dispatcherAdapter.unlockAdapter()
@@ -60,16 +74,18 @@ private fun dispatchKeyEvent(dispatcherAdapter: W3CActionAdapter,
     ))
 }
 
+/** Presses or repeats a key and queues its matching release. */
 fun dispatchKeyDown(adapter: W3CActionAdapter, action: ActionObject,
                     state: KeyInputState, table: InputStateTable) =
         dispatchKeyEvent(adapter, action, state, table, down = true)
 
+/** Releases a held key on this keyboard, ignoring unmatched releases. */
 fun dispatchKeyUp(adapter: W3CActionAdapter, action: ActionObject,
                   state: KeyInputState, table: InputStateTable) =
         dispatchKeyEvent(adapter, action, state, table, down = false)
 
-internal fun getKeyEvent(adapter: W3CActionAdapter, rawKey: String, state: KeyInputState) =
-        W3CKeyEvent(state).apply {
+internal fun getKeyEvent(adapter: W3CActionAdapter, rawKey: String, sourceId: String) =
+        W3CKeyEvent(sourceId).apply {
             key = KeyNormalizer.toNormalizedKey(rawKey)
             location = getLocation(rawKey)
             keyCode = adapter.getKeyCode(key, location)
