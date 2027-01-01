@@ -74,9 +74,7 @@ class AndroidKeyEventTest {
 
         // Dispatch a key event
         val w3CKeyEvent = getKeyEvent(EspressoW3CActionAdapter(mockUiController), "B")
-        w3CKeyEvent.isAltKey = true
-        w3CKeyEvent.isShiftKey = true
-        w3CKeyEvent.isCtrlKey = false
+        w3CKeyEvent.metaState = KeyEvent.META_ALT_ON or KeyEvent.META_SHIFT_ON
         AndroidKeyEvent(mockUiController).keyDown(w3CKeyEvent)
 
         // Check that one was dispatched
@@ -87,7 +85,7 @@ class AndroidKeyEventTest {
         keyEvent.keyCode
         Assert.assertEquals(keyEvent.keyCode.toLong(), KeyEvent.KEYCODE_B.toLong())
         Assert.assertEquals(keyEvent.action.toLong(), KeyEvent.ACTION_DOWN.toLong())
-        Assert.assertEquals(keyEvent.metaState, KeyEvent.META_SHIFT_MASK or KeyEvent.META_ALT_MASK)
+        Assert.assertEquals(KeyEvent.META_SHIFT_ON or KeyEvent.META_ALT_ON, keyEvent.metaState)
     }
 
     @Test
