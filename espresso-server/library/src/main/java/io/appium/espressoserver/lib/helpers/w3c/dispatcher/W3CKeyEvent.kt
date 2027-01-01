@@ -2,9 +2,8 @@ package io.appium.espressoserver.lib.helpers.w3c.dispatcher
 
 import android.view.KeyEvent
 import io.appium.espressoserver.lib.helpers.w3c.state.KeyIdentity
-import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
 
-class W3CKeyEvent(internal val source: KeyInputState) {
+class W3CKeyEvent(internal val sourceId: String) {
     var key: String? = null
     var location = 0
     var keyCode = 0
