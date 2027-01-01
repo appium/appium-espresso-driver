@@ -9,6 +9,7 @@ import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.helpers.AndroidLogger
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.W3CKeyEvent
+import io.appium.espressoserver.lib.helpers.w3c.state.KeyIdentity
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys.ALT
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys.ARROW_DOWN
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys.ARROW_LEFT
@@ -74,7 +75,7 @@ import java.util.*
  * @param location The W3C "key location"
  * @return
  */
-fun keyCodeToEvent(keyValue: String?, @Suppress("UNUSED_PARAMETER") location: Int): Int {
+fun keyCodeToEvent(keyValue: String?, location: Int): Int {
     return when (keyValue) {
         UNIDENTIFIED -> KeyEvent.KEYCODE_UNKNOWN
         // A key without a key code is typed as text, so these two used to type their own names
@@ -119,10 +120,10 @@ fun keyCodeToEvent(keyValue: String?, @Suppress("UNUSED_PARAMETER") location: In
         F11 -> KeyEvent.KEYCODE_F11
         F12 -> KeyEvent.KEYCODE_F12
         ZENKAKU_HANKAKU -> KeyEvent.KEYCODE_ZENKAKU_HANKAKU
-        SHIFT -> KeyEvent.KEYCODE_SHIFT_LEFT
-        CONTROL -> KeyEvent.KEYCODE_CTRL_LEFT
-        ALT -> KeyEvent.KEYCODE_ALT_LEFT
-        META -> KeyEvent.KEYCODE_META_LEFT
+        SHIFT -> if (location == 2) KeyEvent.KEYCODE_SHIFT_RIGHT else KeyEvent.KEYCODE_SHIFT_LEFT
+        CONTROL -> if (location == 2) KeyEvent.KEYCODE_CTRL_RIGHT else KeyEvent.KEYCODE_CTRL_LEFT
+        ALT -> if (location == 2) KeyEvent.KEYCODE_ALT_RIGHT else KeyEvent.KEYCODE_ALT_LEFT
+        META -> if (location == 2) KeyEvent.KEYCODE_META_RIGHT else KeyEvent.KEYCODE_META_LEFT
         PAGEUP -> KeyEvent.KEYCODE_PAGE_UP
         PAGEDOWN -> KeyEvent.KEYCODE_PAGE_DOWN
         END -> KeyEvent.KEYCODE_MOVE_END
@@ -158,101 +159,69 @@ private object ImeSettle {
     }
 }
 
-class AndroidKeyEvent @JvmOverloads constructor(
-        private val uiController: UiController,
-        // Overridable for tests; returns null for chars without key events
-        private val charsToEvents: (CharArray) -> Array<KeyEvent>? =
-                KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)::getEvents
-) {
-    private val keyDownTimes: MutableMap<String?, List<KeyEvent>> = HashMap()
-    private val insertedKeys: MutableSet<String?> = HashSet()
+// Only accepted Android downs survive across requests. Never store the request controller.
+internal class PhysicalKey(val code: Int, val modifiers: Int, val downTime: Long) {
+    var repeatCount = 0
+}
+
+internal data class AndroidKey(val sourceId: String, val identity: KeyIdentity)
+
+class AndroidKeyEvent(private val uiController: UiController) {
+    private val keyMap = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)
+    private var downs = mutableMapOf<AndroidKey, MutableList<PhysicalKey>>()
+
+    internal fun bind(state: AndroidInputState) {
+        downs = state.keys
+    }
+
     private val textInserter by lazy { NonAsciiTextInserter(uiController) }
 
     @Throws(AppiumException::class)
     fun keyDown(w3cKeyEvent: W3CKeyEvent) {
-        keyUpOrDown(w3cKeyEvent, true)
+        val key = AndroidKey(w3cKeyEvent.sourceId, w3cKeyEvent.identity)
+        val held = downs[key]
+        // A repeat uses the original mapping even if the keyboard layout changed.
+        val mapped = if (held == null && w3cKeyEvent.keyCode < 0) {
+            keyMap.getEvents(key.identity.value.toCharArray()) ?: return insertText(w3cKeyEvent)
+        } else null
+
+        ImeSettle.await(uiController, false)
+        val now = SystemClock.uptimeMillis()
+        val physicalKeys = held ?: mapped?.filter { it.action == KeyEvent.ACTION_DOWN }
+                ?.map { PhysicalKey(it.keyCode, it.metaState, now) }
+                ?: listOf(PhysicalKey(w3cKeyEvent.keyCode, 0, now))
+        for (physical in physicalKeys) {
+            inject(physical.event(KeyEvent.ACTION_DOWN, w3cKeyEvent))
+            if (held == null) {
+                // Cleanup must never release the unattempted part of a failed chord.
+                downs.getOrPut(key) { mutableListOf() }.add(physical)
+            }
+        }
+        ImeSettle.mark(false)
     }
 
     @Throws(AppiumException::class)
     fun keyUp(w3cKeyEvent: W3CKeyEvent) {
-        keyUpOrDown(w3cKeyEvent, false)
+        val key = AndroidKey(w3cKeyEvent.sourceId, w3cKeyEvent.identity)
+        // Direct insertion has no physical key to release.
+        val held = downs[key] ?: return
+        ImeSettle.await(uiController, false)
+        while (held.isNotEmpty()) {
+            inject(held.last().event(KeyEvent.ACTION_UP, w3cKeyEvent))
+            held.removeAt(held.lastIndex)
+        }
+        ImeSettle.mark(false)
+        downs.remove(key)
     }
 
-    /**
-     * Translate a string into a sequence of Android Key Events
-     * @param key A key in String form
-     * @param isDown Returns true if this is a key down events
-     * @param isRepeat Returns true if this is a repeat key down
-     * @param metaState The current global meta state of Android key events
-     * @return The events or null if the key has no Android key event representation
-     */
-    private fun convertStringToAndroidKeyEvents(key: String?, isDown: Boolean,
-                                                isRepeat: Boolean, metaState: Int): List<KeyEvent>? {
-        val keyEventsFromChar = charsToEvents(key!!.toCharArray()) ?: return null
-        val now = SystemClock.uptimeMillis()
-        val keyEvents: MutableList<KeyEvent> = ArrayList()
-        var keyEventIndex = 0
-        while (keyEventIndex * 2 < keyEventsFromChar.size) {
-            // getEvents produces UP and DOWN events, so we need to skip over every other event
-            val keyEvent = keyEventsFromChar[keyEventIndex * 2]
-            val downTime = if (isDown) SystemClock.uptimeMillis() else keyDownTimes[key]!![keyEventIndex].downTime
-            keyEvents.add(KeyEvent(
-                    downTime,
-                    if (isDown) downTime else now,
-                    if (isDown) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP,
-                    keyEvent.keyCode,
-                    if (isRepeat) 1 else 0,
-                    metaState or keyEvent.metaState,
-                    KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0
-            ))
-            keyEventIndex++
+    private fun PhysicalKey.event(action: Int, input: W3CKeyEvent): KeyEvent {
+        if (action == KeyEvent.ACTION_DOWN && input.isRepeat) {
+            repeatCount++
         }
-        return keyEvents
-    }
-
-    /**
-     * Dispatch an Android key event
-     * @param w3cKeyEvent Key Event in W3C form (https://www.w3.org/TR/webdriver1/#keyboard-actions)
-     * @param isDown Returns true if it's keyDown, otherwise it's keyUp
-     * @throws AppiumException
-     */
-    @Throws(AppiumException::class)
-    private fun keyUpOrDown(w3cKeyEvent: W3CKeyEvent, isDown: Boolean) {
-        val action = if (isDown) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP
-        val key = w3cKeyEvent.key
-        val keyCode = w3cKeyEvent.keyCode
-
-        // Characters without key codes are typed on keyDown, so their keyUp is a no-op
-        if (!isDown && insertedKeys.remove(key)) {
-            return
-        }
-        // No-op if releasing a key that isn't down
-        if (action == KeyEvent.ACTION_UP && !keyDownTimes.containsKey(key)) {
-            return
-        }
-        val keyEvents: List<KeyEvent>
-        keyEvents = if (keyCode >= 0) {
-
-            // If the keyCode is known, send it now
-            val downTime = if (isDown) SystemClock.uptimeMillis() else keyDownTimes[key]!![0].downTime
-            listOf(KeyEvent(
-                    downTime,
-                    if (isDown) downTime else SystemClock.uptimeMillis(),
-                    action,
-                    keyCode,
-                    if (w3cKeyEvent.isRepeat) 1 else 0,
-                    getMetaState(w3cKeyEvent),
-                    KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0
-            ))
-        } else {
-            // If there's no keyCode, map the characters to Android keys
-            convertStringToAndroidKeyEvents(key, isDown, w3cKeyEvent.isRepeat, getMetaState(w3cKeyEvent))
-                    ?: run {
-                        insertText(w3cKeyEvent)
-                        return
-                    }
-        }
-        injectKeyEvents(isDown, keyEvents, key)
+        val repeat = if (action == KeyEvent.ACTION_DOWN) repeatCount else 0
+        val meta = modifiers or input.metaState
+        return KeyEvent(downTime, SystemClock.uptimeMillis(), action, code, repeat, meta,
+                KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0)
     }
 
     @Throws(AppiumException::class)
@@ -265,82 +234,17 @@ class AndroidKeyEvent @JvmOverloads constructor(
         ImeSettle.await(uiController, true)
         textInserter.insert(w3cKeyEvent.key ?: "")
         ImeSettle.mark(true)
-        insertedKeys.add(w3cKeyEvent.key)
     }
 
-    /**
-     * Release the keys injected as pressed by this instance, e.g. after a failed request,
-     * because the next request starts with no knowledge of them.
-     */
-    fun releasePressedKeys() {
-        val pressed = keyDownTimes.values.toList()
-        keyDownTimes.clear()
-        for (keyEvents in pressed) {
-            for (down in keyEvents) {
-                val up = KeyEvent(down.downTime, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, down.keyCode,
-                        0, down.metaState, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0)
-                try {
-                    uiController.injectKeyEvent(up)
-                } catch (e: InjectEventSecurityException) {
-                    AndroidLogger.info("Could not release the key ${down.keyCode}: ${e.message}")
-                }
-            }
-        }
-    }
-
-    /**
-     * Get the Android key meta state from a W3C key event
-     * @param keyEvent W3C key event
-     * @return
-     */
-    private fun getMetaState(keyEvent: W3CKeyEvent): Int {
-        var metaState = 0
-        if (keyEvent.isAltKey) {
-            metaState = metaState or KeyEvent.META_ALT_MASK
-        }
-        if (keyEvent.isCtrlKey) {
-            metaState = metaState or KeyEvent.META_CTRL_MASK
-        }
-        if (keyEvent.isShiftKey) {
-            metaState = metaState or KeyEvent.META_SHIFT_MASK
-        }
-        return metaState
-    }
-
-    /**
-     * Inject a key event into UiController
-     * @param isDown Is it a key down event?
-     * @param keyEvents A list of the Android Key Events to inject
-     * @param key The key to inject in string form (for logging purposes)
-     * @throws AppiumException
-     */
-    @Throws(AppiumException::class)
-    private fun injectKeyEvents(isDown: Boolean, keyEvents: List<KeyEvent>, key: String?) {
-        // If it's a keydown event, record that this key went down. If it's keyup, remove pre-existing
-        // record of this key going down
-        if (isDown) {
-            keyDownTimes[key] = keyEvents
-        } else {
-            keyDownTimes.remove(key)
-        }
-
-        ImeSettle.await(uiController, false)
-
-        // Inject all of the key events, in order
-        for (androidKeyEvent in keyEvents) {
-            // Printing keys are not logged since they may be sensitive
-            val keyName = if (androidKeyEvent.isPrintingKey) "printing key" else KeyEvent.keyCodeToString(androidKeyEvent.keyCode)
-            AndroidLogger.info("Calling key event: action=${androidKeyEvent.action} key=[$keyName]")
-            var isSuccess: Boolean
-            isSuccess = try {
-                uiController.injectKeyEvent(androidKeyEvent)
-            } catch (e: InjectEventSecurityException) {
-                throw AppiumException(e.cause.toString())
-            }
-            if (!isSuccess) {
+    private fun inject(event: KeyEvent) {
+        val keyName = if (event.isPrintingKey) "printing key" else KeyEvent.keyCodeToString(event.keyCode)
+        AndroidLogger.info("Calling key event: action=${event.action} key=[$keyName]")
+        try {
+            if (!uiController.injectKeyEvent(event)) {
                 throw AppiumException("Could not inject key event: key=[$keyName]")
             }
+        } catch (e: InjectEventSecurityException) {
+            throw AppiumException("Could not inject key event: key=[$keyName]")
         }
-        ImeSettle.mark(false)
     }
 }

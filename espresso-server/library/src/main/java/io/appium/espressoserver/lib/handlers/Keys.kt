@@ -67,11 +67,7 @@ class Keys : RequestHandler<TextValueParams, Unit> {
                         .withAdapter(EspressoW3CActionAdapter(uiController))
                         .build()
 
-                try {
-                    actions.perform(params.sessionId!!)
-                } finally {
-                    actions.undo(params.sessionId!!)
-                }
+                actions.performIsolatedKeys()
 
                 return null
             }

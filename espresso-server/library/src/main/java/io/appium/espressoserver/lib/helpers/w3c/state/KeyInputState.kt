@@ -1,63 +1,29 @@
 package io.appium.espressoserver.lib.helpers.w3c.state
 
 import android.view.KeyEvent
-import java.util.*
+import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys
 
-/**
- * Implement 'calculated global key state' in spec 17.2
- */
-fun getGlobalKeyState(keyInputStates: List<KeyInputState>): KeyInputState {
-    var isAlt = false
-    var isShift = false
-    var isCtrl = false
-    var isMeta = false
-    val outputState = KeyInputState()
-    for (keyInputState in keyInputStates) {
-        if (keyInputState.isAlt) {
-            isAlt = true
+/** Combines the pressed keys of all keyboards for pointer and wheel events. */
+fun getGlobalKeyState(keyInputStates: List<KeyInputState>): KeyInputState =
+        KeyInputState().apply {
+            for (source in keyInputStates) {
+                pressed.addAll(source.pressed)
+            }
         }
-        if (keyInputState.isShift) {
-            isShift = true
-        }
-        if (keyInputState.isCtrl) {
-            isCtrl = true
-        }
-        if (keyInputState.isMeta) {
-            isMeta = true
-        }
-        for (key in keyInputState.pressed) {
-            outputState.addPressed(key)
-        }
-    }
-    outputState.isAlt = isAlt
-    outputState.isShift = isShift
-    outputState.isCtrl = isCtrl
-    outputState.isMeta = isMeta
-    return outputState
-}
 
-/**
- * Key input state specified in 17.2 of spec
- *
- * https://www.w3.org/TR/webdriver/#input-source-state
- */
+// Left and right modifiers have the same normalized value, but separate DOWN/UP pairs.
+internal data class KeyIdentity(val value: String, val right: Boolean = false)
+
+/** Tracks the [pressed keys](https://www.w3.org/TR/webdriver/#input-source-state) of one keyboard source. */
 class KeyInputState : InputState {
-    val pressed: MutableSet<String> = HashSet()
-    var isAlt = false
-    var isShift = false
-    var isCtrl = false
-    var isMeta = false
-    fun isPressed(key: String): Boolean {
-        return pressed.contains(key)
-    }
+    internal val pressed = mutableSetOf<KeyIdentity>()
 
-    fun addPressed(key: String) {
-        pressed.add(key)
-    }
+    val isAlt get() = isPressed(NormalizedKeys.ALT)
+    val isShift get() = isPressed(NormalizedKeys.SHIFT)
+    val isCtrl get() = isPressed(NormalizedKeys.CONTROL)
+    val isMeta get() = isPressed(NormalizedKeys.META)
 
-    fun removePressed(key: String) {
-        pressed.remove(key)
-    }
+    fun isPressed(key: String): Boolean = pressed.any { it.value == key }
 
     fun logMessage(): String {
         return "alt=[$isAlt] shift=[$isShift] ctrl=[$isCtrl] meta=[$isMeta] pressedCount=[${pressed.size}]"
@@ -65,17 +31,18 @@ class KeyInputState : InputState {
 
     fun toMetaState(): Int {
         var metaState = 0
-        if (isAlt) {
-            metaState = metaState or KeyEvent.META_ALT_MASK
-        }
-        if (isCtrl) {
-            metaState = metaState or KeyEvent.META_CTRL_MASK
-        }
-        if (isShift) {
-            metaState = metaState or KeyEvent.META_SHIFT_MASK
-        }
-        if (isMeta) {
-            metaState = metaState or KeyEvent.META_META_MASK
+        for ((key, right) in pressed) {
+            metaState = metaState or when (key) {
+                NormalizedKeys.ALT -> KeyEvent.META_ALT_ON or
+                        (if (right) KeyEvent.META_ALT_RIGHT_ON else KeyEvent.META_ALT_LEFT_ON)
+                NormalizedKeys.CONTROL -> KeyEvent.META_CTRL_ON or
+                        (if (right) KeyEvent.META_CTRL_RIGHT_ON else KeyEvent.META_CTRL_LEFT_ON)
+                NormalizedKeys.SHIFT -> KeyEvent.META_SHIFT_ON or
+                        (if (right) KeyEvent.META_SHIFT_RIGHT_ON else KeyEvent.META_SHIFT_LEFT_ON)
+                NormalizedKeys.META -> KeyEvent.META_META_ON or
+                        (if (right) KeyEvent.META_META_RIGHT_ON else KeyEvent.META_META_LEFT_ON)
+                else -> 0
+            }
         }
         return metaState
     }

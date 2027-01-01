@@ -1,5 +1,6 @@
 package io.appium.espressoserver.test.helpers.w3c.adapter
 
+import org.robolectric.annotation.Config
 import android.text.InputFilter
 import android.view.KeyEvent
 import android.text.Selection
@@ -15,11 +16,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
+@Config(shadows = [TestKeyMap::class])
 class NonAsciiTextInserterTest {
     private fun editable(text: String, start: Int = -1, end: Int = start) =
             SpannableStringBuilder(text).also { if (start >= 0) Selection.setSelection(it, start, end) }
 
-    private fun keyEvent(value: String) = W3CKeyEvent().also { it.key = value; it.keyCode = -1 }
+    private fun keyEvent(value: String) = W3CKeyEvent("keys").also { it.key = value; it.keyCode = -1 }
 
     @Test
     fun typeableCodePoints() {
@@ -76,34 +78,34 @@ class NonAsciiTextInserterTest {
 
     @Test
     fun rejectsUnknownSpecialKey() {
-        val androidKeyEvent = AndroidKeyEvent(AndroidKeyEventTest.MockUiController()) { null }
+        val androidKeyEvent = AndroidKeyEvent(AndroidKeyEventTest.MockUiController())
         Assert.assertThrows(InvalidArgumentException::class.java) { androidKeyEvent.keyDown(keyEvent("")) }
     }
 
     @Test
     fun rejectsModifiedNonAsciiCharacter() {
-        val androidKeyEvent = AndroidKeyEvent(AndroidKeyEventTest.MockUiController()) { null }
-        val event = keyEvent("Ж").also { it.isCtrlKey = true }
+        val androidKeyEvent = AndroidKeyEvent(AndroidKeyEventTest.MockUiController())
+        val event = keyEvent("Ж").also { it.metaState = KeyEvent.META_CTRL_ON }
         Assert.assertThrows(InvalidArgumentException::class.java) { androidKeyEvent.keyDown(event) }
     }
 
     @Test
     fun keyUpOfNeverTypedNonAsciiIsNoop() {
-        AndroidKeyEvent(AndroidKeyEventTest.MockUiController()) { null }.keyUp(keyEvent("Ж"))
+        AndroidKeyEvent(AndroidKeyEventTest.MockUiController()).keyUp(keyEvent("Ж"))
     }
 
     @Test
     fun releasesPressedKeys() {
         val uiController = AndroidKeyEventTest.MockUiController()
-        val androidKeyEvent = AndroidKeyEvent(uiController) { null }
-        val shift = W3CKeyEvent().also { it.key = "\uE008"; it.keyCode = KeyEvent.KEYCODE_SHIFT_LEFT }
+        val androidKeyEvent = AndroidKeyEvent(uiController)
+        val shift = W3CKeyEvent("keys").also { it.key = "\uE008"; it.keyCode = KeyEvent.KEYCODE_SHIFT_LEFT }
         androidKeyEvent.keyDown(shift)
-        androidKeyEvent.releasePressedKeys()
+        androidKeyEvent.keyUp(shift)
         val last = uiController.keyEvents.last()
         Assert.assertEquals(KeyEvent.ACTION_UP, last.action)
         Assert.assertEquals(KeyEvent.KEYCODE_SHIFT_LEFT, last.keyCode)
         val count = uiController.keyEvents.size
-        androidKeyEvent.releasePressedKeys()
+        androidKeyEvent.keyUp(shift)
         Assert.assertEquals(count, uiController.keyEvents.size)
     }
 }

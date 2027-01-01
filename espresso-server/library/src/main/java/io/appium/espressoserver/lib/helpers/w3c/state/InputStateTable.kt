@@ -2,6 +2,8 @@ package io.appium.espressoserver.lib.helpers.w3c.state
 
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.helpers.w3c.adapter.W3CActionAdapter
+import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.KeyNormalizer
+import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.getLocation
 import io.appium.espressoserver.lib.helpers.w3c.models.ActionObject
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.InputSourceType
 import io.appium.espressoserver.lib.helpers.w3c.models.isTouch
@@ -20,6 +22,7 @@ class InputStateTable {
 
     internal fun removeInputState(id: String) {
         stateTable.remove(id)
+        cancelList.removeAll { it.id == id }
     }
 
     fun addInputState(id: String, inputState: InputState) {
@@ -31,21 +34,22 @@ class InputStateTable {
     }
 
     fun getOrCreateInputState(sourceId: String, actionObject: ActionObject): InputState? {
-        if (!hasInputState(sourceId)) {
-            val newInputState: InputState? = when (actionObject.type) {
-                InputSourceType.KEY -> KeyInputState()
-                InputSourceType.POINTER -> PointerInputState(actionObject.pointer)
-                else -> null
-            }
-            newInputState?.let {
-                addInputState(sourceId, it)
-            }
+        getInputState(sourceId)?.let { return it }
+        val state = when (actionObject.type) {
+            InputSourceType.KEY -> KeyInputState()
+            InputSourceType.POINTER -> PointerInputState(actionObject.pointer)
+            else -> return null
         }
-        return stateTable[sourceId]
+        addInputState(sourceId, state)
+        return state
     }
 
-    fun hasInputState(id: String): Boolean {
-        return stateTable.containsKey(id)
+    internal fun forgetKeyRelease(sourceId: String, key: KeyIdentity) {
+        cancelList.removeAll { action ->
+            if (action.id != sourceId || action.type != InputSourceType.KEY) return@removeAll false
+            val raw = requireNotNull(action.value)
+            KeyNormalizer.toNormalizedKey(raw) == key.value && (getLocation(raw) == 2) == key.right
+        }
     }
 
     internal fun forgetRelease(action: ActionObject) {
@@ -104,8 +108,9 @@ class InputStateTable {
             // Complete each release independently, including queued contacts that might fail.
             attempt { adapter.sychronousTickActionsComplete() }
         }
-        cancelList.clear()
+        // Successful releases remove themselves. Only failed key releases need a retry.
         failure?.let {
+            clearPressedPointers()
             attempt { adapter.cancelPressedTouches() }
             throw it
         }

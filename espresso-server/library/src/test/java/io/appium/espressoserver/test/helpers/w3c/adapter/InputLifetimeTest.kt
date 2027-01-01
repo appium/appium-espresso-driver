@@ -1,9 +1,12 @@
 package io.appium.espressoserver.test.helpers.w3c.adapter
 
+import android.app.Activity
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.widget.EditText
 import androidx.test.espresso.UiController
 import com.google.gson.Gson
+import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.handlers.exceptions.MoveTargetOutOfBoundsException
 import io.appium.espressoserver.lib.handlers.exceptions.NoSuchElementException
@@ -13,9 +16,12 @@ import io.appium.espressoserver.lib.helpers.w3c.models.Origin
 import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class InputLifetimeTest {
@@ -24,6 +30,7 @@ class InputLifetimeTest {
     private val keyActions get() = keys.map { it.action }
     private val motion = mutableListOf<MotionEvent>()
     private val events = mutableListOf<String>()
+    private var rejectUp = false
     private val sessionId = UUID.randomUUID().toString()
 
     private fun newAdapter() = EspressoW3CActionAdapter(object : UiController {
@@ -40,7 +47,7 @@ class InputLifetimeTest {
         override fun injectMotionEventSequence(events: Iterable<MotionEvent>) = false
         override fun injectKeyEvent(event: KeyEvent): Boolean {
             keys.add(KeyEvent(event))
-            return true
+            return !rejectUp || event.action != KeyEvent.ACTION_UP
         }
         override fun injectString(str: String) = false
         override fun loopMainThreadUntilIdle() {}
@@ -61,6 +68,55 @@ class InputLifetimeTest {
     }
 
     private fun release() = Actions.ActionsBuilder().withAdapter(newAdapter()).build().release(sessionId)
+
+    private fun sendKey(type: String, value: String, id: String = "k") =
+        perform("""{"type":"key","id":"$id","actions":[{"type":"$type","value":"$value"}]}""")
+
+    @Test
+    fun oppositeModifierReleasesTheOnlyHeldSide() {
+        for ((left, right) in listOf("\uE008" to "\uE050", "\uE009" to "\uE051",
+                "\uE00A" to "\uE052", "\uE03D" to "\uE053")) {
+            for ((down, up) in listOf(left to right, right to left)) {
+                keys.clear()
+                sendKey("keyDown", down)
+                sendKey("keyUp", up)
+                release()
+                assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), keyActions)
+                assertEquals(keys.first().keyCode, keys.last().keyCode)
+                assertEquals(0, keys.last().metaState)
+            }
+        }
+    }
+
+    @Test
+    fun exactSideAndKeyboardTakePrecedenceOverModifierFallback() {
+        sendKey("keyDown", "\uE008")
+        sendKey("keyDown", "\uE050")
+        sendKey("keyDown", "\uE008", "other")
+        sendKey("keyUp", "\uE050")
+        assertEquals(KeyEvent.KEYCODE_SHIFT_RIGHT, keys.last().keyCode)
+        assertTrue(keys.last().isShiftPressed)
+        sendKey("keyUp", "\uE050")
+        assertEquals(0, keys.last().metaState)
+        release()
+        assertEquals(listOf(KeyEvent.KEYCODE_SHIFT_RIGHT, KeyEvent.KEYCODE_SHIFT_LEFT,
+                KeyEvent.KEYCODE_SHIFT_LEFT), keys.drop(3).map { it.keyCode })
+    }
+
+    @Test
+    fun failedCleanupAndReleaseRetainOnlyRejectedUpsAcrossRequests() {
+        sendKey("keyDown", "\uE008")
+        rejectUp = true
+        assertThrows(AppiumException::class.java) { sendKey("keyUp", "\uE050") }
+        assertThrows(AppiumException::class.java) { release() }
+        rejectUp = false
+        release()
+        release()
+        // Explicit UP, error cleanup, first DELETE and successful retry each try once.
+        assertEquals(listOf(0, 1, 1, 1, 1), keyActions)
+        assertTrue(keys.all { it.downTime == keys.first().downTime && it.keyCode == KeyEvent.KEYCODE_SHIFT_LEFT })
+        perform("""{"type":"none","id":"k","actions":[$PAUSE]}""")
+    }
 
     private fun pen(actions: String) =
         perform("""{"type":"pointer","id":"pen","parameters":{"pointerType":"pen"},"actions":[$actions]}""")
@@ -110,12 +166,79 @@ class InputLifetimeTest {
     }
 
     @Test
+    fun keyReleaseAcrossRequests() {
+        perform("""{"type":"key","id":"k","actions":[{"type":"keyDown","value":"z"}]}""")
+        release()
+        assertEquals(listOf(0, 1), keyActions)
+    }
+
+    @Test
+    fun keyUpAcrossRequests() {
+        perform("""{"type":"key","id":"k","actions":[{"type":"keyDown","value":"z"}]}""")
+        perform("""{"type":"key","id":"k","actions":[{"type":"keyUp","value":"z"}]}""")
+        assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), keyActions)
+        assertEquals(keys.first().keyCode, keys.last().keyCode)
+        assertEquals(keys.first().downTime, keys.last().downTime)
+    }
+
+    @Test
+    fun releasingOneKeyboardDoesNotReleaseAnotherHoldingTheSameKey() {
+        perform("""{"type":"key","id":"a","actions":[{"type":"keyDown","value":"z"}]}""")
+        perform("""{"type":"key","id":"b","actions":[{"type":"keyDown","value":"z"}]}""")
+        perform("""{"type":"key","id":"a","actions":[{"type":"keyUp","value":"z"}]}""")
+        assertEquals(listOf(0, 0, 1), keyActions)
+        release()
+        release()
+        assertEquals(listOf(0, 0, 1, 1), keyActions)
+    }
+
+    @Test
+    @Config(shadows = [TestKeyMap::class])
+    fun discardedTextSourceDoesNotBlockReleaseOfEarlierInputState() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val editor = EditText(activity)
+        activity.setContentView(editor)
+        editor.requestFocus()
+        sendKey("keyDown", "a", "held")
+        request("existing" to moveTo(10, 20))
+
+        val invalidMove = moveTo(-1, 20)
+        assertThrows(MoveTargetOutOfBoundsException::class.java) {
+            perform("""{"type":"key","id":"text","actions":[{"type":"keyDown","value":"\u0436"}]},
+                {"type":"pointer","id":"bad","actions":[$PAUSE, $invalidMove]}""")
+        }
+        assertEquals("\u0436", editor.text.toString())
+
+        release()
+        release()
+        assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), keyActions)
+        // Release Actions must free the previous pointer ID for another source type.
+        sendKey("keyDown", "a", "existing")
+        sendKey("keyUp", "a", "existing")
+    }
+
+    @Test
     fun rejectedSourceDoesNotReserveId() {
         assertThrows(InvalidArgumentException::class.java) {
             request("first" to PAUSE, "bad" to """{"type":"pointerDown","button":-1}""")
         }
         perform("""{"type":"key","id":"first","actions":[$PAUSE]}""")
         perform("""{"type":"key","id":"bad","actions":[$PAUSE]}""")
+    }
+
+    @Test
+    fun legacyKeysDoNotReleaseAnExistingKeyboard() {
+        perform("""{"type":"key","id":"keyboard","actions":[{"type":"keyDown","value":"x"}]}""")
+        val actions = Gson().fromJson("""
+            {"actions":[{"type":"key","id":"keyboard","actions":[
+                {"type":"keyDown","value":"z"},{"type":"keyUp","value":"z"}
+            ]}]}
+        """, Actions::class.java)
+        actions.adapter = newAdapter()
+        actions.performIsolatedKeys()
+        assertEquals(listOf(0, 0, 1), keyActions)
+        release()
+        assertEquals(listOf(0, 0, 1, 1), keyActions)
     }
 
     @Test
@@ -232,6 +355,18 @@ class InputLifetimeTest {
     }
 
     @Test
+    fun sessionTeardownCancelsContactsAndReleasesKeysUsingAFreshController() {
+        request("a" to "${moveTo(10, 20)}, $DOWN")
+        perform("""{"type":"key","id":"k","actions":[{"type":"keyDown","value":"z"}]}""")
+        val table = io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
+        table.endSession(sessionId) { newAdapter() }
+        table.endSession(sessionId) { error("Session should already be gone") }
+        assertEquals("ACTION_CANCEL 0@10,20", events.last())
+        assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), keyActions)
+        perform("""{"type":"key","id":"a","actions":[$PAUSE]}""")
+    }
+
+    @Test
     fun shiftBetweenContactsOnlyAffectsTheSecondDown() {
         perform("""{"type":"pointer","id":"a","parameters":{"pointerType":"touch"},"actions":[$DOWN]},
             {"type":"key","id":"k","actions":[{"type":"keyDown","value":"\uE008"}]},
@@ -239,6 +374,124 @@ class InputLifetimeTest {
         assertEquals(listOf(0, 1), keysSeenByMotion)
         assertEquals(listOf(false, true), motion.map { it.metaState and KeyEvent.META_SHIFT_ON != 0 })
         release()
+    }
+
+    @Test
+    fun releaseLiftsTheFingerBeforeTheEarlierShiftKey() {
+        perform("""{"type":"key","id":"k","actions":[{"type":"keyDown","value":"\uE008"}]}""")
+        request("a" to DOWN)
+        release()
+        assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), keyActions)
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), motion.map { it.action })
+        assertEquals(listOf(1, 1), keysSeenByMotion)
+    }
+
+    @Test
+    fun repeatsKeepTheirCountAndFirstDownTimeWithTouchAndAcrossRequests() {
+        val down = """{"type":"keyDown","value":"a"}"""
+        val up = """{"type":"keyUp","value":"a"}"""
+        val tap = """{"type":"pointer","id":"p","parameters":{"pointerType":"touch"},
+            "actions":[${moveTo(10, 20)}, $DOWN, $UP]}"""
+        fun keyboard(actions: String) = """{"type":"key","id":"k","actions":[$actions]}"""
+
+        perform("${keyboard("$down,$down,$up")},$tap")
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), motion.map { it.action })
+        perform("$tap,${keyboard("$down,$down")}")
+        perform(keyboard(down))
+        release()
+        release()
+
+        assertEquals(listOf(0, 1, 0, 0, 1, 2, 0), keys.map { it.repeatCount })
+        assertEquals(listOf(0, 0, 1, 0, 0, 0, 1), keyActions)
+        assertEquals(1, keys.take(3).map { it.downTime }.distinct().size)
+        assertEquals(1, keys.drop(3).map { it.downTime }.distinct().size)
+    }
+
+    @Test
+    fun mappedKeyUpUsesTheCurrentModifiersAcrossRequests() {
+        perform("""{"type":"key","id":"k","actions":[
+            {"type":"keyDown","value":"\uE008"},{"type":"keyDown","value":"a"}]}""")
+        perform("""{"type":"key","id":"k","actions":[
+            {"type":"keyUp","value":"\uE008"},{"type":"keyUp","value":"a"},
+            {"type":"keyDown","value":"a"},{"type":"keyDown","value":"\uE008"},
+            {"type":"keyUp","value":"a"},{"type":"keyUp","value":"\uE008"}]}""")
+        val letters = keys.filter { it.keyCode == KeyEvent.KEYCODE_A }
+        assertEquals(listOf(true, false, false, true), letters.map { it.isShiftPressed })
+    }
+
+    @Test
+    fun rightMetaIsAppliedToArrowKeysAndReleasedOnTheRight() {
+        perform("""{"type":"key","id":"k","actions":[{"type":"keyDown","value":"\uE053"},
+            {"type":"keyDown","value":"\uE012"},{"type":"keyUp","value":"\uE012"}]}""")
+        release()
+        assertEquals(listOf(KeyEvent.KEYCODE_META_RIGHT, KeyEvent.KEYCODE_DPAD_LEFT,
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_META_RIGHT), keys.map { it.keyCode })
+        assertEquals(listOf(true, true, true, false), keys.map { it.isMetaPressed })
+        assertTrue(keys[1].hasModifiers(KeyEvent.META_META_RIGHT_ON))
+        assertTrue(keys[2].hasModifiers(KeyEvent.META_META_RIGHT_ON))
+    }
+
+    @Test
+    fun leftShiftDoesNotRepeatOrReleaseRightShift() {
+        perform("""{"type":"key","id":"k","actions":[{"type":"keyDown","value":"\uE050"}]}""")
+        perform("""{"type":"key","id":"k","actions":[
+            {"type":"keyDown","value":"\uE008"},{"type":"keyDown","value":"\uE008"},
+            {"type":"keyUp","value":"\uE008"},{"type":"keyDown","value":"\uE012"}]}""")
+        release()
+        val left = KeyEvent.KEYCODE_SHIFT_LEFT
+        val right = KeyEvent.KEYCODE_SHIFT_RIGHT
+        val arrow = KeyEvent.KEYCODE_DPAD_LEFT
+        assertEquals(listOf(right, left, left, left, arrow, arrow, right), keys.map { it.keyCode })
+        assertEquals(listOf(0, 0, 1, 0, 0, 0, 0), keys.map { it.repeatCount })
+        val rightOnly = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_RIGHT_ON
+        val both = rightOnly or KeyEvent.META_SHIFT_LEFT_ON
+        assertEquals(listOf(rightOnly, both, both, rightOnly, rightOnly, rightOnly, 0), keys.map { it.metaState })
+    }
+
+    @Test
+    fun oppositeSideUpClearsTheModifierBeforeTheNextKey() {
+        perform("""{"type":"key","id":"k","actions":[
+            {"type":"keyDown","value":"\uE009"},{"type":"keyUp","value":"\uE051"},
+            {"type":"keyDown","value":"\uE012"}]}""")
+        release()
+        assertEquals(listOf(KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_LEFT,
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_LEFT), keys.map { it.keyCode })
+        assertEquals(0, keys[2].metaState)
+    }
+
+    @Test
+    fun numpadAndDigitStillReleaseTheSameNormalizedKey() {
+        perform("""{"type":"key","id":"k","actions":[
+            {"type":"keyDown","value":"\uE01B"},{"type":"keyUp","value":"1"}]}""")
+        assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), keyActions)
+        release()
+        assertEquals(2, keys.size)
+    }
+
+    @Test
+    fun releaseLiftsBothSidesInReverseOrder() {
+        perform("""{"type":"key","id":"k","actions":[
+            {"type":"keyDown","value":"\uE009"},{"type":"keyDown","value":"\uE051"}]}""")
+        release()
+        release()
+        val left = KeyEvent.KEYCODE_CTRL_LEFT
+        val right = KeyEvent.KEYCODE_CTRL_RIGHT
+        assertEquals(listOf(left, right, right, left), keys.map { it.keyCode })
+        assertEquals(listOf(0, 0, 1, 1), keyActions)
+        assertTrue(keys[2].hasModifiers(KeyEvent.META_CTRL_LEFT_ON))
+        assertEquals(0, keys.last().metaState)
+    }
+
+    @Test
+    fun motionCombinesOnlyTheHeldSidesAcrossKeyboards() {
+        perform("""{"type":"key","id":"a","actions":[{"type":"keyDown","value":"\uE00A"}]},
+            {"type":"key","id":"b","actions":[{"type":"keyDown","value":"\uE052"}]}""")
+        request("finger" to DOWN)
+        perform("""{"type":"key","id":"b","actions":[{"type":"keyUp","value":"\uE052"}]}""")
+        request("finger" to UP)
+        release()
+        val left = KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
+        assertEquals(listOf(left or KeyEvent.META_ALT_RIGHT_ON, left), motion.map { it.metaState })
     }
 
     private fun moveTo(x: Int, y: Int) = """{"type": "pointerMove", "duration": 0, "x": $x, "y": $y}"""

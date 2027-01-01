@@ -1,10 +1,13 @@
 package io.appium.espressoserver.test.helpers.w3c
 
+import org.junit.Assert.assertNull
+import io.appium.espressoserver.lib.helpers.w3c.state.KeyIdentity
 import org.junit.Test
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorCompletionService
 import java.util.concurrent.Executors
 
+import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.helpers.w3c.adapter.DummyW3CActionAdapter
@@ -81,7 +84,7 @@ class TickTest {
         actionObject.subType = KEY_DOWN
         actionObject.value = "F"
         tick.addAction(actionObject)
-        assertFalse(inputStateTable.hasInputState(sourceId))
+        assertNull(inputStateTable.getInputState(sourceId))
         tick.dispatchAll(DummyW3CActionAdapter(), inputStateTable, tick.calculateTickDuration())
         assertTrue(inputStateTable.getInputState(sourceId) is KeyInputState)
     }
@@ -96,7 +99,7 @@ class TickTest {
         actionObject.subType = POINTER_DOWN
         actionObject.button = 0
         tick.addAction(actionObject)
-        assertFalse(inputStateTable.hasInputState(sourceId))
+        assertNull(inputStateTable.getInputState(sourceId))
         tick.dispatchAll(DummyW3CActionAdapter(), inputStateTable, tick.calculateTickDuration())
         assertTrue(inputStateTable.getInputState(sourceId) is PointerInputState)
     }
@@ -109,9 +112,9 @@ class TickTest {
         val sourceId = "something3"
         val actionObject = ActionObject(sourceId, NONE, null, 0)
         tick.addAction(actionObject)
-        assertFalse(inputStateTable.hasInputState(sourceId))
+        assertNull(inputStateTable.getInputState(sourceId))
         tick.dispatchAll(DummyW3CActionAdapter(), inputStateTable, tick.calculateTickDuration())
-        assertFalse(inputStateTable.hasInputState(sourceId))
+        assertNull(inputStateTable.getInputState(sourceId))
     }
 
     @Test
@@ -121,7 +124,7 @@ class TickTest {
         val tick = Tick()
         val sourceId = "something4"
         var keyInputState = KeyInputState()
-        keyInputState.addPressed("g")
+        keyInputState.pressed.add(KeyIdentity("g"))
         inputStateTable.addInputState(sourceId, keyInputState)
         val actionObjectOne = ActionObject(sourceId, KEY, null, 0)
         actionObjectOne.subType = KEY_DOWN
@@ -162,7 +165,7 @@ class TickTest {
     fun `should dispatch a series of pointer move events`() {
         val inputStateTable = InputStateTable()
         val keyInputState = KeyInputState()
-        keyInputState.isShift = true
+        keyInputState.pressed.add(KeyIdentity(NormalizedKeys.SHIFT))
         inputStateTable.addInputState("keyInputs", keyInputState)
         val tick = Tick()
 
