@@ -15,11 +15,16 @@ class MultiTouchState {
     private var globalKeyInputState: KeyInputState? = null
     private var downEvent: MotionEvent? = null
 
+    fun hasChangedProperties(sourceId: String, properties: TouchProperties): Boolean {
+        val touch = touchStates[sourceId] ?: return false
+        return touch in pressedTouches && touch.properties != properties
+    }
+
     fun dispatch(uiController: UiController, actionType: Int,
                  sourceId: String,
                  x: Long, y: Long,
                  globalKeyInputState: KeyInputState?,
-                 properties: TouchProperties = TouchProperties()) {
+                 properties: TouchProperties) {
         val touchState = touchStates.getOrPut(sourceId) { TouchState() }
         touchState.properties = properties
         touchState.x = x

@@ -224,6 +224,45 @@ class InputLifetimeTest {
     }
 
     @Test
+    fun stationaryMovesOnlySendChangedContactProperties() {
+        val down = """{"type":"pointerDown","button":0,"pressure":0.2}"""
+        val pressure = """{"type":"pointerMove","origin":"pointer","x":0,"y":0,"pressure":0.9}"""
+        val axes = """{"type":"pointerMove","x":10,"y":20,"duration":40,"pressure":0.9,"width":8,"height":4}"""
+        request("a" to "${moveTo(10, 20)}, $down")
+        request("a" to "$pressure, $pressure, $axes")
+        request("b" to DOWN)
+        release()
+
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_MOVE,
+                MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP),
+                motion.map { it.actionMasked })
+        assertEquals(0.2f, motion.first().pressure, 0f)
+        for (event in motion.subList(1, 5)) {
+            assertEquals(0.9f, event.getPressure(0), 0f)
+            assertEquals(10f, event.getX(0), 0f)
+            assertEquals(20f, event.getY(0), 0f)
+        }
+        assertEquals(0f, motion[1].touchMajor, 0f)
+        assertEquals(8f, motion[2].touchMajor, 0f)
+        assertEquals(4f, motion[3].getTouchMinor(0), 0f)
+    }
+
+    @Test
+    fun releasingTheLastLogicalButtonUsesTheOriginalContact() {
+        val down = """{"type":"pointerDown","button":0,"pressure":0.5,"size":0.25,"width":6,"height":3}"""
+        request("a" to "${moveTo(10, 20)}, $down")
+        request("a" to "$SECOND_DOWN, $UP")
+        release()
+        release()
+
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), motion.map { it.actionMasked })
+        assertEquals(0.5f, motion.last().pressure, 0f)
+        assertEquals(0.25f, motion.last().size, 0f)
+        assertEquals(6f, motion.last().touchMajor, 0f)
+        assertEquals(3f, motion.last().touchMinor, 0f)
+    }
+
+    @Test
     fun secondButtonMustNotLiftFirst() {
         val down = """{"type":"pointerDown","button":0,"pressure":0.5,"size":0.25}"""
         val move = """{"type":"pointerMove","x":20,"y":40,"duration":0,"pressure":0.75,"size":0.5}"""

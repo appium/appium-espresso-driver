@@ -58,8 +58,7 @@ object PointerProcessor {
         }
         if (subType != InputSource.ActionType.POINTER_CANCEL) {
             actionObject.touchProperties = TouchProperties(
-                action.pressure ?: 1f, action.size ?: 1f, action.tiltX, action.tiltY,
-                action.altitudeAngle, action.azimuthAngle, action.width, action.height
+                action.pressure ?: 1f, action.size ?: 1f, action.width, action.height
             )
         }
         actionObject.pointer = inputSource.pointerType

@@ -141,14 +141,13 @@ class ActionObject {
         return null
     }
 }
-// Android size is the normalized contact size supported by UiAutomator2.
+/**
+ * Android finger contact axes. Size is normalized. Pens use a separate injection path.
+ * Tilt and angle fields are validated on input but do not affect finger events.
+ */
 data class TouchProperties(
     val pressure: Float = 1f,
     val size: Float = 1f,
-    val tiltX: Int? = null,
-    val tiltY: Int? = null,
-    val altitudeAngle: Double? = null,
-    val azimuthAngle: Double? = null,
     val width: Float? = null,
     val height: Float? = null
 )

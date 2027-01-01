@@ -58,6 +58,12 @@ class InputStateTable {
 
     fun addActionToCancel(actionObject: ActionObject) {
         forgetRelease(actionObject)
+        // All logical buttons on a finger share the contact established by its first DOWN.
+        if (isTouch(actionObject.pointer)) {
+            cancelList.firstOrNull { it.id == actionObject.id }?.let {
+                actionObject.touchProperties = it.touchProperties
+            }
+        }
         cancelList.add(actionObject)
     }
 

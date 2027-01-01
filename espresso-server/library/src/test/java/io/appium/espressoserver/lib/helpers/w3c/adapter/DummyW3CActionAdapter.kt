@@ -1,5 +1,6 @@
 package io.appium.espressoserver.lib.helpers.w3c.adapter
 
+import io.appium.espressoserver.lib.helpers.w3c.models.TouchProperties
 import android.graphics.Point
 
 import java.util.ArrayList
@@ -76,14 +77,16 @@ open class DummyW3CActionAdapter : BaseW3CActionAdapter() {
     @Throws(AppiumException::class)
     override fun pointerUp(button: Int, sourceId: String, pointerType: PointerType?,
                        x: Float, y: Float, depressedButtons: Set<Int>,
-                       globalKeyInputState: KeyInputState?) {
+                       globalKeyInputState: KeyInputState?,
+                       properties: TouchProperties) {
         // No-op
     }
 
     @Throws(AppiumException::class)
     override fun pointerDown(button: Int, sourceId: String, pointerType: PointerType?,
                          x: Float, y: Float, depressedButtons: Set<Int>,
-                         globalKeyInputState: KeyInputState?) {
+                         globalKeyInputState: KeyInputState?,
+                         properties: TouchProperties) {
         // No-op
     }
 
@@ -105,7 +108,8 @@ open class DummyW3CActionAdapter : BaseW3CActionAdapter() {
 
     override fun pointerMove(sourceId: String, pointerType: PointerType?,
                              currentX: Float, currentY: Float, x: Float, y: Float,
-                             buttons: Set<Int>?, globalKeyInputState: KeyInputState?) {
+                             buttons: Set<Int>?, globalKeyInputState: KeyInputState?,
+                             properties: TouchProperties) {
         // Add the pointer move event to the logs
         val pointerMoveEvent = PointerMoveEvent()
         pointerMoveEvent.apply {
