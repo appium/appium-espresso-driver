@@ -76,8 +76,6 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
 
     override fun cancelPressedTouches() = pointers.cancelAll(uiController)
 
-    override fun releasePressedKeys() = androidKeyEvent.releasePressedKeys()
-
     @Throws(AppiumException::class)
     override fun pointerDown(button: Int, sourceId: String, pointerType: PointerType?,
                     x: Float, y: Float, depressedButtons: Set<Int>,
@@ -172,10 +170,19 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
     private val multiTouchState get() = pointers.touches
 
     override fun bindState(states: InputStateTable) {
-        pointers = states.adapterState as? AndroidPointers ?: AndroidPointers().also { states.adapterState = it }
+        val state = states.adapterState as? AndroidInputState
+                ?: AndroidInputState().also { states.adapterState = it }
+        pointers = state.pointers
+        androidKeyEvent.bind(state)
     }
 
     override fun scroll(x: Float, y: Float, deltaX: Int, deltaY: Int, keys: KeyInputState) {
         NativePointer.scroll(uiController, getApplicationContext(), x, y, deltaX, deltaY, keys)
     }
+}
+
+/** Session-scoped Android input data shared by request-local adapters. */
+internal class AndroidInputState {
+    val pointers = AndroidPointers()
+    val keys = mutableMapOf<AndroidKey, MutableList<PhysicalKey>>()
 }
