@@ -90,24 +90,7 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
                 failedBeforeInjection = adapter.injectionCount == initialCount
                 throw e
             }
-            var pending = tick.dispatchAll(adapter, inputStateTable, tickDuration, timeAtBeginningOfTick)
-
-            // Interleave all sources on the UI thread, sharing one monotonic tick clock.
-            // UiController processes the main queue while waiting for the next sample.
-            while (pending.isNotEmpty()) {
-                pending = pending.mapNotNull { sample ->
-                    val result = sample.call()
-                    result.perform()
-                    result.next
-                }
-                if (pending.isNotEmpty()) {
-                    val elapsed = adapter.tickTime()
-                    // Give the UI queue a turn between injections, bounded by the tick deadline.
-                    val remaining = tickDuration - (elapsed - timeAtBeginningOfTick)
-                    val wait = minOf(adapter.pointerMoveIntervalDuration().toFloat(), remaining)
-                    if (wait >= 1) adapter.sleep(wait)
-                }
-            }
+            tick.dispatchWithSamples(adapter, inputStateTable, tickDuration, timeAtBeginningOfTick)
 
             //  2.2 At least tick duration milliseconds have passed
             val timeSinceBeginningOfTick = (adapter.tickTime() - timeAtBeginningOfTick).toFloat()
