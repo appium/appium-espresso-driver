@@ -6,6 +6,10 @@ import {net} from 'appium/support.js';
 import {retryInterval} from 'asyncbox';
 
 import {bidiEventMap} from './bidi-event-map.js';
+import type {EspressoConstraints} from './capabilities/constraints.js';
+import {ESPRESSO_CONSTRAINTS} from './capabilities/constraints.js';
+import {validateChromeSession, validateResetOptions} from './capabilities/session.js';
+import type {EspressoDriverCaps, EspressoDriverOpts, W3CEspressoDriverCaps} from './capabilities/types.js';
 import * as actionsCmds from './commands/actions.js';
 import * as appInstallCmds from './commands/app-install.js';
 import * as appManagementCmds from './commands/app-management.js';
@@ -20,12 +24,9 @@ import {SYSTEM_PORT_RANGE} from './commands/server/constants.js';
 import type {EspressoRunner} from './commands/server/runner.js';
 import * as serverCmds from './commands/server/startup.js';
 import * as servicesCmds from './commands/services.js';
-import type {EspressoConstraints} from './constraints.js';
-import {ESPRESSO_CONSTRAINTS} from './constraints.js';
 import {DeviceClaim} from './device-claim.js';
 import {executeMethodMap} from './execute-method-map.js';
 import {newMethodMap} from './method-map.js';
-import type {EspressoDriverCaps, EspressoDriverOpts, W3CEspressoDriverCaps} from './types.js';
 import {isEmptyValue} from './utils/index.js';
 
 // NO_PROXY contains the paths that we never want to proxy to espresso server.
@@ -231,18 +232,7 @@ export class EspressoDriver
       this.opts = Object.assign({}, defaultOpts, this.opts);
 
       if (this.isChromeSession) {
-        if (this.opts.app) {
-          this.log.warn(`'browserName' capability will be ignored`);
-          this.log.warn(
-            `Chrome browser cannot be run in Espresso sessions because Espresso automation doesn't ` +
-              `have permission to access Chrome`,
-          );
-        } else {
-          throw this.log.errorWithException(
-            `Chrome browser sessions cannot be run in Espresso because Espresso ` +
-              `automation doesn't have permission to access Chrome`,
-          );
-        }
+        validateChromeSession(this.opts, this.log);
       }
 
       this.opts.adbPort = this.opts.adbPort || DEFAULT_ADB_PORT;
@@ -258,7 +248,8 @@ export class EspressoDriver
         (message) => this.log.warn(message),
       );
       this.deviceClaim = claim;
-      appInstallCmds.validateResetOptions(this);
+      // Must run before the device claim can displace the current owner
+      validateResetOptions(this.opts, this.log);
       // now that we know our java version and device info, we can create our
       // ADB instance
       this.adb = await this.createADB();
