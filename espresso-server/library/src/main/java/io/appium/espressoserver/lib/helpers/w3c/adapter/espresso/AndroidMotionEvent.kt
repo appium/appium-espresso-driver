@@ -17,7 +17,8 @@ class AndroidMotionEvent internal constructor(private val uiController: UiContro
                      downEvent: MotionEvent?,
                      eventTime: Long,
                      pointerIds: List<Int>? = null,
-                     actionIndex: Int = 0): MotionEvent {
+                     actionIndex: Int = 0,
+                     touches: List<TouchState>? = null): MotionEvent {
         val metaState = globalKeyInputState?.toMetaState() ?: 0
         return MotionEventBuilder()
                 .withAction(action)
@@ -27,6 +28,7 @@ class AndroidMotionEvent internal constructor(private val uiController: UiContro
                 .withEventTime(eventTime)
                 .withX(x)
                 .withY(y)
+                .withTouches(touches)
                 .withPointerIds(pointerIds)
                 .withActionIndex(actionIndex)
                 .withMetaState(metaState)
@@ -40,7 +42,8 @@ class AndroidMotionEvent internal constructor(private val uiController: UiContro
                     pointerType: InputSource.PointerType?,
                     globalKeyInputState: KeyInputState?,
                     downEvent: MotionEvent?,
-                    pointerIds: List<Int>? = null) {
+                    pointerIds: List<Int>? = null,
+                    touches: List<TouchState>? = null) {
         val metaState = globalKeyInputState?.toMetaState() ?: 0
         MotionEventBuilder()
                 .withAction(MotionEvent.ACTION_MOVE)
@@ -48,6 +51,7 @@ class AndroidMotionEvent internal constructor(private val uiController: UiContro
                 .withPointerType(pointerType)
                 .withX(x)
                 .withY(y)
+                .withTouches(touches)
                 .withPointerIds(pointerIds)
                 .withMetaState(metaState)
                 .withSource(downEvent?.source ?: 0)

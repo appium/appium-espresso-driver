@@ -63,7 +63,6 @@ class InputSourceTest {
         Assert.assertEquals(actionFour.type, InputSource.ActionType.POINTER_MOVE)
         assertFloatEquals(actionFour.duration!!, 1000f)
         Assert.assertEquals(actionFour.origin.type, "pointer")
-        Assert.assertTrue(actionFour.isOriginPointer)
         assertFloatEquals(actionFour.x!!, 50f)
         assertFloatEquals(actionFour.y!!, 10f)
         val actionFive = actions[4]

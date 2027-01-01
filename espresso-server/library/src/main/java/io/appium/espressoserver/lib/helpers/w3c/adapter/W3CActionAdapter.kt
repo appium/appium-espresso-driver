@@ -1,5 +1,7 @@
 package io.appium.espressoserver.lib.helpers.w3c.adapter
 
+import io.appium.espressoserver.lib.helpers.w3c.models.TouchProperties
+
 import android.graphics.Point
 
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
@@ -70,15 +72,21 @@ interface W3CActionAdapter {
     /** Attach this request to the session's adapter state before dispatch, release or teardown. */
     fun bindState(states: InputStateTable) {}
 
+    /**
+     * Call before dispatching pointerDown, pointerUp or pointerMove for the same source.
+     * Properties apply to all samples of that action. The current pen path ignores them.
+     */
+    fun setTouchProperties(sourceId: String, properties: TouchProperties) {}
+
+    /** Whether a held finger needs a MOVE at unchanged coordinates. */
+    fun hasTouchPropertyChange(sourceId: String): Boolean = false
+
     /** Fails before dispatch if [elementId] is not known, without resolving its coordinates. */
     @Throws(AppiumException::class)
     fun requireElementExists(elementId: String?)
 
     @Throws(AppiumException::class)
     fun getElementCenterPoint(elementId: String?): Point
-
-    @Throws(AppiumException::class)
-    fun sychronousTickActionsComplete()
 
     /** Cancel all held contacts, including pens, without triggering a click. */
     fun cancelPressedTouches()

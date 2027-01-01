@@ -29,6 +29,7 @@ class InputLifetimeTest {
     private val keys = mutableListOf<KeyEvent>()
     private val keyActions get() = keys.map { it.action }
     private val motion = mutableListOf<MotionEvent>()
+    private val contacts get() = motion.map { it.pressure to it.size }
     private val events = mutableListOf<String>()
     private var rejectUp = false
     private val sessionId = UUID.randomUUID().toString()
@@ -152,6 +153,130 @@ class InputLifetimeTest {
             request("a" to "${moveTo(10, 20)}, $DOWN, $UP, $MOVE_TO_UNKNOWN_ELEMENT")
         }
         assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
+    fun releaseUsesDownPropertiesAtTheCurrentPosition() {
+        val down = """{"type":"pointerDown","button":0,"pressure":0.5,"size":0.25}"""
+        request("a" to "${moveTo(10, 20)}, $down, ${moveTo(30, 40)}")
+        release()
+        assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_MOVE 0@30,40", "ACTION_UP 0@30,40"), events)
+        assertEquals(listOf(0.5f to 0.25f, 1f to 1f, 0.5f to 0.25f), contacts)
+    }
+
+    @Test
+    fun twoFingersKeepSeparateContactPropertiesAndReleaseInReverseOrder() {
+        val first = """{"type":"pointerDown","button":0,"pressure":0.25,"size":0.5,"width":6,"height":12}"""
+        val second = """{"type":"pointerDown","button":0,"pressure":0.75,"size":0.25,"width":8,"height":4}"""
+        request("a" to "${moveTo(10, 20)}, $first", "b" to "${moveTo(30, 40)}, $second")
+        release()
+
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN,
+                MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP), motion.map { it.actionMasked })
+        for (event in motion.subList(1, 3)) {
+            assertEquals(1, event.actionIndex)
+            assertEquals(0, event.buttonState)
+            assertEquals(0.25f, event.getPressure(0), 0f)
+            assertEquals(0.75f, event.getPressure(1), 0f)
+            assertEquals(0.5f, event.getSize(0), 0f)
+            assertEquals(0.25f, event.getSize(1), 0f)
+            assertEquals(12f, event.getTouchMajor(0), 0f)
+            assertEquals(6f, event.getTouchMinor(0), 0f)
+            assertEquals(0f, event.getOrientation(0), 0f)
+            assertEquals(8f, event.getTouchMajor(1), 0f)
+            assertEquals(4f, event.getTouchMinor(1), 0f)
+            assertEquals((Math.PI / 2).toFloat(), event.getOrientation(1), 0.0001f)
+        }
+    }
+
+    @Test
+    fun newFingerSeesTheHeldContactBeforeItLiftsInTheSameTick() {
+        val held = """{"type":"pointerDown","button":0,"pressure":0.75,"width":8,"height":4}"""
+        val lift = """{"type":"pointerUp","button":0,"pressure":0,"width":2,"height":1}"""
+        request("a" to held)
+        request("b" to DOWN, "a" to lift)
+        release()
+
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN,
+                MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP), motion.map { it.actionMasked })
+        assertEquals(0.75f, motion[1].getPressure(0), 0f)
+        assertEquals(8f, motion[1].getTouchMajor(0), 0f)
+        assertEquals(0f, motion[2].getPressure(0), 0f)
+        assertEquals(2f, motion[2].getTouchMajor(0), 0f)
+    }
+
+    @Test
+    fun twoUpsInOneTickApplyReleasePropertiesOneAtATime() {
+        val held = """{"type":"pointerDown","button":0,"pressure":0.75,"size":0.5}"""
+        val lift = """{"type":"pointerUp","button":0,"pressure":0,"size":0.25}"""
+        request("a" to DOWN, "b" to held)
+        request("a" to lift, "b" to lift)
+
+        val firstUp = motion[2]
+        assertEquals(MotionEvent.ACTION_POINTER_UP, firstUp.actionMasked)
+        assertEquals(0, firstUp.actionIndex)
+        assertEquals(0f, firstUp.getPressure(0), 0f)
+        assertEquals(0.75f, firstUp.getPressure(1), 0f)
+        assertEquals(0.5f, firstUp.getSize(1), 0f)
+        assertEquals(MotionEvent.ACTION_UP, motion.last().actionMasked)
+        assertEquals(0f, motion.last().pressure, 0f)
+        assertEquals(0.25f, motion.last().size, 0f)
+    }
+
+    @Test
+    fun stationaryMovesOnlySendChangedContactProperties() {
+        val down = """{"type":"pointerDown","button":0,"pressure":0.2}"""
+        val pressure = """{"type":"pointerMove","origin":"pointer","x":0,"y":0,"pressure":0.9}"""
+        val axes = """{"type":"pointerMove","x":10,"y":20,"duration":40,"pressure":0.9,"width":8,"height":4}"""
+        request("a" to "${moveTo(10, 20)}, $down")
+        val tiltOnly = pressure.replace("}", ""","tiltX":45,"azimuthAngle":1}""")
+        request("a" to "$pressure, $pressure, $tiltOnly, $axes")
+        request("b" to DOWN)
+        release()
+
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_MOVE,
+                MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP),
+                motion.map { it.actionMasked })
+        assertEquals(0.2f, motion.first().pressure, 0f)
+        for (event in motion.subList(1, 5)) {
+            assertEquals(0.9f, event.getPressure(0), 0f)
+            assertEquals(10f, event.getX(0), 0f)
+            assertEquals(20f, event.getY(0), 0f)
+        }
+        assertEquals(0f, motion[1].touchMajor, 0f)
+        assertEquals(8f, motion[2].touchMajor, 0f)
+        assertEquals(4f, motion[3].getTouchMinor(0), 0f)
+    }
+
+    @Test
+    fun releasingTheLastLogicalButtonUsesTheOriginalContact() {
+        val down = """{"type":"pointerDown","button":0,"pressure":0.5,"size":0.25,"width":6,"height":3}"""
+        request("a" to "${moveTo(10, 20)}, $down")
+        request("a" to "$SECOND_DOWN, $UP")
+        release()
+        release()
+
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), motion.map { it.actionMasked })
+        assertEquals(0.5f, motion.last().pressure, 0f)
+        assertEquals(0.25f, motion.last().size, 0f)
+        assertEquals(6f, motion.last().touchMajor, 0f)
+        assertEquals(3f, motion.last().touchMinor, 0f)
+    }
+
+    @Test
+    fun secondButtonMustNotLiftFirst() {
+        val down = """{"type":"pointerDown","button":0,"pressure":0.5,"size":0.25}"""
+        val move = """{"type":"pointerMove","x":20,"y":40,"duration":0,"pressure":0.75,"size":0.5}"""
+        request("a" to "${moveTo(10, 20)}, $down, $SECOND_DOWN, $SECOND_UP, $move, $UP")
+        assertEquals(listOf(0.5f to 0.25f, 0.75f to 0.5f, 1f to 1f), contacts)
+        assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_MOVE 0@20,40", "ACTION_UP 0@20,40"), events)
+    }
+
+    @Test
+    fun touchButtonsAreNotAndroidMouseButtonMasks() {
+        request("a" to "${moveTo(10, 20)}, $SECOND_DOWN, $DOWN, $UP, $SECOND_UP")
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), motion.map { it.action })
+        assertEquals(listOf(0, 0), motion.map { it.buttonState })
     }
 
     @Test
@@ -499,6 +624,8 @@ class InputLifetimeTest {
     companion object {
         private const val SHIFT_DOWN = """{"type":"keyDown","value":"\uE008"}"""
         private const val DOWN = """{"type": "pointerDown", "button": 0}"""
+        private const val SECOND_DOWN = """{"type": "pointerDown", "button": 1}"""
+        private const val SECOND_UP = """{"type": "pointerUp", "button": 1}"""
         private const val UP = """{"type": "pointerUp", "button": 0}"""
         private const val BARREL_DOWN = """{"type":"pointerDown","button":2}"""
         private const val BARREL_UP = """{"type":"pointerUp","button":2}"""

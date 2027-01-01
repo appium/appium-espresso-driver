@@ -25,6 +25,7 @@ class ActionObject {
         get() { return field ?: 0f }
     var button = 0
     internal var moveTarget: Pair<Float, Float>? = null
+    var touchProperties = TouchProperties()
     var value: String? = null
     var pointer: InputSource.PointerType? = null
     var origin = Origin()
@@ -42,6 +43,7 @@ class ActionObject {
         x = actionObject.x
         y = actionObject.y
         button = actionObject.button
+        touchProperties = actionObject.touchProperties
         value = actionObject.value
         pointer = actionObject.pointer
     }
@@ -139,3 +141,17 @@ class ActionObject {
         return null
     }
 }
+/**
+ * Finger events use pressure, normalized size, width and height.
+ * Tilt and angle values are validated but ignored by this adapter's finger and pen paths.
+ */
+data class TouchProperties(
+    val pressure: Float = 1f,
+    val size: Float = 1f,
+    val tiltX: Int? = null,
+    val tiltY: Int? = null,
+    val altitudeAngle: Double? = null,
+    val azimuthAngle: Double? = null,
+    val width: Float? = null,
+    val height: Float? = null
+)

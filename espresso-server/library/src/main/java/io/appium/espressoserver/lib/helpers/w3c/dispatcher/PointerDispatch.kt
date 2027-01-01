@@ -52,6 +52,7 @@ object PointerDispatch {
                 return
             }
         }
+        dispatcherAdapter.setTouchProperties(actionObject.id!!, actionObject.touchProperties)
         val x = pointerInputState.x
         val y = pointerInputState.y
         if (down) {
@@ -174,6 +175,7 @@ object PointerDispatch {
                             tickDuration: Float,
                             timeAtBeginningOfTick: Long,
                             globalKeyInputState: KeyInputState?): Callable<BaseDispatchResult> {
+        dispatcherAdapter.setTouchProperties(requireNotNull(sourceId), actionObject.touchProperties)
         val startX = pointerInputState.x
         val startY = pointerInputState.y
         val (x, y) = actionObject.moveTarget ?: resolveTarget(dispatcherAdapter, actionObject, pointerInputState)

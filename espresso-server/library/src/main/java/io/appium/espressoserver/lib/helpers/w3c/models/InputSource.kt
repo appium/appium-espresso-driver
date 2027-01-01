@@ -57,6 +57,14 @@ class InputSource {
     }
 
     class Action {
+        var tiltX: Int? = null
+        var tiltY: Int? = null
+        var altitudeAngle: Double? = null
+        var azimuthAngle: Double? = null
+        var width: Float? = null
+        var height: Float? = null
+        var pressure: Float? = null
+        var size: Float? = null
         var type // type of action
                 : ActionType? = null
         var duration // time in milliseconds
@@ -74,9 +82,6 @@ class InputSource {
 
         val isOriginViewport: Boolean
             get() = origin.type != null && origin.type.equals(Origin.VIEWPORT, ignoreCase = true)
-
-        val isOriginPointer: Boolean
-            get() = origin.type != null && origin.type.equals(Origin.POINTER, ignoreCase = true)
 
         val isOriginElement: Boolean
             get() = origin.type != null && origin.type.equals(Origin.ELEMENT, ignoreCase = true)
@@ -134,29 +139,21 @@ class InputSource {
     class ActionBuilder {
         private var type: ActionType? = null
         private var duration: Long? = null
-        private var button: Int? = null
         private var x: Long? = null
         private var y: Long? = null
         private var value: String? = null
         private var origin = Origin()
         fun withType(type: ActionType?): ActionBuilder = apply { this.type = type }
         fun withDuration(duration: Long?): ActionBuilder = apply { this.duration = duration }
-        fun withButton(button: Int?): ActionBuilder = apply { this.button = button }
         fun withX(x: Long?): ActionBuilder = apply { this.x = x }
         fun withY(y: Long?): ActionBuilder = apply { this.y = y }
         fun withValue(value: String?): ActionBuilder = apply { this.value = value }
         fun withOrigin(origin: Origin): ActionBuilder = apply { this.origin = origin }
-        fun withOriginType(originType: String?): ActionBuilder = apply { this.origin.type = originType }
-        fun withOriginElementId(elementId: String?): ActionBuilder = apply {
-            this.origin.type = Origin.ELEMENT
-            this.origin.elementId = elementId
-        }
 
         fun build(): Action {
             val action = Action()
             duration?.let { action.duration = it.toFloat() }
             action.type = type
-            button?.let { action.button = it }
             action.value = value
             x?.let { action.x = it.toFloat() }
             y?.let { action.y = it.toFloat() }
