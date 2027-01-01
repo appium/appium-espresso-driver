@@ -2,6 +2,8 @@ package io.appium.espressoserver.lib.helpers.w3c.state
 
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.helpers.w3c.adapter.W3CActionAdapter
+import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.KeyNormalizer
+import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.getLocation
 import io.appium.espressoserver.lib.helpers.w3c.models.ActionObject
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.InputSourceType
 import io.appium.espressoserver.lib.helpers.w3c.models.isTouch
@@ -39,6 +41,14 @@ class InputStateTable {
         }
         addInputState(sourceId, state)
         return state
+    }
+
+    internal fun forgetKeyRelease(sourceId: String, key: KeyIdentity) {
+        cancelList.removeAll { action ->
+            if (action.id != sourceId || action.type != InputSourceType.KEY) return@removeAll false
+            val raw = requireNotNull(action.value)
+            KeyNormalizer.toNormalizedKey(raw) == key.value && (getLocation(raw) == 2) == key.right
+        }
     }
 
     internal fun forgetRelease(action: ActionObject) {
@@ -95,8 +105,9 @@ class InputStateTable {
         for (action in cancelList.reversed()) {
             attempt { action.dispatch(adapter, this, 0f, timeAtBeginningOfTick) }
         }
-        cancelList.clear()
+        // Successful releases remove themselves. Only failed key releases need a retry.
         failure?.let {
+            clearPressedPointers()
             attempt { adapter.cancelPressedTouches() }
             throw it
         }
