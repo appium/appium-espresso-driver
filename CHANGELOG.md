@@ -1,3 +1,13 @@
+## [11.8.3](https://github.com/appium/appium-espresso-driver/compare/v11.8.2...v11.8.3) (2027-01-01)
+
+### Bug Fixes
+
+* preserve contact properties and held buttons on touch sources ([#1324](https://github.com/appium/appium-espresso-driver/issues/1324)) ([0d1e598](https://github.com/appium/appium-espresso-driver/commit/0d1e5986ff315574c642320c05a2ac07e83fad19))
+
+### Code Refactoring
+
+* gather the capability definitions and checks in lib/capabilities ([#1334](https://github.com/appium/appium-espresso-driver/issues/1334)) ([282f821](https://github.com/appium/appium-espresso-driver/commit/282f8217a559ca1b9756f31453fe96e1f9e37cad))
+
 ## [11.8.2](https://github.com/appium/appium-espresso-driver/compare/v11.8.1...v11.8.2) (2027-01-01)
 
 ### Bug Fixes
