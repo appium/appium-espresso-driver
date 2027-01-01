@@ -1,14 +1,12 @@
 package io.appium.espressoserver.lib.helpers.w3c.models
 
-
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.handlers.exceptions.NotYetImplementedException
 import io.appium.espressoserver.lib.helpers.w3c.adapter.W3CActionAdapter
+import io.appium.espressoserver.lib.helpers.w3c.processor.ActionsProcessor.processSourceActionSequence
 import io.appium.espressoserver.lib.helpers.w3c.state.ActiveInputSources
 import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
-
-import io.appium.espressoserver.lib.helpers.w3c.processor.ActionsProcessor.processSourceActionSequence
 
 /**
  * The algorithm for extracting an action sequence from a request takes the JSON Object representing
@@ -81,58 +79,37 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
         adapter.bindState(inputStateTable)
         val initialCount = adapter.injectionCount
         val clock = if (timedTaps && inputStateTable.cancelList.isEmpty()) TapClock() else null
-        for ((tickIndex, tick) in ticks.withIndex()) {
-            val timeAtBeginningOfTick = adapter.tickTime()
-            val tickDuration = tick.calculateTickDuration()
-
-            // 1. Dispatch all of the events
-            if (clock == null) adapter.logger.info("Dispatching tick #${tickIndex + 1} of ${ticks.size}")
+        for ((index, tick) in ticks.withIndex()) {
+            val start = adapter.tickTime()
+            val duration = tick.calculateTickDuration()
+            if (clock == null) adapter.logger.info("Dispatching tick #${index + 1} of ${ticks.size}")
             try {
                 tick.preparePointerTargets(adapter, inputStateTable)
             } catch (e: Exception) {
                 failedBeforeInjection = adapter.injectionCount == initialCount
                 throw e
             }
-            if (clock != null && clock.isContactTick(tickIndex)) {
+
+            if (clock != null && clock.isContactTick(index)) {
+                // A tap group shares one synchronous injection boundary across all fingers.
                 adapter.dispatchTogether {
-                    tick.dispatchAll(adapter, inputStateTable, tickDuration, timeAtBeginningOfTick)
+                    tick.dispatchAll(adapter, inputStateTable, duration, start)
                 }
-                clock.recordDispatch(tickIndex, timeAtBeginningOfTick, adapter.tickTime())
-                adapter.waitForUiThread()
-                continue
-            }
-            var pending = tick.dispatchAll(adapter, inputStateTable, tickDuration, timeAtBeginningOfTick)
+                clock.recordDispatch(index, start, adapter.tickTime())
+            } else {
+                tick.dispatchWithSamples(adapter, inputStateTable, duration, start)
+                // In a repeated tap sequence only unpressed viewport moves have zero duration here.
+                if (clock != null && duration == 0f) continue
 
-            // Interleave all sources on the UI thread, sharing one monotonic tick clock.
-            // UiController processes the main queue while waiting for the next sample.
-            while (pending.isNotEmpty()) {
-                pending = pending.mapNotNull { sample ->
-                    val result = sample.call()
-                    result.perform()
-                    result.next
-                }
-                if (pending.isNotEmpty()) {
-                    val elapsed = adapter.tickTime()
-                    // Give the UI queue a turn between injections, bounded by the tick deadline.
-                    val remaining = tickDuration - (elapsed - timeAtBeginningOfTick)
-                    val wait = minOf(adapter.pointerMoveIntervalDuration().toFloat(), remaining)
-                    if (wait >= 1) adapter.sleep(wait)
+                val now = adapter.tickTime()
+                val remaining = clock?.remainingForTick(ticks, index, duration, now)
+                        ?: (duration - (now - start))
+                if (remaining > 0) {
+                    if (clock == null) adapter.logger.info("Wait for tick to finish for $remaining ms")
+                    adapter.sleep(remaining)
                 }
             }
-
-            val now = adapter.tickTime()
-            val remaining = clock?.remainingForTick(ticks, tickIndex, tickDuration, now)
-                    ?: (tickDuration - (now - timeAtBeginningOfTick))
-            if (remaining > 0) {
-                if (clock == null) adapter.logger.info("Wait for tick to finish for $remaining ms")
-                adapter.sleep(remaining)
-            }
-
-            // The only zero-time noncontact tick on the tap path is a hover-free
-            // viewport move. It updates coordinates without injecting UI input.
-            if (clock != null && tickDuration == 0f) continue
             adapter.waitForUiThread()
-
         }
     }
 }

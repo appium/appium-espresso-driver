@@ -69,6 +69,25 @@ class Tick : Iterator<ActionObject> {
         }
     }
 
+    /** Interleave moves and scrolls on the UI thread until all sources finish this tick. */
+    internal fun dispatchWithSamples(adapter: W3CActionAdapter, states: InputStateTable,
+                                     duration: Float, start: Long) {
+        var pending = dispatchAll(adapter, states, duration, start)
+        while (pending.isNotEmpty()) {
+            pending = pending.mapNotNull { sample ->
+                val result = sample.call()
+                result.perform()
+                result.next
+            }
+            if (pending.isEmpty()) return
+
+            // Give the UI queue a turn between samples without extending the tick.
+            val remaining = duration - (adapter.tickTime() - start)
+            val wait = minOf(adapter.pointerMoveIntervalDuration().toFloat(), remaining)
+            if (wait >= 1) adapter.sleep(wait)
+        }
+    }
+
     @Throws(AppiumException::class)
     fun dispatchAll(adapter: W3CActionAdapter, inputStateTable: InputStateTable, tickDuration: Float, timeAtBeginningOfTick: Long = adapter.tickTime()): List<Callable<BaseDispatchResult>> {
         val asyncOperations: MutableList<Callable<BaseDispatchResult>> = ArrayList()

@@ -41,9 +41,9 @@ private fun InputSource.Action.matchesTick(expected: ActionType, referenceMs: Fl
 internal class TapClock {
     private var deadline = 0L
     private var started = false
-    private var earliest = 0L
-    private var remainingDelay = 0L
-    private var peakCost = 0L
+    private var earliestContact = 0L
+    private var carriedDelay = 0L
+    private var peakDispatchCost = 0L
     private var pressed = false
 
     fun isContactTick(index: Int): Boolean {
@@ -60,32 +60,30 @@ internal class TapClock {
         val late = start - deadline
         if (late > REBASE_THRESHOLD_MS) {
             deadline = start
-            remainingDelay = 0
+            carriedDelay = 0
         } else if (pressed) {
             // Recover small delays gradually instead of rushing the next press.
-            remainingDelay = maxOf(0L, late - MAX_RECOVERY_MS)
+            carriedDelay = maxOf(0L, late - MAX_RECOVERY_MS)
         }
 
         // The last finger may arrive well after the first. Start both the
         // hold and the rest at completion of the entire synchronous group.
-        earliest = end + MIN_CONTACT_INTERVAL_MS
+        earliestContact = end + MIN_CONTACT_INTERVAL_MS
 
         // Decay the peak by one millisecond per tap so stalls age out.
-        val previous = if (pressed) peakCost else peakCost - PEAK_DECAY_MS
-        peakCost = maxOf(previous, end - start).coerceAtMost(MAX_DISPATCH_COST_MS)
+        val previous = if (pressed) peakDispatchCost else peakDispatchCost - PEAK_DECAY_MS
+        peakDispatchCost = maxOf(previous, end - start).coerceAtMost(MAX_DISPATCH_COST_MS)
     }
 
     fun remainingForTick(ticks: List<Tick>, index: Int, duration: Float, now: Long): Float {
         // A hold precedes a lift and, except on the final tap, a gap.
-        val gap = if (pressed && duration > 0f) {
-            ticks.getOrNull(index + 2)?.calculateTickDuration()
-        } else null
+        val gap = if (pressed) ticks.getOrNull(index + 2)?.calculateTickDuration() else null
         return remaining(duration, now, gap)
     }
 
     private fun liftAdvance(gap: Long): Long {
         // Allow 25% headroom for variation in the cost of a synchronous group.
-        val budget = peakCost + peakCost / 4
+        val budget = peakDispatchCost + peakDispatchCost / 4
         val shortfall = budget + MIN_CONTACT_INTERVAL_MS - gap
         return shortfall.coerceIn(0L, MAX_LIFT_ADVANCE_MS)
     }
@@ -94,7 +92,7 @@ internal class TapClock {
         if (duration == 0f) return 0f
         deadline += duration.toLong()
         val advance = if (pressed && followingGap != null) liftAdvance(followingGap.toLong()) else 0L
-        val target = deadline + remainingDelay - advance
-        return (maxOf(target, earliest) - now).coerceAtLeast(0L).toFloat()
+        val target = deadline + carriedDelay - advance
+        return (maxOf(target, earliestContact) - now).coerceAtLeast(0L).toFloat()
     }
 }
