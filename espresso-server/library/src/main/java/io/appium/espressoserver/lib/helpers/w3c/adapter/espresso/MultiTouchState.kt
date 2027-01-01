@@ -1,13 +1,12 @@
 package io.appium.espressoserver.lib.helpers.w3c.adapter.espresso
 
-import io.appium.espressoserver.lib.helpers.w3c.models.TouchProperties
-
 import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.test.espresso.UiController
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.helpers.AndroidLogger
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource
+import io.appium.espressoserver.lib.helpers.w3c.models.TouchProperties
 import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
 
 class MultiTouchState {
@@ -28,12 +27,20 @@ class MultiTouchState {
 
         this.globalKeyInputState = globalKeyInputState
 
-        // Dispatch in source order, before another action can change the modifier state.
+        // Each event includes all pressed fingers. Dispatch before the next action changes their properties.
         when (actionType) {
             MotionEvent.ACTION_DOWN -> pointerDown(uiController, touchState)
             MotionEvent.ACTION_UP -> pointerUp(uiController, touchState)
             MotionEvent.ACTION_MOVE -> if (touchState in pressedTouches) pointerMove(uiController)
         }
+    }
+
+    fun hasChangedProperties(sourceId: String, properties: TouchProperties): Boolean {
+        val touch = touchStates[sourceId] ?: return false
+        if (touch !in pressedTouches) return false
+        val last = touch.properties
+        return last.pressure != properties.pressure || last.size != properties.size ||
+                last.width != properties.width || last.height != properties.height
     }
 
     private fun pointerMove(uiController: UiController) {

@@ -141,7 +141,10 @@ class ActionObject {
         return null
     }
 }
-// Android size is the normalized contact size supported by UiAutomator2.
+/**
+ * Finger events use pressure, normalized size, width and height.
+ * Tilt and angle values are validated but ignored by this adapter's finger and pen paths.
+ */
 data class TouchProperties(
     val pressure: Float = 1f,
     val size: Float = 1f,

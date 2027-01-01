@@ -19,6 +19,7 @@ describe('Espresso device ownership', function () {
       getApiLevel: sandbox.stub().resolves(27),
       stopLogcat: sandbox.stub().resolves(),
       removePortForward: sandbox.stub().resolves(),
+      setDefaultHiddenApiPolicy: sandbox.stub().resolves(),
     };
     const create = sandbox.stub(driver, 'createADB').resolves(adb as any);
     sandbox.stub(driver, 'mobileIsMediaProjectionRecordingRunning').resolves(false);
@@ -103,10 +104,12 @@ describe('Espresso device ownership', function () {
     const owner = makeDriver();
     const next = makeDriver();
     await owner.driver.createSession(caps);
+    // The first version which supports media projection recordings
+    owner.adb.getApiLevel.resolves(29);
     const check = owner.driver.mobileIsMediaProjectionRecordingRunning as sinon.SinonStub;
     check.rejects(new Error('recording unavailable'));
     await next.driver.createSession(caps);
-    sinon.assert.callOrder(check, owner.adb.getApiLevel, owner.adb.removePortForward, next.start);
+    sinon.assert.callOrder(check, owner.adb.setDefaultHiddenApiPolicy, owner.adb.removePortForward, next.start);
     assert.equal(owner.driver.sessionId, null);
   });
 

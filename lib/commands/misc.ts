@@ -3,7 +3,7 @@ import {errors} from 'appium/driver.js';
 import {util} from 'appium/support.js';
 
 import type {EspressoDriver} from '../driver.js';
-import type {DeviceInfo} from '../types.js';
+import type {DeviceInfo} from './types.js';
 
 declare module '../driver.js' {
   interface EspressoDriver {
