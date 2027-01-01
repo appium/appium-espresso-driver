@@ -10,20 +10,13 @@ import io.appium.espressoserver.lib.helpers.w3c.state.PointerInputState
 import java.util.*
 import java.util.concurrent.Callable
 
-class Tick : Iterator<ActionObject> {
+class Tick : Iterable<ActionObject> {
     private val tickActions: MutableList<ActionObject> = ArrayList()
-    private var actionCounter = 0
     fun addAction(action: ActionObject) {
         tickActions.add(action)
     }
 
-    override fun hasNext(): Boolean {
-        return actionCounter < tickActions.size
-    }
-
-    override fun next(): ActionObject {
-        return tickActions[actionCounter++]
-    }
+    override fun iterator(): Iterator<ActionObject> = tickActions.iterator()
 
     /**
      * Get max tick duration for a tick
@@ -31,7 +24,7 @@ class Tick : Iterator<ActionObject> {
      */
     fun calculateTickDuration(): Float {
         var maxDuration = 0f
-        for (actionObject in tickActions) {
+        for (actionObject in this) {
             var currDuration = 0.0f
             val type = actionObject.type
             val duration = actionObject.duration
@@ -50,7 +43,7 @@ class Tick : Iterator<ActionObject> {
     // Resolve at the start of this tick, before any of its sources can change
     // the pressed state or queue a DOWN. Earlier ticks may have moved the view.
     internal fun prepareMoves(adapter: W3CActionAdapter, states: InputStateTable) {
-        for (action in tickActions) {
+        for (action in this) {
             val state = when (action.subType) {
                 InputSource.ActionType.POINTER_MOVE -> states.getOrCreateInputState(action.id!!, action) as PointerInputState
                 else -> continue
@@ -81,7 +74,7 @@ class Tick : Iterator<ActionObject> {
     @Throws(AppiumException::class)
     fun dispatchAll(adapter: W3CActionAdapter, inputStateTable: InputStateTable, tickDuration: Float, timeAtBeginningOfTick: Long = adapter.tickTime()): List<Callable<BaseDispatchResult>> {
         val asyncOperations: MutableList<Callable<BaseDispatchResult>> = ArrayList()
-        for (actionObject in tickActions) {
+        for (actionObject in this) {
             // 2. Run algorithm with arguments source id, action object, device state and tick duration
             val dispatchResult = actionObject.dispatch(adapter,
                     inputStateTable, tickDuration, timeAtBeginningOfTick)

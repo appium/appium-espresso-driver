@@ -161,19 +161,14 @@ private object ImeSettle {
     }
 }
 
-class AndroidKeyEvent @JvmOverloads constructor(
-        private val uiController: UiController,
-        // Overridable for tests; returns null for chars without key events
-        private val charsToEvents: (CharArray) -> Array<KeyEvent>? =
-                KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)::getEvents
-) {
-    private val localSource = KeyInputState()
+class AndroidKeyEvent(private val uiController: UiController) {
+    private val keyMap = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)
     private val pending = mutableSetOf<Pair<KeyInputState, KeyIdentity>>()
     private val textInserter by lazy { NonAsciiTextInserter(uiController) }
 
     @Throws(AppiumException::class)
     fun keyDown(w3cKeyEvent: W3CKeyEvent) {
-        val source = w3cKeyEvent.source ?: localSource
+        val source = w3cKeyEvent.source
         val key = w3cKeyEvent.identity
         val held = source.androidDowns[key]
         val now = SystemClock.uptimeMillis()
@@ -181,7 +176,7 @@ class AndroidKeyEvent @JvmOverloads constructor(
         val physicalKeys = held ?: if (w3cKeyEvent.keyCode >= 0) {
             listOf(PhysicalKey(w3cKeyEvent.keyCode, 0, now))
         } else {
-            val mapped = charsToEvents(key.value.toCharArray()) ?: return insertText(w3cKeyEvent)
+            val mapped = keyMap.getEvents(key.value.toCharArray()) ?: return insertText(w3cKeyEvent)
             mapped.filter { it.action == KeyEvent.ACTION_DOWN }
                     .map { PhysicalKey(it.keyCode, it.metaState, now) }
         }
@@ -200,7 +195,7 @@ class AndroidKeyEvent @JvmOverloads constructor(
 
     @Throws(AppiumException::class)
     fun keyUp(w3cKeyEvent: W3CKeyEvent) {
-        val source = w3cKeyEvent.source ?: localSource
+        val source = w3cKeyEvent.source
         val key = w3cKeyEvent.identity
         // Direct insertion has no physical key to release.
         val held = source.androidDowns[key] ?: return

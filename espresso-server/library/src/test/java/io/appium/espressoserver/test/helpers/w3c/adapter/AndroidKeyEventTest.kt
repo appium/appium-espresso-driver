@@ -1,5 +1,7 @@
 package io.appium.espressoserver.test.helpers.w3c.adapter
 
+import org.robolectric.annotation.Config
+import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
 import android.graphics.Point
 import android.os.SystemClock
 import android.view.KeyEvent
@@ -59,7 +61,7 @@ class AndroidKeyEventTest {
     @Throws(AppiumException::class)
     fun keyUpNoop() {
         // Dispatch an up event that has no corresponding down event and check that the state was unchanged
-        val w3CKeyEvent = W3CKeyEvent()
+        val w3CKeyEvent = W3CKeyEvent(KeyInputState())
         w3CKeyEvent.key = "A"
         val mockUiController = MockUiController()
         Assert.assertEquals(mockUiController.keyEvents.size.toLong(), 0)
@@ -73,7 +75,7 @@ class AndroidKeyEventTest {
         val mockUiController = MockUiController()
 
         // Dispatch a key event
-        val w3CKeyEvent = getKeyEvent(EspressoW3CActionAdapter(mockUiController), "B")
+        val w3CKeyEvent = getKeyEvent(EspressoW3CActionAdapter(mockUiController), "B", KeyInputState())
         w3CKeyEvent.metaState = KeyEvent.META_ALT_ON or KeyEvent.META_SHIFT_ON
         AndroidKeyEvent(mockUiController).keyDown(w3CKeyEvent)
 
@@ -93,7 +95,7 @@ class AndroidKeyEventTest {
         val mockUiController = object : UiController by MockUiController() {
             override fun injectKeyEvent(event: KeyEvent) = false
         }
-        val w3CKeyEvent = getKeyEvent(EspressoW3CActionAdapter(mockUiController), "7")
+        val w3CKeyEvent = getKeyEvent(EspressoW3CActionAdapter(mockUiController), "7", KeyInputState())
         val error = Assert.assertThrows(AppiumException::class.java) {
             AndroidKeyEvent(mockUiController).keyDown(w3CKeyEvent)
         }
@@ -107,7 +109,7 @@ class AndroidKeyEventTest {
         val androidKeyEvent = AndroidKeyEvent(mockUiController)
 
         // Key Down C
-        val w3CKeyEvent = getKeyEvent(EspressoW3CActionAdapter(mockUiController), "C")
+        val w3CKeyEvent = getKeyEvent(EspressoW3CActionAdapter(mockUiController), "C", KeyInputState())
         androidKeyEvent.keyDown(w3CKeyEvent)
 
         // Check that KEYCODE_C went down
@@ -141,15 +143,13 @@ class AndroidKeyEventTest {
     }
 
     @Test
+    @Config(shadows = [TestKeyMap::class])
     fun repeatAndReleaseKeepTheMappingFromTheFirstDown() {
         val controller = MockUiController()
-        var code = KeyEvent.KEYCODE_A
-        val sender = AndroidKeyEvent(controller) {
-            arrayOf(KeyEvent(KeyEvent.ACTION_DOWN, code), KeyEvent(KeyEvent.ACTION_UP, code))
-        }
-        val key = W3CKeyEvent().apply { this.key = "a"; keyCode = -1 }
+        val sender = AndroidKeyEvent(controller)
+        val key = W3CKeyEvent(KeyInputState()).apply { this.key = "a"; keyCode = -1 }
         sender.keyDown(key)
-        code = KeyEvent.KEYCODE_Q
+        TestKeyMap.letter = KeyEvent.KEYCODE_Q
         key.isRepeat = true
         sender.keyDown(key)
         sender.keyUp(key)
@@ -158,6 +158,7 @@ class AndroidKeyEventTest {
     }
 
     @Test
+    @Config(shadows = [TestKeyMap::class])
     fun failedChordOnlyReleasesKeysThatWerePressed() {
         val events = mutableListOf<KeyEvent>()
         val controller = object : UiController by MockUiController() {
@@ -166,11 +167,8 @@ class AndroidKeyEventTest {
                 return event.keyCode != KeyEvent.KEYCODE_A
             }
         }
-        val sender = AndroidKeyEvent(controller) {
-            arrayOf(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SHIFT_LEFT),
-                    KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A))
-        }
-        val key = W3CKeyEvent().apply { this.key = "A"; keyCode = -1 }
+        val sender = AndroidKeyEvent(controller)
+        val key = W3CKeyEvent(KeyInputState()).apply { this.key = "A"; keyCode = -1 }
         Assert.assertThrows(AppiumException::class.java) { sender.keyDown(key) }
         sender.releasePressedKeys()
         Assert.assertEquals(listOf(KeyEvent.KEYCODE_SHIFT_LEFT),
@@ -198,7 +196,7 @@ class AndroidKeyEventTest {
         )) {
             val mockUiController = MockUiController()
             val androidKeyEvent = AndroidKeyEvent(mockUiController)
-            val w3CKeyEvent = getKeyEvent(EspressoW3CActionAdapter(mockUiController), rawKey)
+            val w3CKeyEvent = getKeyEvent(EspressoW3CActionAdapter(mockUiController), rawKey, KeyInputState())
             androidKeyEvent.keyDown(w3CKeyEvent)
             androidKeyEvent.keyUp(w3CKeyEvent)
 
