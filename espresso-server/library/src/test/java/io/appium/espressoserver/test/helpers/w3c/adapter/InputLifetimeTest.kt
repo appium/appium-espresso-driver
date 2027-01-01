@@ -1,7 +1,9 @@
 package io.appium.espressoserver.test.helpers.w3c.adapter
 
+import android.app.Activity
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.widget.EditText
 import androidx.test.espresso.UiController
 import com.google.gson.Gson
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
@@ -17,7 +19,9 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class InputLifetimeTest {
@@ -213,6 +217,31 @@ class InputLifetimeTest {
         release()
         release()
         assertEquals(listOf(0, 0, 1, 1), keyActions)
+    }
+
+    @Test
+    @Config(shadows = [TestKeyMap::class])
+    fun discardedTextSourceDoesNotBlockReleaseOfEarlierInputState() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val editor = EditText(activity)
+        activity.setContentView(editor)
+        editor.requestFocus()
+        sendKey("keyDown", "a", "held")
+        request("existing" to moveTo(10, 20))
+
+        val invalidMove = moveTo(-1, 20)
+        assertThrows(MoveTargetOutOfBoundsException::class.java) {
+            perform("""{"type":"key","id":"text","actions":[{"type":"keyDown","value":"\u0436"}]},
+                {"type":"pointer","id":"bad","actions":[$PAUSE, $invalidMove]}""")
+        }
+        assertEquals("\u0436", editor.text.toString())
+
+        release()
+        release()
+        assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), keyActions)
+        // Release Actions must free the previous pointer ID for another source type.
+        sendKey("keyDown", "a", "existing")
+        sendKey("keyUp", "a", "existing")
     }
 
     @Test

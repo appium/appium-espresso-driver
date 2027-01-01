@@ -1,3 +1,13 @@
+## [11.8.0](https://github.com/appium/appium-espresso-driver/compare/v11.7.9...v11.8.0) (2026-12-31)
+
+### Features
+
+* add mobile: type for focused Android and Compose text fields ([#1331](https://github.com/appium/appium-espresso-driver/issues/1331)) ([9d93397](https://github.com/appium/appium-espresso-driver/commit/9d93397334838dd271722dc1ae6236df70640aa4))
+
+### Bug Fixes
+
+* scope touch state and input release to the Espresso session ([#1322](https://github.com/appium/appium-espresso-driver/issues/1322)) ([09fa02b](https://github.com/appium/appium-espresso-driver/commit/09fa02b2ff1591d97a38c39c63a5fa71417d1028))
+
 ## [11.7.9](https://github.com/appium/appium-espresso-driver/compare/v11.7.8...v11.7.9) (2026-12-30)
 
 ### Bug Fixes

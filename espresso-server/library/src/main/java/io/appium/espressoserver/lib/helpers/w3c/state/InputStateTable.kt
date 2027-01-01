@@ -22,6 +22,7 @@ class InputStateTable {
 
     internal fun removeInputState(id: String) {
         stateTable.remove(id)
+        cancelList.removeAll { it.id == id }
     }
 
     fun addInputState(id: String, inputState: InputState) {
