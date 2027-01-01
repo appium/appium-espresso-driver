@@ -14,6 +14,7 @@ fun getGlobalKeyState(keyInputStates: List<KeyInputState>): KeyInputState =
 // Left and right modifiers have the same normalized value, but separate DOWN/UP pairs.
 internal data class KeyIdentity(val value: String, val right: Boolean = false)
 
+/** Tracks the [pressed keys](https://www.w3.org/TR/webdriver/#input-source-state) of one keyboard source. */
 class KeyInputState : InputState {
     internal val pressed = mutableSetOf<KeyIdentity>()
 
