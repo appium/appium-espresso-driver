@@ -1,5 +1,6 @@
 package io.appium.espressoserver.test.helpers.w3c
 
+import io.appium.espressoserver.lib.helpers.w3c.state.KeyIdentity
 import com.google.gson.Gson
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.InputSourceType
@@ -62,7 +63,6 @@ class InputSourceTest {
         Assert.assertEquals(actionFour.type, InputSource.ActionType.POINTER_MOVE)
         assertFloatEquals(actionFour.duration!!, 1000f)
         Assert.assertEquals(actionFour.origin.type, "pointer")
-        Assert.assertTrue(actionFour.isOriginPointer)
         assertFloatEquals(actionFour.x!!, 50f)
         assertFloatEquals(actionFour.y!!, 10f)
         val actionFive = actions[4]
@@ -116,9 +116,9 @@ class InputSourceTest {
 
         // Add and remove a key and check the state along the way
         Assert.assertFalse(inputState.isPressed("a"))
-        inputState.addPressed("a")
+        inputState.pressed.add(KeyIdentity("a"))
         Assert.assertTrue(inputState.isPressed("a"))
-        inputState.removePressed("a")
+        inputState.pressed.remove(KeyIdentity("a"))
         Assert.assertFalse(inputState.isPressed("a"))
     }
 

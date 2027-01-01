@@ -31,21 +31,14 @@ class InputStateTable {
     }
 
     fun getOrCreateInputState(sourceId: String, actionObject: ActionObject): InputState? {
-        if (!hasInputState(sourceId)) {
-            val newInputState: InputState? = when (actionObject.type) {
-                InputSourceType.KEY -> KeyInputState()
-                InputSourceType.POINTER -> PointerInputState(actionObject.pointer)
-                else -> null
-            }
-            newInputState?.let {
-                addInputState(sourceId, it)
-            }
+        getInputState(sourceId)?.let { return it }
+        val state = when (actionObject.type) {
+            InputSourceType.KEY -> KeyInputState()
+            InputSourceType.POINTER -> PointerInputState(actionObject.pointer)
+            else -> return null
         }
-        return stateTable[sourceId]
-    }
-
-    fun hasInputState(id: String): Boolean {
-        return stateTable.containsKey(id)
+        addInputState(sourceId, state)
+        return state
     }
 
     internal fun forgetRelease(action: ActionObject) {

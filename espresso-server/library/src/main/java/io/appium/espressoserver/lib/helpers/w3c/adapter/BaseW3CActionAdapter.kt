@@ -7,17 +7,6 @@ import io.appium.espressoserver.lib.helpers.w3c.state.PointerInputState
 
 abstract class BaseW3CActionAdapter : W3CActionAdapter {
 
-    override fun getKeyCode(keyValue: String?, location: Int): Int {
-        keyValue?.let {
-            return Character.getNumericValue(keyValue[0])
-        }
-        return -1
-    }
-
-    override fun getCharCode(keyValue: String?, location: Int): Int = -1
-
-    override fun getWhich(keyValue: String?, location: Int): Int = -1
-
     override fun lockAdapter() {
         reentrantLock.lock()
     }
