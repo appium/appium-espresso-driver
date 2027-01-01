@@ -2,7 +2,6 @@ package io.appium.espressoserver.lib.helpers.w3c.state
 
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource
-import java.util.*
 
 /**
  * Active Input Source defined in W3C spec
@@ -10,7 +9,7 @@ import java.util.*
  * (see https://www.w3.org/TR/webdriver/#terminology-0)
  */
 class ActiveInputSources {
-    private val inputSources: MutableMap<String?, InputSource> = WeakHashMap()
+    private val inputSources: MutableMap<String?, InputSource> = HashMap()
 
     @Throws(InvalidArgumentException::class)
     fun addInputSource(inputSource: InputSource) {
@@ -42,7 +41,7 @@ class ActiveInputSources {
     }
 
     companion object {
-        private val activeInputSources: MutableMap<String, ActiveInputSources> = WeakHashMap()
+        private val activeInputSources: MutableMap<String, ActiveInputSources> = HashMap()
 
         /**
          * Get the `active input sources` table for a session

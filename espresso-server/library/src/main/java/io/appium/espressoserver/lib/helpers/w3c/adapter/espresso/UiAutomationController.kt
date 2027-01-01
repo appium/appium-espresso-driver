@@ -1,5 +1,6 @@
 package io.appium.espressoserver.lib.helpers.w3c.adapter.espresso
 
+import android.os.SystemClock
 import android.view.InputEvent
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -18,5 +19,6 @@ internal class UiAutomationController : UiController {
 
     override fun loopMainThreadUntilIdle() = throw UnsupportedOperationException()
 
-    override fun loopMainThreadForAtLeast(millisDelay: Long) = throw UnsupportedOperationException()
+    // Teardown runs outside Espresso. Allow a pending IME insertion to settle before key UP.
+    override fun loopMainThreadForAtLeast(millisDelay: Long) = SystemClock.sleep(millisDelay)
 }

@@ -6,6 +6,7 @@ import android.view.View
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.UiController
 import com.google.gson.Gson
+import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.handlers.exceptions.MoveTargetOutOfBoundsException
 import io.appium.espressoserver.lib.handlers.exceptions.NoSuchElementException
@@ -31,6 +32,7 @@ class InputLifetimeTest {
     private val motion = mutableListOf<MotionEvent>()
     private val contacts = mutableListOf<Pair<Float, Float>>()
     private val events = mutableListOf<String>()
+    private var rejectUp = false
     private val sessionId = UUID.randomUUID().toString()
 
     private fun newAdapter() = EspressoW3CActionAdapter(object : UiController {
@@ -48,7 +50,7 @@ class InputLifetimeTest {
         override fun injectMotionEventSequence(events: Iterable<MotionEvent>) = false
         override fun injectKeyEvent(event: KeyEvent): Boolean {
             keys.add(KeyEvent(event))
-            return true
+            return !rejectUp || event.action != KeyEvent.ACTION_UP
         }
         override fun injectString(str: String) = false
         override fun loopMainThreadUntilIdle() {}
@@ -69,6 +71,55 @@ class InputLifetimeTest {
     }
 
     private fun release() = Actions.ActionsBuilder().withAdapter(newAdapter()).build().release(sessionId)
+
+    private fun sendKey(type: String, value: String, id: String = "k") =
+        perform("""{"type":"key","id":"$id","actions":[{"type":"$type","value":"$value"}]}""")
+
+    @Test
+    fun oppositeModifierReleasesTheOnlyHeldSide() {
+        for ((left, right) in listOf("\uE008" to "\uE050", "\uE009" to "\uE051",
+                "\uE00A" to "\uE052", "\uE03D" to "\uE053")) {
+            for ((down, up) in listOf(left to right, right to left)) {
+                keys.clear()
+                sendKey("keyDown", down)
+                sendKey("keyUp", up)
+                release()
+                assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), keyActions)
+                assertEquals(keys.first().keyCode, keys.last().keyCode)
+                assertEquals(0, keys.last().metaState)
+            }
+        }
+    }
+
+    @Test
+    fun exactSideAndKeyboardTakePrecedenceOverModifierFallback() {
+        sendKey("keyDown", "\uE008")
+        sendKey("keyDown", "\uE050")
+        sendKey("keyDown", "\uE008", "other")
+        sendKey("keyUp", "\uE050")
+        assertEquals(KeyEvent.KEYCODE_SHIFT_RIGHT, keys.last().keyCode)
+        assertTrue(keys.last().isShiftPressed)
+        sendKey("keyUp", "\uE050")
+        assertEquals(0, keys.last().metaState)
+        release()
+        assertEquals(listOf(KeyEvent.KEYCODE_SHIFT_RIGHT, KeyEvent.KEYCODE_SHIFT_LEFT,
+                KeyEvent.KEYCODE_SHIFT_LEFT), keys.drop(3).map { it.keyCode })
+    }
+
+    @Test
+    fun failedCleanupAndReleaseRetainOnlyRejectedUpsAcrossRequests() {
+        sendKey("keyDown", "\uE008")
+        rejectUp = true
+        assertThrows(AppiumException::class.java) { sendKey("keyUp", "\uE050") }
+        assertThrows(AppiumException::class.java) { release() }
+        rejectUp = false
+        release()
+        release()
+        // Explicit UP, error cleanup, first DELETE and successful retry each try once.
+        assertEquals(listOf(0, 1, 1, 1, 1), keyActions)
+        assertTrue(keys.all { it.downTime == keys.first().downTime && it.keyCode == KeyEvent.KEYCODE_SHIFT_LEFT })
+        perform("""{"type":"none","id":"k","actions":[$PAUSE]}""")
+    }
 
     private fun pen(actions: String) =
         perform("""{"type":"pointer","id":"pen","parameters":{"pointerType":"pen"},"actions":[$actions]}""")
@@ -421,14 +472,14 @@ class InputLifetimeTest {
     }
 
     @Test
-    fun releasingAnUnpressedSideDoesNotClearTheHeldModifier() {
+    fun oppositeSideUpClearsTheModifierBeforeTheNextKey() {
         perform("""{"type":"key","id":"k","actions":[
             {"type":"keyDown","value":"\uE009"},{"type":"keyUp","value":"\uE051"},
             {"type":"keyDown","value":"\uE012"}]}""")
         release()
-        assertEquals(listOf(KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_DPAD_LEFT,
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_CTRL_LEFT), keys.map { it.keyCode })
-        assertTrue(keys[1].hasModifiers(KeyEvent.META_CTRL_LEFT_ON))
+        assertEquals(listOf(KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_LEFT,
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_LEFT), keys.map { it.keyCode })
+        assertEquals(0, keys[2].metaState)
     }
 
     @Test

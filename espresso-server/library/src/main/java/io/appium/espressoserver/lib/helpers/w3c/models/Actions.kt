@@ -67,8 +67,10 @@ class Actions : AppiumParams() {
         try {
             undo(sessionId)
         } finally {
-            ActiveInputSources.reset(sessionId)
-            InputStateTable.reset(sessionId)
+            if (InputStateTable.getInputStateTableOfSession(sessionId).cancelList.isEmpty()) {
+                ActiveInputSources.reset(sessionId)
+                InputStateTable.reset(sessionId)
+            }
         }
     }
 
@@ -108,8 +110,6 @@ class Actions : AppiumParams() {
         } catch (e: Exception) {
             adapter!!.logger.info("Could not release the actions: ${e.message}")
         }
-        // After the release, because the release lifts the last key first
-        adapter!!.releasePressedKeys()
     }
 
     class ActionsBuilder {
