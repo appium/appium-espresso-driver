@@ -9,6 +9,7 @@ import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.helpers.AndroidLogger
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.W3CKeyEvent
+import io.appium.espressoserver.lib.helpers.w3c.state.KeyIdentity
 import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
 import io.appium.espressoserver.lib.helpers.w3c.state.PhysicalKey
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys.ALT
@@ -167,20 +168,20 @@ class AndroidKeyEvent @JvmOverloads constructor(
                 KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)::getEvents
 ) {
     private val localSource = KeyInputState()
-    private val pending = mutableSetOf<Pair<KeyInputState, String?>>()
+    private val pending = mutableSetOf<Pair<KeyInputState, KeyIdentity>>()
     private val textInserter by lazy { NonAsciiTextInserter(uiController) }
 
     @Throws(AppiumException::class)
     fun keyDown(w3cKeyEvent: W3CKeyEvent) {
         val source = w3cKeyEvent.source ?: localSource
-        val key = w3cKeyEvent.key
+        val key = w3cKeyEvent.identity
         val held = source.androidDowns[key]
         val now = SystemClock.uptimeMillis()
         // A repeat must use the original mapping even if the keyboard layout changed.
         val physicalKeys = held ?: if (w3cKeyEvent.keyCode >= 0) {
             listOf(PhysicalKey(w3cKeyEvent.keyCode, 0, now))
         } else {
-            val mapped = charsToEvents(requireNotNull(key).toCharArray()) ?: return insertText(w3cKeyEvent)
+            val mapped = charsToEvents(key.value.toCharArray()) ?: return insertText(w3cKeyEvent)
             mapped.filter { it.action == KeyEvent.ACTION_DOWN }
                     .map { PhysicalKey(it.keyCode, it.metaState, now) }
         }
@@ -200,7 +201,7 @@ class AndroidKeyEvent @JvmOverloads constructor(
     @Throws(AppiumException::class)
     fun keyUp(w3cKeyEvent: W3CKeyEvent) {
         val source = w3cKeyEvent.source ?: localSource
-        val key = w3cKeyEvent.key
+        val key = w3cKeyEvent.identity
         // Direct insertion has no physical key to release.
         val held = source.androidDowns[key] ?: return
         ImeSettle.await(uiController, false)
@@ -214,8 +215,11 @@ class AndroidKeyEvent @JvmOverloads constructor(
     }
 
     private fun PhysicalKey.event(action: Int, input: W3CKeyEvent? = null): KeyEvent {
-        val repeat = if (action == KeyEvent.ACTION_DOWN && input?.isRepeat == true) 1 else 0
-        val meta = modifiers or (input?.let { getMetaState(it) } ?: 0)
+        if (action == KeyEvent.ACTION_DOWN && input?.isRepeat == true) {
+            repeatCount++
+        }
+        val repeat = if (action == KeyEvent.ACTION_DOWN) repeatCount else 0
+        val meta = modifiers or (input?.metaState ?: 0)
         return KeyEvent(downTime, SystemClock.uptimeMillis(), action, code, repeat, meta,
                 KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0)
     }
@@ -247,28 +251,6 @@ class AndroidKeyEvent @JvmOverloads constructor(
                 }
             }
         }
-    }
-
-    /**
-     * Get the Android key meta state from a W3C key event
-     * @param keyEvent W3C key event
-     * @return
-     */
-    private fun getMetaState(keyEvent: W3CKeyEvent): Int {
-        var metaState = 0
-        if (keyEvent.isAltKey) {
-            metaState = metaState or KeyEvent.META_ALT_MASK
-        }
-        if (keyEvent.isCtrlKey) {
-            metaState = metaState or KeyEvent.META_CTRL_MASK
-        }
-        if (keyEvent.isShiftKey) {
-            metaState = metaState or KeyEvent.META_SHIFT_MASK
-        }
-        if (keyEvent.isMetaKey) {
-            metaState = metaState or KeyEvent.META_META_MASK
-        }
-        return metaState
     }
 
     private fun inject(event: KeyEvent) {
