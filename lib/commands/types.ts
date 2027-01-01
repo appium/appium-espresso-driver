@@ -1,3 +1,12 @@
+export interface DeviceInfo {
+  apiVersion: string;
+  platformVersion: string;
+  manufacturer: string;
+  model: string;
+  realDisplaySize: string;
+  displayDensity: number;
+}
+
 /**
  * A dictionary where each key contains a unique display identifier
  * and values are dictionaries with following items:
