@@ -1,3 +1,9 @@
+## [11.8.1](https://github.com/appium/appium-espresso-driver/compare/v11.8.0...v11.8.1) (2027-01-01)
+
+### Bug Fixes
+
+* retain W3C keyboard state across commands and isolate legacy keys ([#1323](https://github.com/appium/appium-espresso-driver/issues/1323)) ([d396c8b](https://github.com/appium/appium-espresso-driver/commit/d396c8bc9a82f8d847b36b5ee658e92d3295ee61))
+
 ## [11.8.0](https://github.com/appium/appium-espresso-driver/compare/v11.7.9...v11.8.0) (2026-12-31)
 
 ### Features
