@@ -48,6 +48,12 @@ describe('compose support disabled', {timeout: E2E_TEST_TIMEOUT}, function () {
     await deleteSession();
   });
 
+  it('should support mobile: type without Compose dependencies', async function () {
+    const field = await getField();
+    assert.equal(await driver.execute('mobile: type', {text: 'abcЖ'}), true);
+    assert.equal(await field.getText(), 'abcЖ');
+  });
+
   // The IME may drop characters while the emulator is still busy after the session start
   const typeAndCheck = (expected: string, type: (el: Awaited<ReturnType<typeof getField>>) => Promise<unknown>) =>
     retryInterval(3, 1000, async () => {

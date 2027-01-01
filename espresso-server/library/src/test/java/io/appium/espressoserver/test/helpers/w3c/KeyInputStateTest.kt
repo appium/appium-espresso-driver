@@ -1,5 +1,6 @@
 package io.appium.espressoserver.test.helpers.w3c
 
+import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys
 import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
 import io.appium.espressoserver.lib.helpers.w3c.state.getGlobalKeyState
 import org.junit.Assert
@@ -18,8 +19,7 @@ class KeyInputStateTest {
 
     @Test
     fun shouldSetAltToTrueIfJustOneIsTrue() {
-        keyInputStateOne!!.isAlt = true
-        keyInputStateTwo!!.isAlt = false
+        keyInputStateOne!!.addPressed(NormalizedKeys.ALT)
         val keyInputStates = arrayOf(keyInputStateOne, keyInputStateTwo)
         val aggregateKeyInputState = getGlobalKeyState(listOfNotNull(*keyInputStates))
         Assert.assertTrue(aggregateKeyInputState.isAlt)
@@ -27,8 +27,6 @@ class KeyInputStateTest {
 
     @Test
     fun shouldSetAltToFalseIfAllAreFalse() {
-        keyInputStateOne!!.isAlt = false
-        keyInputStateTwo!!.isAlt = false
         val keyInputStates = arrayOf(keyInputStateOne, keyInputStateTwo)
         val aggregateKeyInputState = getGlobalKeyState(listOfNotNull(*keyInputStates))
         Assert.assertFalse(aggregateKeyInputState.isAlt)
@@ -36,14 +34,10 @@ class KeyInputStateTest {
 
     @Test
     fun shouldTestSeveralKeyStates() {
-        keyInputStateOne!!.isAlt = true
-        keyInputStateOne!!.isCtrl = true
-        keyInputStateOne!!.isShift = false
-        keyInputStateOne!!.isMeta = false
-        keyInputStateTwo!!.isAlt = false
-        keyInputStateTwo!!.isCtrl = true
-        keyInputStateTwo!!.isShift = false
-        keyInputStateTwo!!.isMeta = true
+        keyInputStateOne!!.addPressed(NormalizedKeys.ALT)
+        keyInputStateOne!!.addPressed(NormalizedKeys.CONTROL)
+        keyInputStateTwo!!.addPressed(NormalizedKeys.CONTROL)
+        keyInputStateTwo!!.addPressed(NormalizedKeys.META)
         val keyInputStates = arrayOf(keyInputStateOne, keyInputStateTwo)
         val aggregateKeyInputState = getGlobalKeyState(listOfNotNull(*keyInputStates))
         Assert.assertTrue(aggregateKeyInputState.isAlt)

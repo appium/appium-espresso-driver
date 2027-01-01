@@ -64,6 +64,7 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
       amendCapabilities(installed ? GENERIC_CAPS : APIDEMO_CAPS, {
         'appium:appPackage': pkg,
         'appium:appActivity': '.view.InputEvents',
+        'appium:useNativePointerTypes': true,
         ...(process.env.APPIUM_SYSTEM_PORT && {'appium:systemPort': Number(process.env.APPIUM_SYSTEM_PORT)}),
         ...(process.env.ANDROID_SERIAL && {'appium:udid': process.env.ANDROID_SERIAL}),
         ...(installed && {
@@ -211,9 +212,13 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
     assert.deepEqual((await report()).events, []);
     assert.equal(await control('input_check').getAttribute('checked'), 'false');
   });
-  for (const pointerType of [undefined, 'touch', 'mouse', 'pen']) {
-    const isPen = pointerType === 'pen';
-    it(`treats ${pointerType ?? 'an omitted pointer type'} as ${isPen ? 'stylus' : 'touch'} across two commands`, async () => {
+  for (const [pointerType, source, toolType, buttons] of [
+    [undefined, 0x1002, 1, 0],
+    ['touch', 0x1002, 1, 0],
+    ['mouse', 0x2002, 3, 1],
+    ['pen', 0x4002, 2, 0],
+  ] as const) {
+    it(`keeps the native mapping for ${pointerType ?? 'an omitted pointer type'} across two commands`, async () => {
       const device = {type: 'pointer', id: 'p', ...(pointerType && {parameters: {pointerType}})};
       await post({...device, actions: [await move('input_check'), {...down, pressure: 0.5}]});
       await post({...device, actions: [up]});
@@ -224,11 +229,11 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
       );
       assert.deepEqual(
         r.events.map((e) => e.buttonState),
-        [0, 0],
+        [buttons, 0],
       );
       for (const e of r.events) {
-        assert.equal(e.source, isPen ? 0x4002 : 0x1002);
-        assert.equal(e.pointers[0].toolType, isPen ? 2 : 1);
+        assert.equal(e.source, source);
+        assert.equal(e.pointers[0].toolType, toolType);
         assert.equal(e.downTime, r.events[0].downTime);
       }
       assert.equal(r.events[0].pointers[0].pressure, 0.5);

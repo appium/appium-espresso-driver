@@ -37,6 +37,7 @@ describe('actions commands', function () {
       {type: 'pointer', id: 'null', parameters: null, actions: []},
       {type: 'pointer', id: 'unknown', parameters: {pointerType: 'unknown'}, actions: []},
       {type: 'pointer', id: 'finger', parameters: {pointerType: 'touch'}, actions: []},
+      {type: 'pointer', id: 'pen', parameters: {pointerType: 'pen'}, actions: []},
       {type: 'pointer', id: 'mouse', parameters: {pointerType: 'mouse'}, actions: []},
     ];
     const key = {type: 'key', id: 'kb', actions: [{type: 'keyDown', value: 'a'}]};
@@ -51,6 +52,7 @@ describe('actions commands', function () {
   });
 
   it('preserves an explicit pen and its properties across requests', async function () {
+    driver.opts.useNativePointerTypes = true;
     const pen = {type: 'pointer', id: 'stylus', parameters: {pointerType: 'pen'}};
     const press = {
       ...pen,
@@ -68,6 +70,39 @@ describe('actions commands', function () {
       command.args,
       original.map((source) => ['/actions', 'POST', {actions: [source]}]),
     );
+  });
+
+  it('only opts explicit mouse and pen sources into native input', async function () {
+    driver.opts.useNativePointerTypes = true;
+    const pointer = {type: 'pointer', actions: []};
+    const omitted = {...pointer, id: 'omitted'};
+    const empty = {...pointer, id: 'empty', parameters: {}};
+    const touch = {...pointer, id: 'finger', parameters: {pointerType: 'touch'}};
+    const mouse = {...pointer, id: 'mouse', parameters: {pointerType: 'mouse', extra: true}};
+    const key = {type: 'key', id: 'keyboard', actions: []};
+    const actions = [omitted, empty, touch, mouse, key];
+    const original = structuredClone(actions);
+    await driver.performActions(actions);
+    assert.deepEqual(actions, original);
+    assert.deepEqual(command.firstCall.args, [
+      '/actions',
+      'POST',
+      {actions: [{...touch, id: 'omitted'}, {...touch, id: 'empty'}, touch, mouse, key]},
+    ]);
+  });
+
+  it('rejects malformed native pointer parameters before dispatching any source', async function () {
+    driver.opts.useNativePointerTypes = true;
+    for (const parameters of [null, [], 'mouse', 1, {pointerType: null}, {pointerType: 'unknown'}]) {
+      await assert.rejects(
+        driver.performActions([
+          {type: 'key', id: 'keyboard', actions: [{type: 'keyDown', value: 'a'}]},
+          {type: 'pointer', id: 'invalid', parameters, actions: []},
+        ]),
+        {name: 'InvalidArgumentError'},
+      );
+    }
+    assert.equal(command.callCount, 0);
   });
 
   it('rejects a non-array before proxying the request', async function () {

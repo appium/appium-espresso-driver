@@ -93,9 +93,8 @@ class KeyDispatchTest {
         val actionObject = ActionObject(id, InputSourceType.KEY, InputSource.ActionType.KEY_DOWN, 0)
         actionObject.value = alt
         val keyInputState = KeyInputState()
-        keyInputState.addPressed("ALT")
-        keyInputState.isAlt = true
-        keyInputState.isCtrl = true
+        keyInputState.addPressed(NormalizedKeys.ALT)
+        keyInputState.addPressed(NormalizedKeys.CONTROL)
         assertTrue(keyInputState.isAlt)
         assertTrue(keyInputState.isCtrl)
         dispatchKeyUp(adapter, actionObject, keyInputState, inputStateTable)
