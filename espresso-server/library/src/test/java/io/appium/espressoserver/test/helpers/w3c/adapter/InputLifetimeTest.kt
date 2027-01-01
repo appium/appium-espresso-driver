@@ -29,7 +29,7 @@ class InputLifetimeTest {
     private val keys = mutableListOf<KeyEvent>()
     private val keyActions get() = keys.map { it.action }
     private val motion = mutableListOf<MotionEvent>()
-    private val contacts = mutableListOf<Pair<Float, Float>>()
+    private val contacts get() = motion.map { it.pressure to it.size }
     private val events = mutableListOf<String>()
     private var rejectUp = false
     private val sessionId = UUID.randomUUID().toString()
@@ -41,7 +41,6 @@ class InputLifetimeTest {
             }
             keysSeenByMotion.add(keys.size)
             motion.add(MotionEvent.obtain(event))
-            contacts.add(event.pressure to event.size)
             events.add("${MotionEvent.actionToString(event.action)} $pointers")
             return true
         }
@@ -163,6 +162,29 @@ class InputLifetimeTest {
         release()
         assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_MOVE 0@30,40", "ACTION_UP 0@30,40"), events)
         assertEquals(listOf(0.5f to 0.25f, 1f to 1f, 0.5f to 0.25f), contacts)
+    }
+
+    @Test
+    fun twoFingersKeepSeparateContactPropertiesAndReleaseInReverseOrder() {
+        val first = """{"type":"pointerDown","button":0,"pressure":0.25,"size":0.5,"width":6,"height":12}"""
+        val second = """{"type":"pointerDown","button":0,"pressure":0.75,"size":0.25,"width":8,"height":4}"""
+        request("a" to "${moveTo(10, 20)}, $first", "b" to "${moveTo(30, 40)}, $second")
+        release()
+
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN,
+                MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP), motion.map { it.actionMasked })
+        for (event in motion.subList(1, 3)) {
+            assertEquals(1, event.actionIndex)
+            assertEquals(0, event.buttonState)
+            assertEquals(0.25f, event.getPressure(0), 0f)
+            assertEquals(0.75f, event.getPressure(1), 0f)
+            assertEquals(0.5f, event.getSize(0), 0f)
+            assertEquals(0.25f, event.getSize(1), 0f)
+            assertEquals(12f, event.getTouchMajor(0), 0f)
+            assertEquals(6f, event.getTouchMinor(0), 0f)
+            assertEquals(8f, event.getTouchMajor(1), 0f)
+            assertEquals(4f, event.getTouchMinor(1), 0f)
+        }
     }
 
     @Test
