@@ -1,3 +1,9 @@
+## [11.8.2](https://github.com/appium/appium-espresso-driver/compare/v11.8.1...v11.8.2) (2027-01-01)
+
+### Bug Fixes
+
+* do not pull a running screen recording when the session ends ([#1333](https://github.com/appium/appium-espresso-driver/issues/1333)) ([a4bd3e3](https://github.com/appium/appium-espresso-driver/commit/a4bd3e3aeedc5452136b0be328aad0577fb55ded))
+
 ## [11.8.1](https://github.com/appium/appium-espresso-driver/compare/v11.8.0...v11.8.1) (2027-01-01)
 
 ### Bug Fixes
