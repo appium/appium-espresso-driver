@@ -36,6 +36,21 @@ describe('basic commands', {timeout: E2E_TEST_TIMEOUT}, function () {
     assert.ok((xpath.select('//*', doc as unknown as Node) as Node[]).length > 0);
   });
 
+  it('should insert text only into the focused editor with mobile: type', async function () {
+    await assert.rejects(driver.execute('mobile: type', {text: 'hello'}), /focused element/);
+    await driver.$('~App').click();
+    await driver.$('~Activity').click();
+    await driver.$('~Custom Title').click();
+    const el = await driver.$(await driver.findElement('class name', 'android.widget.EditText'));
+    await el.click();
+    await driver.elementClear(el.elementId);
+    await el.click();
+    assert.equal(await driver.execute('mobile: type', {text: 'hello'}), true);
+    assert.equal(await driver.execute('mobile: type', {text: ''}), false);
+    assert.equal(await driver.execute('mobile: type', {text: 'テスト🎯'}), true);
+    assert.equal(await el.getText(), 'helloテスト🎯');
+  });
+
   it('should set value and replace it', async function () {
     await driver.$('~App').click();
     await driver.$('~Activity').click();

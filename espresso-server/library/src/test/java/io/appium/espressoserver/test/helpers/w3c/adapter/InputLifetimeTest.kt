@@ -18,6 +18,7 @@ import io.appium.espressoserver.lib.helpers.w3c.models.Origin
 import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -358,6 +359,27 @@ class InputLifetimeTest {
     }
 
     @Test
+    fun repeatsKeepTheirCountAndFirstDownTimeWithTouchAndAcrossRequests() {
+        val down = """{"type":"keyDown","value":"a"}"""
+        val up = """{"type":"keyUp","value":"a"}"""
+        val tap = """{"type":"pointer","id":"p","parameters":{"pointerType":"touch"},
+            "actions":[${moveTo(10, 20)}, $DOWN, $UP]}"""
+        fun keyboard(actions: String) = """{"type":"key","id":"k","actions":[$actions]}"""
+
+        perform("${keyboard("$down,$down,$up")},$tap")
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), motion.map { it.action })
+        perform("$tap,${keyboard("$down,$down")}")
+        perform(keyboard(down))
+        release()
+        release()
+
+        assertEquals(listOf(0, 1, 0, 0, 1, 2, 0), keys.map { it.repeatCount })
+        assertEquals(listOf(0, 0, 1, 0, 0, 0, 1), keyActions)
+        assertEquals(1, keys.take(3).map { it.downTime }.distinct().size)
+        assertEquals(1, keys.drop(3).map { it.downTime }.distinct().size)
+    }
+
+    @Test
     fun mappedKeyUpUsesTheCurrentModifiersAcrossRequests() {
         perform("""{"type":"key","id":"k","actions":[
             {"type":"keyDown","value":"\uE008"},{"type":"keyDown","value":"a"}]}""")
@@ -377,6 +399,71 @@ class InputLifetimeTest {
         assertEquals(listOf(KeyEvent.KEYCODE_META_RIGHT, KeyEvent.KEYCODE_DPAD_LEFT,
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_META_RIGHT), keys.map { it.keyCode })
         assertEquals(listOf(true, true, true, false), keys.map { it.isMetaPressed })
+        assertTrue(keys[1].hasModifiers(KeyEvent.META_META_RIGHT_ON))
+        assertTrue(keys[2].hasModifiers(KeyEvent.META_META_RIGHT_ON))
+    }
+
+    @Test
+    fun leftShiftDoesNotRepeatOrReleaseRightShift() {
+        perform("""{"type":"key","id":"k","actions":[{"type":"keyDown","value":"\uE050"}]}""")
+        perform("""{"type":"key","id":"k","actions":[
+            {"type":"keyDown","value":"\uE008"},{"type":"keyDown","value":"\uE008"},
+            {"type":"keyUp","value":"\uE008"},{"type":"keyDown","value":"\uE012"}]}""")
+        release()
+        val left = KeyEvent.KEYCODE_SHIFT_LEFT
+        val right = KeyEvent.KEYCODE_SHIFT_RIGHT
+        val arrow = KeyEvent.KEYCODE_DPAD_LEFT
+        assertEquals(listOf(right, left, left, left, arrow, arrow, right), keys.map { it.keyCode })
+        assertEquals(listOf(0, 0, 1, 0, 0, 0, 0), keys.map { it.repeatCount })
+        val rightOnly = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_RIGHT_ON
+        val both = rightOnly or KeyEvent.META_SHIFT_LEFT_ON
+        assertEquals(listOf(rightOnly, both, both, rightOnly, rightOnly, rightOnly, 0), keys.map { it.metaState })
+    }
+
+    @Test
+    fun releasingAnUnpressedSideDoesNotClearTheHeldModifier() {
+        perform("""{"type":"key","id":"k","actions":[
+            {"type":"keyDown","value":"\uE009"},{"type":"keyUp","value":"\uE051"},
+            {"type":"keyDown","value":"\uE012"}]}""")
+        release()
+        assertEquals(listOf(KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_DPAD_LEFT,
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_CTRL_LEFT), keys.map { it.keyCode })
+        assertTrue(keys[1].hasModifiers(KeyEvent.META_CTRL_LEFT_ON))
+    }
+
+    @Test
+    fun numpadAndDigitStillReleaseTheSameNormalizedKey() {
+        perform("""{"type":"key","id":"k","actions":[
+            {"type":"keyDown","value":"\uE01B"},{"type":"keyUp","value":"1"}]}""")
+        assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), keyActions)
+        release()
+        assertEquals(2, keys.size)
+    }
+
+    @Test
+    fun releaseLiftsBothSidesInReverseOrder() {
+        perform("""{"type":"key","id":"k","actions":[
+            {"type":"keyDown","value":"\uE009"},{"type":"keyDown","value":"\uE051"}]}""")
+        release()
+        release()
+        val left = KeyEvent.KEYCODE_CTRL_LEFT
+        val right = KeyEvent.KEYCODE_CTRL_RIGHT
+        assertEquals(listOf(left, right, right, left), keys.map { it.keyCode })
+        assertEquals(listOf(0, 0, 1, 1), keyActions)
+        assertTrue(keys[2].hasModifiers(KeyEvent.META_CTRL_LEFT_ON))
+        assertEquals(0, keys.last().metaState)
+    }
+
+    @Test
+    fun motionCombinesOnlyTheHeldSidesAcrossKeyboards() {
+        perform("""{"type":"key","id":"a","actions":[{"type":"keyDown","value":"\uE00A"}]},
+            {"type":"key","id":"b","actions":[{"type":"keyDown","value":"\uE052"}]}""")
+        request("finger" to DOWN)
+        perform("""{"type":"key","id":"b","actions":[{"type":"keyUp","value":"\uE052"}]}""")
+        request("finger" to UP)
+        release()
+        val left = KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
+        assertEquals(listOf(left or KeyEvent.META_ALT_RIGHT_ON, left), motion.map { it.metaState })
     }
 
     @Test
