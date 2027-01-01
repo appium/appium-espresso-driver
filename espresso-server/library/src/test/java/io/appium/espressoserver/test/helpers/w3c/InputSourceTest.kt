@@ -1,5 +1,6 @@
 package io.appium.espressoserver.test.helpers.w3c
 
+import io.appium.espressoserver.lib.helpers.w3c.state.KeyIdentity
 import com.google.gson.Gson
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.InputSourceType
@@ -116,9 +117,9 @@ class InputSourceTest {
 
         // Add and remove a key and check the state along the way
         Assert.assertFalse(inputState.isPressed("a"))
-        inputState.addPressed("a")
+        inputState.pressed.add(KeyIdentity("a"))
         Assert.assertTrue(inputState.isPressed("a"))
-        inputState.removePressed("a")
+        inputState.pressed.remove(KeyIdentity("a"))
         Assert.assertFalse(inputState.isPressed("a"))
     }
 

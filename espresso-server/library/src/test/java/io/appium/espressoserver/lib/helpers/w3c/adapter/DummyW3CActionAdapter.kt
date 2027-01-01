@@ -58,6 +58,13 @@ open class DummyW3CActionAdapter : BaseW3CActionAdapter() {
         }
     }
 
+    override fun getKeyCode(keyValue: String?, location: Int): Int {
+        keyValue?.let {
+            return Character.getNumericValue(keyValue[0])
+        }
+        return -1
+    }
+
     override fun keyDown(keyDownEvent: W3CKeyEvent) {
         // No-op
     }

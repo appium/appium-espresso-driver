@@ -58,12 +58,6 @@ interface W3CActionAdapter {
     @Throws(AppiumException::class)
     fun getKeyCode(keyValue: String?, location: Int): Int
 
-    @Throws(AppiumException::class)
-    fun getCharCode(keyValue: String?, location: Int): Int
-
-    @Throws(AppiumException::class)
-    fun getWhich(keyValue: String?, location: Int): Int
-
     fun getPointerMoveDurationMargin(pointerInputState: PointerInputState): Double
 
     fun pointerMoveIntervalDuration(): Int
