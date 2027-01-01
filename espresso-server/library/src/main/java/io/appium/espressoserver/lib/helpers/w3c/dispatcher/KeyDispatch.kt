@@ -3,7 +3,6 @@ package io.appium.espressoserver.lib.helpers.w3c.dispatcher
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.helpers.w3c.adapter.W3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.KeyNormalizer
-import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.getCode
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.getLocation
 import io.appium.espressoserver.lib.helpers.w3c.models.ActionObject
@@ -24,46 +23,18 @@ private fun dispatchKeyEvent(dispatcherAdapter: W3CActionAdapter,
     // Get the base Key Event
     val keyEvent = getKeyEvent(dispatcherAdapter, actionObject.value!!)
     keyEvent.source = inputState
-    val key = keyEvent.key!!
-
-    // 3. If the input state's pressed property contains key, let repeat be true, otherwise let repeat be false.
-    if (inputState.isPressed(key)) {
-        keyEvent.isRepeat = true
+    val identity = keyEvent.identity
+    if (down) {
+        keyEvent.isRepeat = !inputState.pressed.add(identity)
+    } else {
+        inputState.pressed.remove(identity)
     }
+    keyEvent.metaState = inputState.toMetaState()
 
-    // 6. Let charCode, keyCode and which be the implementation-specific values of the charCode,
-    // keyCode and which properties.
-    // Omitting this for now until there's an implementation that needs it.
-
-    // 7-10: Set the alt, shift, ctrl meta key state
     dispatcherAdapter.logger.info(String.format(
             "Dispatching '%s' event on input source with id %s with properties '%s'",
             if (down) "keyDown" else "keyUp", actionObject.id, keyEvent.logMessage()
     ))
-    if (down) {
-        inputState.isAlt = inputState.isAlt || key == NormalizedKeys.ALT
-        inputState.isShift = inputState.isShift || key == NormalizedKeys.SHIFT
-        inputState.isCtrl = inputState.isCtrl || key == NormalizedKeys.CONTROL
-        inputState.isMeta = inputState.isMeta || key == NormalizedKeys.META
-    } else {
-        inputState.isAlt = inputState.isAlt && key != NormalizedKeys.ALT
-        inputState.isShift = inputState.isShift && key != NormalizedKeys.SHIFT
-        inputState.isCtrl = inputState.isCtrl && key != NormalizedKeys.CONTROL
-        inputState.isMeta = inputState.isMeta && key != NormalizedKeys.META
-    }
-
-    // Set the alt, shift, ctrl and meta states on the Key Event
-    keyEvent.isAltKey = inputState.isAlt
-    keyEvent.isCtrlKey = inputState.isCtrl
-    keyEvent.isShiftKey = inputState.isShift
-    keyEvent.isMetaKey = inputState.isMeta
-
-    // 11: Add key to the set corresponding to input state's pressed property
-    if (down) {
-        inputState.addPressed(key)
-    } else {
-        inputState.removePressed(key)
-    }
 
     // Must lock the dispatcherAdapter in-case other threads are also using it
     dispatcherAdapter.lockAdapter()

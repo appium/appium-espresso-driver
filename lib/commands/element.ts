@@ -5,6 +5,7 @@ import type {EspressoDriver} from '../driver.js';
 
 declare module '../driver.js' {
   interface EspressoDriver {
+    mobileType(...args: Parameters<typeof mobileType>): ReturnType<typeof mobileType>;
     mobilePerformEditorAction(
       ...args: Parameters<typeof mobilePerformEditorAction>
     ): ReturnType<typeof mobilePerformEditorAction>;
@@ -19,6 +20,14 @@ declare module '../driver.js' {
     mobileClickAction(...args: Parameters<typeof mobileClickAction>): ReturnType<typeof mobileClickAction>;
     mobileDismissAutofill(...args: Parameters<typeof mobileDismissAutofill>): ReturnType<typeof mobileDismissAutofill>;
   }
+}
+
+/** Insert text into the focused native editor without switching the device IME. */
+export async function mobileType(this: EspressoDriver, text: string | number | boolean): Promise<boolean> {
+  if (typeof text !== 'string' && typeof text !== 'boolean' && typeof text !== 'number') {
+    throw new errors.InvalidArgumentError("'text' must be a string, number or boolean");
+  }
+  return await this.espresso.jwproxy.command('/appium/device/type', 'POST', {text: String(text)});
 }
 
 /**
