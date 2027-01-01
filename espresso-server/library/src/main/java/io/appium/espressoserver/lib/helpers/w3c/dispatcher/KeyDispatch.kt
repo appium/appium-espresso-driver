@@ -3,7 +3,6 @@ package io.appium.espressoserver.lib.helpers.w3c.dispatcher
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.helpers.w3c.adapter.W3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.KeyNormalizer
-import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.getCode
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.getLocation
 import io.appium.espressoserver.lib.helpers.w3c.models.ActionObject
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource
@@ -18,11 +17,8 @@ private fun dispatchKeyEvent(dispatcherAdapter: W3CActionAdapter,
                              actionObject: ActionObject,
                              inputState: KeyInputState,
                              inputStateTable: InputStateTable,
-                             @Suppress("UNUSED_PARAMETER") tickDuration: Float,
-                             down: Boolean): W3CKeyEvent {
-    // Get the base Key Event
-    val keyEvent = getKeyEvent(dispatcherAdapter, actionObject.value!!)
-    keyEvent.source = inputState
+                             down: Boolean) {
+    val keyEvent = getKeyEvent(dispatcherAdapter, actionObject.value!!, inputState)
     val identity = keyEvent.identity
     if (down) {
         keyEvent.isRepeat = !inputState.pressed.add(identity)
@@ -62,63 +58,19 @@ private fun dispatchKeyEvent(dispatcherAdapter: W3CActionAdapter,
             "Current state of key input source with id: %s",
             inputState.logMessage()
     ))
-    return keyEvent
 }
 
-/**
- * Dispatch a key down event (in accordance with https://www.w3.org/TR/webdriver/#keyboard-actions)
- *
- * @param dispatcherAdapter Adapter that has implementation specific keyDown event
- * @param actionObject W3C Action Object
- * @param inputState State of the input source
- * @param inputStateTable All of the input states for this session
- * @param tickDuration How long the 'tick' is. This is unused currently but may be used in the future
- * @return W3CKeyEvent (for testing purposes). 'null' if the dispatch failed.
- */
-@Throws(AppiumException::class)
-fun dispatchKeyDown(dispatcherAdapter: W3CActionAdapter,
-                    actionObject: ActionObject, inputState: KeyInputState,
-                    inputStateTable: InputStateTable, tickDuration: Float = 0f): W3CKeyEvent? =
-     dispatchKeyEvent(dispatcherAdapter, actionObject, inputState, inputStateTable, tickDuration, true)
+fun dispatchKeyDown(adapter: W3CActionAdapter, action: ActionObject,
+                    state: KeyInputState, table: InputStateTable) =
+        dispatchKeyEvent(adapter, action, state, table, down = true)
 
-/**
- * Dispatch a key up event (in accordance with https://www.w3.org/TR/webdriver/#keyboard-actions)
- *
- * @param dispatcherAdapter Adapter that has implementation specific keyDown event
- * @param actionObject W3C Action Object
- * @param inputState State of the input source
- * @param inputStateTable All of the input states for this session
- * @param tickDuration How long the 'tick' is. This is unused currently but may be used in the future
- * @return W3CKeyEvent (for testing purposes). 'null' if the dispatch failed.
- */
-@Throws(AppiumException::class)
-fun dispatchKeyUp(dispatcherAdapter: W3CActionAdapter,
-                  actionObject: ActionObject, inputState: KeyInputState,
-                  inputStateTable: InputStateTable, tickDuration: Float = 0f): W3CKeyEvent? =
-        dispatchKeyEvent(dispatcherAdapter, actionObject, inputState, inputStateTable, tickDuration, false)
+fun dispatchKeyUp(adapter: W3CActionAdapter, action: ActionObject,
+                  state: KeyInputState, table: InputStateTable) =
+        dispatchKeyEvent(adapter, action, state, table, down = false)
 
-/**
- * Helper method to get a Key Event that has common attributes between KeyUp and KeyDispatch
- * @param rawKey The value of the key stroke
- * @return W3CKeyEvent Key event info used by adapter
- */
-@Throws(AppiumException::class)
-fun getKeyEvent(dispatcherAdapter: W3CActionAdapter, rawKey: String): W3CKeyEvent = W3CKeyEvent().apply {
-    // 1. Let raw key be action's value property
-
-    // 2. Let key be equal to the normalised key value for raw key
-    this.key = KeyNormalizer.toNormalizedKey(rawKey)
-
-    // 4. Let code be 'code' for raw keypress
-    this.code = getCode(rawKey)
-
-    // 5. Let location be the key location for raw key
-    this.location = getLocation(rawKey)
-
-    // 6. Let charCode, keyCode and which be the implementation-specific values of the charCode,
-    // keyCode and which properties appropriate for a key with key key and location location on
-    // a 102 key US keyboard
-    this.keyCode = dispatcherAdapter.getKeyCode(this.key, this.location)
-    this.charCode = dispatcherAdapter.getCharCode(this.code, this.location)
-    this.which = dispatcherAdapter.getWhich(this.key, this.location)
-}
+internal fun getKeyEvent(adapter: W3CActionAdapter, rawKey: String, state: KeyInputState) =
+        W3CKeyEvent(state).apply {
+            key = KeyNormalizer.toNormalizedKey(rawKey)
+            location = getLocation(rawKey)
+            keyCode = adapter.getKeyCode(key, location)
+        }
