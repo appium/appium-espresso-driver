@@ -94,13 +94,12 @@ class PointerDispatchTest {
                 KeyInputState()
         )
 
-        var dispatchResult: BaseDispatchResult
-        do {
+        while (callable != null) {
             dummyW3CActionAdapter.now += 50
-            dispatchResult = requireNotNull(callable).call()
+            val dispatchResult = callable.call()
             dispatchResult.perform()
             callable = dispatchResult.next
-        } while (dispatchResult.hasNext())
+        }
 
         val pointerMoveEvents = dummyW3CActionAdapter.getPointerMoveEvents()
         assertEquals(20, pointerMoveEvents.size)

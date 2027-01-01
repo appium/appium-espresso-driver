@@ -10,7 +10,7 @@ private const val MAX_DISPATCH_COST_MS = 40L
 internal const val MIN_CONTACT_INTERVAL_MS = 40L
 
 /** One monotonic timeline per repeated tap sequence, in milliseconds. */
-internal class TapClock(private val singleTapWithHolds: Boolean = false) {
+internal class TapClock(private val singleTapWithHolds: Boolean) {
     private var deadline = 0L
     private var started = false
     private var earliestContact = 0L
@@ -66,7 +66,7 @@ internal class TapClock(private val singleTapWithHolds: Boolean = false) {
         return shortfall.coerceIn(0L, MAX_LIFT_ADVANCE_MS)
     }
 
-    fun remaining(duration: Float, now: Long, followingGap: Float? = null): Float {
+    fun remaining(duration: Float, now: Long, followingGap: Float?): Float {
         if (duration == 0f) return 0f
         deadline += duration.toLong()
         val advance = if (pressed && followingGap != null) {

@@ -100,7 +100,7 @@ class ActionSequenceTest {
         // The 60/40 cycle can reserve at most half the difference for the lift.
         assertEquals(26f, clock.remaining(60f, 24, 40f), 0f)
         clock.recordDispatch(3, 50, 74)
-        assertEquals(26f, clock.remaining(40f, 74), 0f)
+        assertEquals(26f, clock.remaining(40f, 74, null), 0f)
 
         // A long stall still leaves recovery time and cannot skip a press.
         clock.recordDispatch(6, 100, 180)
@@ -109,11 +109,11 @@ class ActionSequenceTest {
 
     @Test
     fun slowLiftCannotConsumeTheNextGap() {
-        val clock = TapClock()
+        val clock = TapClock(singleTapWithHolds = false)
         clock.recordDispatch(1, 0, 20)
-        assertEquals(50f, clock.remaining(70f, 20), 0f)
+        assertEquals(50f, clock.remaining(70f, 20, null), 0f)
         clock.recordDispatch(3, 70, 120)
-        assertEquals(40f, clock.remaining(55f, 120), 0f)
+        assertEquals(40f, clock.remaining(55f, 120, null), 0f)
     }
 
     @Test
@@ -152,31 +152,31 @@ class ActionSequenceTest {
 
     @Test
     fun recoverSmallDelaysWithoutSkippingAGap() {
-        val clock = TapClock()
+        val clock = TapClock(singleTapWithHolds = false)
         clock.recordDispatch(1, 0, 0)
         assertEquals(70f, clock.remaining(70f, 0, 55f), 0f)
         clock.recordDispatch(3, 70, 92)
-        assertEquals(40f, clock.remaining(55f, 92), 0f)
+        assertEquals(40f, clock.remaining(55f, 92, null), 0f)
         clock.recordDispatch(6, 132, 132)
         // Seven ms late. Recover two ms now and carry five to the next press.
         assertEquals(56f, clock.remaining(70f, 132, 55f), 0f)
         clock.recordDispatch(8, 188, 188)
-        assertEquals(67f, clock.remaining(55f, 188), 0f)
+        assertEquals(67f, clock.remaining(55f, 188, null), 0f)
     }
 
     @Test
     fun budgetDispatchOnlyWhenTheFollowingGapIsShort() {
-        val clock = TapClock()
+        val clock = TapClock(singleTapWithHolds = false)
         clock.recordDispatch(1, 0, 20)
         assertEquals(40f, clock.remaining(70f, 20, 55f), 0f)
         clock.recordDispatch(3, 60, 80)
-        assertEquals(45f, clock.remaining(55f, 80), 0f)
+        assertEquals(45f, clock.remaining(55f, 80, null), 0f)
         clock.recordDispatch(6, 125, 145)
         assertEquals(50f, clock.remaining(70f, 145, 90f), 0f)
         clock.recordDispatch(8, 195, 215)
-        assertEquals(70f, clock.remaining(90f, 215), 0f)
+        assertEquals(70f, clock.remaining(90f, 215, null), 0f)
         clock.recordDispatch(11, 285, 305)
-        assertEquals(50f, clock.remaining(70f, 305), 0f)
+        assertEquals(50f, clock.remaining(70f, 305, null), 0f)
     }
 
     @Test
@@ -206,22 +206,22 @@ class ActionSequenceTest {
 
     @Test
     fun slowGroupsStillGetMinimumHoldAndRestAfterInjection() {
-        val clock = TapClock()
+        val clock = TapClock(singleTapWithHolds = false)
         clock.recordDispatch(1, 100, 184)
         assertEquals(40f, clock.remaining(70f, 184, 55f), 0f)
         clock.recordDispatch(3, 224, 255)
-        assertEquals(40f, clock.remaining(55f, 255), 0f)
+        assertEquals(40f, clock.remaining(55f, 255, null), 0f)
         clock.recordDispatch(6, 305, 315)
-        assertEquals(60f, clock.remaining(70f, 315), 0f)
+        assertEquals(60f, clock.remaining(70f, 315, null), 0f)
     }
 
     @Test
     fun idleProcessingCountsTowardsThePause() {
-        val clock = TapClock()
+        val clock = TapClock(singleTapWithHolds = false)
         clock.recordDispatch(1, 0, 70)
         assertEquals(10f, clock.remaining(70f, 100, 55f), 0f)
         clock.recordDispatch(3, 110, 110)
-        assertEquals(35f, clock.remaining(55f, 130), 0f)
+        assertEquals(35f, clock.remaining(55f, 130, null), 0f)
     }
 
     @Test
@@ -250,10 +250,10 @@ class ActionSequenceTest {
     fun shouldPullOutPointerActionsInW3CActions() {
         val multiTouchJson = readAssetFile("multi-touch-actions.json")
         val actions = Actions::class.java.cast(Gson().fromJson(multiTouchJson, Actions::class.java))
-        val actionSequence = ActionSequence(actions!!, ActiveInputSources(), InputStateTable())
+        val actionSequence = ActionSequence(actions!!, ActiveInputSources(), InputStateTable()).iterator()
 
         // Tick #1 of 6
-        var tick = actionSequence.next()
+        var tick = actionSequence.next().iterator()
         var action = tick.next()
         assertEquals(action.id, "finger1")
         assertEquals(action.type, POINTER)
@@ -273,7 +273,7 @@ class ActionSequenceTest {
         assertFalse(tick.hasNext())
 
         // Tick #2 of 6
-        tick = actionSequence.next()
+        tick = actionSequence.next().iterator()
         action = tick.next()
         assertEquals(action.id, "finger1")
         assertEquals(action.type, POINTER)
@@ -287,7 +287,7 @@ class ActionSequenceTest {
         assertEquals(action.button.toLong(), 0)
 
         // Tick #3 of 6
-        tick = actionSequence.next()
+        tick = actionSequence.next().iterator()
         action = tick.next()
         assertEquals(action.id, "finger1")
         assertEquals(action.type, POINTER)
@@ -303,7 +303,7 @@ class ActionSequenceTest {
         assertFalse(tick.hasNext())
 
         // Tick #4 of 6
-        tick = actionSequence.next()
+        tick = actionSequence.next().iterator()
         action = tick.next()
         assertEquals(action.id, "finger1")
         assertEquals(action.type, POINTER)
@@ -325,7 +325,7 @@ class ActionSequenceTest {
         assertFalse(tick.hasNext())
 
         // Tick #5 of 6
-        tick = actionSequence.next()
+        tick = actionSequence.next().iterator()
         action = tick.next()
         assertEquals(action.id, "finger1")
         assertEquals(action.type, POINTER)
@@ -341,7 +341,7 @@ class ActionSequenceTest {
         assertFalse(tick.hasNext())
 
         // Tick #6 of 6
-        tick = actionSequence.next()
+        tick = actionSequence.next().iterator()
         action = tick.next()
         assertEquals(action.id, "finger2")
         assertEquals(action.type, POINTER)
@@ -358,10 +358,10 @@ class ActionSequenceTest {
     fun shouldPullOutKeyActionsInW3CActions() {
         val keyJson = readAssetFile("key-actions.json")
         val actions = Actions::class.java.cast(Gson().fromJson(keyJson, Actions::class.java))
-        val actionSequence = ActionSequence(actions!!, ActiveInputSources(), InputStateTable())
+        val actionSequence = ActionSequence(actions!!, ActiveInputSources(), InputStateTable()).iterator()
 
         var action: ActionObject
-        var tick: Tick
+        var tick: Iterator<ActionObject>
 
         val unicodeChar = '\uE009'.toString()
 
@@ -370,7 +370,7 @@ class ActionSequenceTest {
 
 
         for (i in expectedSubTypes.indices) {
-            tick = actionSequence.next()
+            tick = actionSequence.next().iterator()
             action = tick.next()
             assertEquals(action.type, KEY)
             assertEquals(action.subType, expectedSubTypes[i])

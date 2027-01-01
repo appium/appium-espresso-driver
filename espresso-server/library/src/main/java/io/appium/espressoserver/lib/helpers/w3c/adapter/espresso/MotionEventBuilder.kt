@@ -25,11 +25,7 @@ class MotionEventBuilder {
     fun withAction(action: Int): MotionEventBuilder = apply { motionEventParams.action = action }
     fun withMetaState(metaState: Int): MotionEventBuilder = apply { motionEventParams.metaState = metaState }
     fun withButtonState(buttonState: Int): MotionEventBuilder = apply { motionEventParams.buttonState = buttonState }
-    fun withXPrecision(xPrecision: Float): MotionEventBuilder = apply { motionEventParams.xPrecision = xPrecision }
-    fun withYPrecision(yPrecision: Float): MotionEventBuilder = apply { motionEventParams.yPrecision = yPrecision }
-    fun withDeviceId(deviceId: Int): MotionEventBuilder = apply { motionEventParams.deviceId = deviceId }
     fun withSource(source: Int): MotionEventBuilder = apply { motionEventParams.source = source }
-    fun withEdgeFlags(edgeFlags: Int): MotionEventBuilder = apply { motionEventParams.edgeFlags = edgeFlags }
     fun withPointerType(pointerType: InputSource.PointerType?): MotionEventBuilder = apply { motionEventParams.pointerType = pointerType }
 
     fun build(): MotionEventRunner {
@@ -45,10 +41,6 @@ class MotionEventBuilder {
         var pointerIds: List<Int>? = null
         var actionIndex = 0
         var metaState = 0
-        var xPrecision = 0f
-        var yPrecision = 0f
-        var deviceId = 0
-        var edgeFlags = 0
         var buttonState = 0
         var source = 0
         var pointerType: InputSource.PointerType? = null
@@ -114,10 +106,10 @@ class MotionEventBuilder {
                     pointerCoords,
                     motionEventParams.metaState,
                     motionEventParams.buttonState,
-                    motionEventParams.xPrecision,
-                    motionEventParams.yPrecision,
-                    motionEventParams.deviceId,
-                    motionEventParams.edgeFlags,
+                    0f, // xPrecision
+                    0f, // yPrecision
+                    0, // deviceId
+                    0, // edgeFlags
                     motionEventParams.source,
                     0 // MotionEvent flags. Don't think we need to set these.
             )
