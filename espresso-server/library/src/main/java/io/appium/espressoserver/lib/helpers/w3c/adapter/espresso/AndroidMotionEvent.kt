@@ -11,7 +11,6 @@ class AndroidMotionEvent internal constructor(private val uiController: UiContro
     @Throws(AppiumException::class)
     fun pointerEvent(x: List<Long>?, y: List<Long>?,
                      action: Int,
-                     button: Int?,
                      pointerType: InputSource.PointerType?,
                      globalKeyInputState: KeyInputState?,
                      downEvent: MotionEvent?,
@@ -22,7 +21,6 @@ class AndroidMotionEvent internal constructor(private val uiController: UiContro
         val metaState = globalKeyInputState?.toMetaState() ?: 0
         return MotionEventBuilder()
                 .withAction(action)
-                .withButtonState(extractButton(button, pointerType))
                 .withPointerType(pointerType)
                 .withDownTime(downEvent?.downTime ?: eventTime)
                 .withEventTime(eventTime)

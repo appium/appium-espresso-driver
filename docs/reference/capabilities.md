@@ -591,6 +591,16 @@ List of one or more Gradle module names and their versions to include as
 
 Maximum number of milliseconds to wait until the Espresso server has started.
 
+### useNativePointerTypes
+
+| Name | Type | Default |
+| -- | -- | -- |
+| `appium:useNativePointerTypes` | `boolean` | `false` |
+
+Enable [native mouse and stylus input](../guides/actions.md#pointer-types)
+for explicit `mouse` and `pen` sources in native W3C Actions. An omitted pointer type
+always means touch. This capability has no effect on web contexts.
+
 ### skipServerInstallation
 
 | Name | Type | Default |

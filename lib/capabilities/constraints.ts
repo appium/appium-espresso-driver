@@ -3,6 +3,9 @@ import {commonCapConstraints} from 'appium-android-driver';
 
 export const ESPRESSO_CONSTRAINTS = {
   ...commonCapConstraints,
+  useNativePointerTypes: {
+    isBoolean: true,
+  },
   systemPort: {
     isNumber: true,
   },
