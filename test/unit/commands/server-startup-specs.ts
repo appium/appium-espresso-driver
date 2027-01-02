@@ -389,10 +389,17 @@ describe('server startup commands', function () {
     }
 
     it('should leave the port check to adb if the ADB host is remote', async function () {
-      localServices = ['127.0.0.1:8300'];
+      forwards.set('tcp:8300', OTHER_UDID);
+      localServices = ['127.0.0.1:8301'];
       const driver = createDriver(UDID);
       await createSession(driver, {'appium:remoteAdbHost': '192.168.1.50'});
-      assert.deepStrictEqual([...forwards], [['tcp:8300', UDID]]);
+      assert.deepStrictEqual(
+        [...forwards],
+        [
+          ['tcp:8300', OTHER_UDID],
+          ['tcp:8301', UDID],
+        ],
+      );
       sinon.assert.notCalled(connect);
     });
 

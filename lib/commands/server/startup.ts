@@ -204,15 +204,15 @@ export async function removePortForward(driver: EspressoDriver): Promise<void> {
 
 /** Forwards the requested system port, or a free one if none is requested, to the Espresso server. */
 async function forwardSystemPort(driver: EspressoDriver): Promise<void> {
-  const {systemPort} = driver.opts;
+  let {systemPort} = driver.opts;
   if (systemPort) {
     await driver.adb.forwardPort(systemPort, DEVICE_PORT);
-    driver.forwardedSystemPort = systemPort;
   } else {
-    driver.forwardedSystemPort = await reserveSystemPort(driver.adb, driver.getAdbHost() || '127.0.0.1');
-    driver.opts.systemPort = driver.forwardedSystemPort;
+    systemPort = await reserveSystemPort(driver.adb, driver.getAdbHost() || '127.0.0.1');
+    driver.opts.systemPort = systemPort;
   }
-  driver.log.debug(`Forwarded system port ${driver.forwardedSystemPort} to Espresso Server port ${DEVICE_PORT}`);
+  driver.forwardedSystemPort = systemPort;
+  driver.log.debug(`Forwarded system port ${systemPort} to Espresso Server port ${DEVICE_PORT}`);
 }
 
 function isLoopbackHost(host: string): boolean {
@@ -222,10 +222,11 @@ function isLoopbackHost(host: string): boolean {
 /** Forwards the first port of the default range which no other session or service uses. */
 async function reserveSystemPort(adb: ADB, host: string): Promise<number> {
   const [startPort, endPort] = SYSTEM_PORT_RANGE;
+  const isLocalHost = isLoopbackHost(host);
   let lastError: unknown;
   for (let port = startPort; port <= endPort; port++) {
     // adb may bind one loopback address family while another service owns the address the driver uses
-    if (isLoopbackHost(host) && (await net.checkPortStatus(port, {host})) === 'open') {
+    if (isLocalHost && (await net.checkPortStatus(port, {host})) === 'open') {
       continue;
     }
     try {
