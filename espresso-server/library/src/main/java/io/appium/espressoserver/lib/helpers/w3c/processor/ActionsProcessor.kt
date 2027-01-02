@@ -26,6 +26,7 @@ import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
 
 import io.appium.espressoserver.lib.helpers.w3c.processor.KeyProcessor.processKeyAction
 import io.appium.espressoserver.lib.helpers.w3c.processor.PauseProcessor.processNullAction
+import io.appium.espressoserver.lib.helpers.w3c.processor.PauseProcessor.processPauseAction
 import io.appium.espressoserver.lib.helpers.w3c.processor.PointerProcessor.processPointerAction
 
 object ActionsProcessor {
@@ -35,14 +36,8 @@ object ActionsProcessor {
      */
     @Throws(InvalidArgumentException::class, NotYetImplementedException::class)
     fun processSourceActionSequence(inputSource: InputSource, activeInputSources: ActiveInputSources, inputStateTable: InputStateTable): List<ActionObject> {
-        // 1: Get the type
-        // 2: If type is not "key", "pointer", or "none", return an error
-        inputSource.type
-                ?: throw InvalidArgumentException("'type' is required in input source and must be one of: pointer, key, none")
-
-
-        // 3: Get the ID from the input source
-        // 4: If id is undefined or is not a String, return error
+        val type = inputSource.type
+            ?: throw InvalidArgumentException("'type' is required in input source and must be one of: pointer, key, wheel, none")
         val id = inputSource.id
                 ?: throw InvalidArgumentException("'id' in action cannot be null")
 
@@ -53,12 +48,12 @@ object ActionsProcessor {
         // 7:  source is undefined:
         if (activeSource == null) {
             activeInputSources.addInputSource(inputSource)
-            inputStateTable.addInputState(inputSource.id!!, inputSource.defaultState!!)
+            inputStateTable.addInputState(id, inputSource.defaultState!!)
         } else {
 
             // 8: If source's type does not match type return an error
-            if (activeSource.type != inputSource.type) {
-                throw InvalidArgumentException("Input type ${inputSource.type} does not match pre-existing input type '${activeSource.type}' in actions input source with id '${id}'")
+            if (activeSource.type != type) {
+                throw InvalidArgumentException("Input type $type does not match pre-existing input type '${activeSource.type}' in actions input source with id '${id}'")
             }
 
             // 9: If it's a pointer type, check that they match parameter types
@@ -73,21 +68,28 @@ object ActionsProcessor {
         val actionItems = inputSource.actions
                 ?: throw InvalidArgumentException("'actions' array not provided in actions input source with id '${id}'")
 
-        // 12: Let actions be a new list
-        val actionObjects = arrayListOf<ActionObject>()
-
-        // 13: For each item in action items
-        var index = 0
-        for (action in actionItems) {
-            index++
-            when (inputSource.type) {
-                InputSourceType.NONE -> actionObjects.add(processNullAction(action, inputSource.type, id, index))
-                InputSourceType.POINTER -> actionObjects.add(processPointerAction(action, inputSource, id, index))
-                InputSourceType.KEY -> actionObjects.add(processKeyAction(action, inputSource.type, id, index))
-                else -> throw InvalidArgumentException("'actions[${index}]' of input source with id '${id}' did not provide a valid type")
+        return actionItems.mapIndexed { offset, action ->
+            val index = offset + 1
+            when (type) {
+                InputSourceType.WHEEL -> processWheelAction(action, id, index)
+                InputSourceType.NONE -> processNullAction(action, type, id, index)
+                InputSourceType.POINTER -> processPointerAction(action, inputSource, id, index)
+                InputSourceType.KEY -> processKeyAction(action, type, id, index)
             }
         }
-
-        return actionObjects
     }
+
+    private fun processWheelAction(action: InputSource.Action, id: String, index: Int): ActionObject =
+        when (action.type) {
+            InputSource.ActionType.PAUSE -> processPauseAction(action, InputSourceType.WHEEL, id, index)
+            InputSource.ActionType.SCROLL -> ActionObject(id, InputSourceType.WHEEL, action.type, index).apply {
+                x = action.x
+                y = action.y
+                origin = action.origin
+                duration = action.duration
+                deltaX = action.deltaX
+                deltaY = action.deltaY
+            }
+            else -> throw InvalidArgumentException("Wheel sources only support pause or scroll")
+        }
 }

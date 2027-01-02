@@ -15,10 +15,10 @@ class Tick : Iterable<ActionObject> {
 
     override fun iterator(): Iterator<ActionObject> = tickActions.iterator()
 
-    /** Only pauses and pointer moves contribute to the duration of a tick. */
+    /** Pauses, pointer moves and wheel scrolls contribute to the duration of a tick. */
     fun calculateTickDuration(): Float = maxOfOrNull { action ->
         when (action.subType) {
-            InputSource.ActionType.PAUSE -> action.duration
+            InputSource.ActionType.PAUSE, InputSource.ActionType.SCROLL -> action.duration
             InputSource.ActionType.POINTER_MOVE -> action.duration.takeIf { action.type == InputSourceType.POINTER }
             else -> null
         } ?: 0f
@@ -30,6 +30,7 @@ class Tick : Iterable<ActionObject> {
         for (action in this) {
             val state = when (action.subType) {
                 InputSource.ActionType.POINTER_MOVE -> states.getOrCreateInputState(action.id!!, action) as PointerInputState
+                InputSource.ActionType.SCROLL -> null
                 else -> continue
             }
             action.moveTarget = PointerDispatch.resolveTarget(adapter, action, state)

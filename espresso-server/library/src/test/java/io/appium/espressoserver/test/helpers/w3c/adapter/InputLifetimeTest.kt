@@ -5,6 +5,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.widget.EditText
+import android.widget.FrameLayout
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.UiController
 import com.google.gson.Gson
@@ -484,6 +485,84 @@ class InputLifetimeTest {
     }
 
     @Test
+    @org.robolectric.annotation.Config(sdk = [28])
+    fun wheelConservesBothDeltasAndUsesMouseSource() {
+        perform("""{"type":"wheel","id":"w","actions":[
+            {"type":"scroll","x":10,"y":20,"deltaX":31,"deltaY":-93,"duration":60}, $PAUSE]}""")
+        val config = android.view.ViewConfiguration.get(ApplicationProvider.getApplicationContext())
+        for (event in motion) {
+            assertEquals(MotionEvent.ACTION_SCROLL, event.action)
+            assertEquals(android.view.InputDevice.SOURCE_MOUSE, event.source)
+            assertEquals(10f, event.x, 0f)
+            assertEquals(20f, event.y, 0f)
+        }
+        fun pixels(axis: Int, factor: Float) = motion.sumOf { (it.getAxisValue(axis) * factor).toInt() }
+        assertEquals(31, pixels(MotionEvent.AXIS_HSCROLL, config.scaledHorizontalScrollFactor))
+        assertEquals(93, pixels(MotionEvent.AXIS_VSCROLL, config.scaledVerticalScrollFactor))
+    }
+
+    @Test
+    @Config(sdk = [28])
+    fun elementOffsetsUseTheVisibleCenterAndRejectFullyClippedOrigins() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val parent = FrameLayout(activity)
+        val child = View(activity)
+        parent.addView(child)
+        activity.setContentView(parent)
+        parent.layout(0, 0, 101, 81)
+        child.layout(20, 10, 300, 200)
+        EspressoViewsCache.put("clipped", ViewState(child))
+        val location = IntArray(2)
+        parent.getLocationOnScreen(location)
+        val origin = """{"${Origin.ELEMENT}":"clipped"}"""
+        val scroll = """{"type":"wheel","id":"w","actions":[
+            {"type":"scroll","origin":$origin,"x":3,"y":-2,"deltaX":0,"deltaY":1}]}"""
+
+        // Visible bounds [20, 10, 101, 81] have an integer center of (60, 45).
+        perform(scroll)
+        request("finger" to """{"type":"pointerMove","origin":$origin,"x":0,"y":0},$DOWN,$UP""")
+        val (left, top) = location
+        assertEquals(listOf(
+            "ACTION_SCROLL 0@${left + 63},${top + 43}",
+            "ACTION_DOWN 0@${left + 60},${top + 45}",
+            "ACTION_UP 0@${left + 60},${top + 45}",
+        ), events)
+
+        parent.scrollTo(0, 210)
+        assertThrows(MoveTargetOutOfBoundsException::class.java) { perform(scroll) }
+        assertEquals(3, motion.size)
+    }
+
+    @Test
+    @Config(sdk = [28])
+    fun wheelRejectsFractionalCoordinatesBeforeDispatch() {
+        for ((x, y) in listOf(1.5 to 2, 1 to 2.5)) {
+            assertThrows(InvalidArgumentException::class.java) {
+                perform("""{"type":"wheel","id":"w","actions":[
+                    {"type":"scroll","x":10,"y":20,"deltaX":0,"deltaY":1},
+                    {"type":"scroll","x":$x,"y":$y,"deltaX":0,"deltaY":1}]}""")
+            }
+        }
+        assertEquals(0, motion.size)
+    }
+
+    @Test
+    fun wheelRejectsInvalidOriginsAndDeltasBeforeDispatch() {
+        for (bad in listOf(""""deltaY":0.5""", """"deltaY":1,"origin":"pointer"""", """"deltaY":null""")) {
+            assertThrows(InvalidArgumentException::class.java) {
+                perform("""{"type":"wheel","id":"w","actions":[
+                    {"type":"scroll","x":0,"y":0,"deltaX":1,"deltaY":1},
+                    {"type":"scroll","x":0,"y":0,"deltaX":0,$bad}]}""")
+            }
+        }
+        assertThrows(InvalidArgumentException::class.java) {
+            perform("""{"type":"wheel","id":"w","actions":[
+                {"type":"scroll","origin":{"${Origin.ELEMENT}":"unknown"},"y":0,"deltaX":0,"deltaY":1}]}""")
+        }
+        assertEquals(0, motion.size)
+    }
+
+    @Test
     fun splitDragEndsAtTheRequestedPixelAndForgetsReleasedButtons() {
         request("a" to "${moveTo(10, 20)}, $DOWN")
         request("a" to """{"type":"pointerMove","duration":50,"x":120,"y":20}""")
@@ -503,6 +582,65 @@ class InputLifetimeTest {
         request("a" to UP)
         assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_DOWN 0@30,40",
             "ACTION_UP 0@30,40", "ACTION_UP 0@10,20"), events)
+    }
+
+    @Test
+    fun slowInjectionStillYieldsBetweenSamplesWithoutWaitingPastTheDeadline() {
+        val waits = mutableListOf<Long>()
+        val samples = mutableListOf<Pair<Long, Int>>()
+        val adapter = object : io.appium.espressoserver.lib.helpers.w3c.adapter.DummyW3CActionAdapter() {
+            var now = 0L
+            override fun tickTime() = now
+            override fun pointerMoveIntervalDuration() = 5
+            override fun sleep(duration: Float) {
+                waits.add(duration.toLong())
+                now += duration.toLong()
+            }
+            override fun scroll(x: Float, y: Float, deltaX: Int, deltaY: Int,
+                                keys: io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState) {
+                samples.add(now to deltaY)
+                now += 6
+            }
+        }
+        val command = Gson().fromJson("""{"actions":[{"type":"wheel","id":"w","actions":[
+            {"type":"scroll","x":10,"y":20,"deltaX":0,"deltaY":23,"duration":23}
+        ]}]}""", Actions::class.java)
+        command.adapter = adapter
+        command.perform(sessionId)
+        assertEquals(listOf(5L, 5L, 1L), waits)
+        assertEquals(listOf(5L to 5, 16L to 11, 23L to 7), samples)
+    }
+
+    @Test
+    fun wheelAndPointerShareThePauseClockButKeepTheirOwnEndpoints() {
+        val scrolls = mutableListOf<Pair<Long, Int>>()
+        val adapter = object : io.appium.espressoserver.lib.helpers.w3c.adapter.DummyW3CActionAdapter() {
+            var now = 0L
+            override fun tickTime() = now
+            var reachedTargetAt: Long? = null
+            override fun sleep(duration: Float) {
+                if (reachedTargetAt == null && getPointerMoveEvents().lastOrNull()?.x == 30f) {
+                    reachedTargetAt = now
+                }
+                now += duration.toLong()
+            }
+            override fun scroll(x: Float, y: Float, deltaX: Int, deltaY: Int,
+                                keys: io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState) {
+                scrolls.add(now to deltaY)
+            }
+        }
+        val command = Gson().fromJson("""{"actions":[
+            {"type":"wheel","id":"wheel","actions":[{"type":"scroll","x":10,"y":20,"deltaX":0,"deltaY":51}]},
+            {"type":"pointer","id":"mouse","parameters":{"pointerType":"mouse"},"actions":[{"type":"pointerMove","x":30,"y":40,"duration":20}]},
+            {"type":"none","id":"clock","actions":[{"type":"pause","duration":80}]}
+        ]}""", Actions::class.java)
+        command.adapter = adapter
+        command.perform(sessionId)
+        assertEquals(20L, adapter.reachedTargetAt)
+        assertEquals(80L, adapter.now)
+        assertEquals(51, scrolls.sumOf { it.second })
+        assertEquals(80L, scrolls.last().first)
+        assertEquals(30f, adapter.getPointerMoveEvents().last().x, 0f)
     }
 
     @Test

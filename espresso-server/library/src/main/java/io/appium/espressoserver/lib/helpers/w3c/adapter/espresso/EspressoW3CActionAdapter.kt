@@ -2,10 +2,11 @@ package io.appium.espressoserver.lib.helpers.w3c.adapter.espresso
 
 import android.content.Context
 import android.graphics.Point
+import android.graphics.Rect
 
 import androidx.test.espresso.UiController
-import androidx.test.espresso.action.GeneralLocation
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
+import io.appium.espressoserver.lib.handlers.exceptions.MoveTargetOutOfBoundsException
 import io.appium.espressoserver.lib.helpers.AndroidLogger
 import io.appium.espressoserver.lib.helpers.Logger
 import io.appium.espressoserver.lib.helpers.w3c.adapter.BaseW3CActionAdapter
@@ -21,7 +22,6 @@ import android.view.MotionEvent.ACTION_UP
 import android.view.MotionEvent.ACTION_MOVE
 import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
 import androidx.test.core.app.ApplicationProvider.getApplicationContext
-import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 /** Compose resolvers re-read geometry on the UI thread at the start of each move tick. */
@@ -161,12 +161,20 @@ class EspressoW3CActionAdapter internal constructor(
 
     override fun getElementCenterPoint(elementId: String?): Point {
         centerResolvers[elementId]?.let { return it() }
-        val viewState = EspressoElement.getCachedViewStateById(elementId)
-        val coords = GeneralLocation.CENTER.calculateCoordinates(viewState.view)
-        val point = Point()
-        point.x = coords[0].roundToInt()
-        point.y = coords[1].roundToInt()
-        return point
+        val view = EspressoElement.getCachedViewStateById(elementId).view
+        val visible = Rect()
+        if (!view.getGlobalVisibleRect(visible)) {
+            throw MoveTargetOutOfBoundsException("Element '$elementId' has no visible area")
+        }
+
+        // Android clips to ancestors in root coordinates. Input events use screen coordinates.
+        val root = IntArray(2)
+        view.rootView.getLocationOnScreen(root)
+        visible.offset(root[0], root[1])
+        if (!visible.intersect(0, 0, viewportWidth.toInt(), viewportHeight.toInt())) {
+            throw MoveTargetOutOfBoundsException("Element '$elementId' is outside the viewport")
+        }
+        return Point(visible.centerX(), visible.centerY())
     }
 
     override fun waitForUiThread() {
@@ -186,6 +194,10 @@ class EspressoW3CActionAdapter internal constructor(
                 ?: AndroidInputState().also { states.adapterState = it }
         pointers = state.pointers
         androidKeyEvent.bind(state)
+    }
+
+    override fun scroll(x: Float, y: Float, deltaX: Int, deltaY: Int, keys: KeyInputState) {
+        NativePointer.scroll(uiController, getApplicationContext(), x, y, deltaX, deltaY, keys)
     }
 }
 
