@@ -72,7 +72,17 @@ interface W3CActionAdapter {
     /** Attach this request to the session's adapter state before dispatch, release or teardown. */
     fun bindState(states: InputStateTable) {}
 
+    /**
+     * Call before dispatching pointerDown, pointerUp or pointerMove for the same source.
+     * Properties apply to all samples of that action. The current pen path ignores them.
+     */
     fun setTouchProperties(sourceId: String, properties: TouchProperties) {}
+
+    /** Whether a held finger needs a MOVE at unchanged coordinates. */
+    fun hasTouchPropertyChange(sourceId: String): Boolean = false
+
+    /** Finish the current group of moves before another input changes the contacts. */
+    fun flushPointerMoves() {}
 
     /** Fails before dispatch if [elementId] is not known, without resolving its coordinates. */
     @Throws(AppiumException::class)

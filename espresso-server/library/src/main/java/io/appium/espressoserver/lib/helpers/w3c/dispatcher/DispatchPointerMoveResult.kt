@@ -14,7 +14,7 @@ class DispatchPointerMoveResult(private val dispatcherAdapter: W3CActionAdapter,
                                 private val globalKeyInputState: KeyInputState?) : BaseDispatchResult() {
     @Throws(AppiumException::class)
     override fun perform() {
-        if (currentX != x || currentY != y) {
+        if (currentX != x || currentY != y || dispatcherAdapter.hasTouchPropertyChange(sourceId)) {
             dispatcherAdapter.pointerMove(sourceId, pointerType, currentX, currentY, x, y, buttons, globalKeyInputState)
         }
     }

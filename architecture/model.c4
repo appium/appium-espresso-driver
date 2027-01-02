@@ -26,9 +26,9 @@ model {
       description 'The BiDi events the driver can emit, declared for the Appium server.'
       metadata { paths 'lib/bidi-event-map.ts' }
     }
-    constraints = component 'constraints.ts' {
-      description 'Capability constraints of the driver and the types derived from them.'
-      metadata { paths 'lib/constraints.ts' }
+    capabilities = component 'capabilities' {
+      description 'Capability constraints and types, and the session capability checks. Knows nothing about the driver class or its commands.'
+      metadata { paths 'lib/capabilities/**' }
     }
     method-map = component 'method-map.ts' {
       description 'The WebDriver routes the driver adds on top of the base protocol.'
@@ -38,27 +38,21 @@ model {
       description 'The mobile: execute methods and their parameters.'
       metadata { paths 'lib/execute-method-map.ts' }
     }
-    types = component 'types.ts' {
-      description 'Shared driver types (capabilities, options).'
-      metadata { paths 'lib/types.ts' }
-    }
     index = component 'index.ts' {
       description 'The public entry point: exports the driver class.'
       metadata { paths 'lib/index.ts' }
     }
   }
 
+  appium-espresso-driver.commands -> appium-espresso-driver.capabilities
   appium-espresso-driver.commands -> appium-espresso-driver.driver
-  appium-espresso-driver.commands -> appium-espresso-driver.types
   appium-espresso-driver.commands -> appium-espresso-driver.utils
   appium-espresso-driver.driver -> appium-espresso-driver.bidi-event-map
+  appium-espresso-driver.driver -> appium-espresso-driver.capabilities
   appium-espresso-driver.driver -> appium-espresso-driver.commands
   appium-espresso-driver.driver -> appium-espresso-driver.device-claim
-  appium-espresso-driver.driver -> appium-espresso-driver.constraints
   appium-espresso-driver.driver -> appium-espresso-driver.execute-method-map
   appium-espresso-driver.driver -> appium-espresso-driver.method-map
-  appium-espresso-driver.driver -> appium-espresso-driver.types
   appium-espresso-driver.driver -> appium-espresso-driver.utils
   appium-espresso-driver.index -> appium-espresso-driver.driver
-  appium-espresso-driver.types -> appium-espresso-driver.constraints
 }

@@ -7,8 +7,8 @@ import {fileURLToPath} from 'node:url';
 import type {Constraints} from '@appium/types';
 import {validateCaps} from 'appium/driver.js';
 
+import {ESPRESSO_CONSTRAINTS} from '../../lib/capabilities/constraints.js';
 import {HINTS, findHints, withHints} from '../../lib/commands/server/hints.js';
-import {ESPRESSO_CONSTRAINTS} from '../../lib/constraints.js';
 
 const DOCS_PAGE = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),

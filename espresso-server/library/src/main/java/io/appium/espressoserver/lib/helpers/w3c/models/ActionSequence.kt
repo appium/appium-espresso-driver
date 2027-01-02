@@ -83,7 +83,7 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
                 failedBeforeInjection = adapter.injectionCount == initialCount
                 throw e
             }
-            tick.dispatchWithSamples(adapter, inputStateTable, tickDuration, timeAtBeginningOfTick)
+            tick.dispatchAll(adapter, inputStateTable, tickDuration, timeAtBeginningOfTick)
 
             //  2.2 At least tick duration milliseconds have passed
             val timeSinceBeginningOfTick = (adapter.tickTime() - timeAtBeginningOfTick).toFloat()
