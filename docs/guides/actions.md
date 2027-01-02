@@ -1,22 +1,29 @@
-# W3C Actions in native Android contexts
+---
+title: W3C Actions
+---
 
-Use [WebDriver Actions](https://www.w3.org/TR/webdriver2/#actions) to coordinate
-input devices in a native app. WebView actions follow the browser driver's rules.
+The Espresso driver implements the [W3C WebDriver Actions API](https://www.w3.org/TR/webdriver2/#actions)
+for Android. Use it to coordinate several fingers, combine key presses with
+pointer input or control how long a gesture lasts. For a single swipe on
+an element, see [`mobile: swipe`](../reference/execute-methods.md#mobile-swipe).
 
-## Supported input sources
+## Input Sources
 
-Send an `actions` array to `POST /session/{sessionId}/actions`. Each source has a
-unique string `id`. Actions at the same index run in the same tick. Use `pause`
-to keep one source idle while another acts. Durations are in milliseconds.
+Send an `actions` array to `POST /session/{sessionId}/actions` in `NATIVE_APP`.
+Give each source a unique string `id`. Use one pointer source per finger.
+In a WebView, the browser driver handles actions.
 
-| Source | Actions | Android use |
+| Source | Actions | Native behavior |
 | --- | --- | --- |
-| `pointer` | `pointerMove`, `pointerDown`, `pointerUp`, `pointerCancel`, `pause` | Tap, drag, use a stylus or coordinate several fingers |
-| `key` | `keyDown`, `keyUp`, `pause` | Press keys and hold modifiers during a gesture |
-| `wheel` | `scroll`, `pause` | Scroll a view horizontally or vertically |
-| `none` | `pause` | Set the duration of a tick without sending an input event |
+| `pointer` | `pointerMove`, `pointerDown`, `pointerUp`, `pointerCancel`, `pause` | Tap, drag or coordinate multiple fingers. See [Pointer Types](#pointer-types) for mouse and stylus input. |
+| `key` | `keyDown`, `keyUp`, `pause` | Press keys or hold a modifier during a gesture. |
+| `none` | `pause` | Wait without sending an input event. |
+| `wheel` | `scroll`, `pause` | Scroll a view horizontally or vertically. Android sends `ACTION_SCROLL` and the view determines how far it moves. |
 
-For example, tap a point inside the app. Use a different source ID for each finger.
+## Timing a Press
+
+This request asks the driver to hold a finger at `(100, 200)` for 400 ms. Choose a point inside
+the target view.
 
 ```json
 {
@@ -26,8 +33,9 @@ For example, tap a point inside the app. Use a different source ID for each fing
       "id": "finger",
       "parameters": {"pointerType": "touch"},
       "actions": [
-        {"type": "pointerMove", "origin": "viewport", "x": 180, "y": 350, "duration": 0},
+        {"type": "pointerMove", "origin": "viewport", "x": 100, "y": 200, "duration": 0},
         {"type": "pointerDown", "button": 0},
+        {"type": "pause", "duration": 400},
         {"type": "pointerUp", "button": 0}
       ]
     }
@@ -35,97 +43,103 @@ For example, tap a point inside the app. Use a different source ID for each fing
 }
 ```
 
-## Pointer input through Appium
+### Shared Ticks
 
-Reuse the same ID and pointer type across requests to continue a gesture. A
-`pointerUp` with another ID cannot release the original contact.
+Actions at the same index in each source share a tick. The longest pause,
+move or scroll sets its duration. A move or scroll with no duration inherits
+the tick duration. Use `duration: 0` to move immediately. Specify durations
+in whole, nonnegative milliseconds. Actual event times can vary.
 
-Some clients send `mouse` for finger gestures. By default the driver converts all
-pointer sources to touch, including `pen`. To use a mouse or stylus, set
-[`appium:useNativePointerTypes`](../reference/capabilities.md#usenativepointertypes)
-to `true` and specify the same pointer type and source ID on every request, including release.
+You can move the 400 ms wait to a separate `none` source. Each column is one tick.
 
-| Requested `pointerType` | WebDriver | Appium default | Native pointer types enabled | Direct Android server request |
+| Source | Tick 1 | Tick 2 | Tick 3 | Tick 4 |
 | --- | --- | --- | --- | --- |
-| Omitted | Mouse | Finger | Finger | Finger |
-| `touch` | Touch | Finger | Finger | Finger |
-| `mouse` | Mouse | Finger | Mouse | Mouse |
-| `pen` | Pen | Finger | Stylus | Stylus |
+| `finger` | Move to target | Press | Pause 0 ms | Lift |
+| `clock` (`none`) | Pause 0 ms | Pause 0 ms | Pause 400 ms | — |
 
-By default the driver replaces the entire `parameters` object, including null or
-unknown types. When enabled, invalid parameters or an unsupported type return HTTP 400
-before dispatch. Both modes preserve the action sequence and leave keys, wheel and
-pause sources unchanged. Web contexts use the browser driver.
+Keep the zero-duration pause on the finger. Without it, the finger lifts at
+the start of tick 3, before the wait.
 
-Use `button: 0` for the pen tip. Android reports contact through the motion action
-and leaves `buttonState` at zero for the tip alone. Use `button: 2` for the barrel button. While held,
-it sets [`BUTTON_STYLUS_PRIMARY`](https://developer.android.com/reference/android/view/MotionEvent#BUTTON_STYLUS_PRIMARY)
-(32). Lifting the tip ends the stroke even if the barrel button stays pressed.
-Moving the pen with only the barrel held produces hover events.
+## Pointer Types
+
+Some clients send `mouse` for finger gestures. By default, the driver converts
+all native pointer sources to touch. Set
+[`appium:useNativePointerTypes`](../reference/capabilities.md#usenativepointertypes)
+to `true` when creating the session to use an Android mouse or stylus.
+
+| Requested `parameters.pointerType` | WebDriver | Driver default | Driver with opt-in | Directly to Espresso server |
+| --- | --- | --- | --- | --- |
+| Omitted | Mouse | Touch | Touch | Touch |
+| `touch` | Touch | Touch | Touch | Touch |
+| `mouse` | Mouse | Touch | Mouse | Mouse |
+| `pen` | Pen | Touch | Stylus | Stylus |
+
+The driver treats a client-supplied `mouse` as explicit. By default it replaces
+the entire `parameters` object, even for null parameters or an unknown type.
+With the capability enabled, malformed parameters or an unsupported type
+return HTTP 400 (`invalid argument`) before dispatch. Direct server requests
+bypass the conversion and reject the same invalid parameters. The capability
+does not affect key, wheel or pause sources, or WebView actions.
+
 Use the same [button number](https://www.w3.org/TR/pointerevents/#the-button-property)
-for `pointerDown` and `pointerUp`.
+for `pointerDown` and `pointerUp`. A missing `button` defaults to 0.
 
-Use `button: 5` for the pen eraser. Android receives `SOURCE_STYLUS` with
-[`TOOL_TYPE_ERASER`](https://developer.android.com/reference/android/view/MotionEvent#TOOL_TYPE_ERASER).
-The eraser alone leaves `buttonState` at zero. The app decides
-what to erase. Lift one end before switching to the other. If tip and eraser presses
-overlap, the first tool stays active until both are released or the stroke is cancelled.
+- **Touch**. Use `button: 0` for a finger. Pressing another button on the
+  same source keeps one contact active until the last button is released.
+- **Mouse**. Move to hover, then press and move to drag. Button changes
+  during a drag update the button mask on a move event.
+- **Pen**. Android reports stylus hover, contact, pressure, tilt and orientation.
+  It has no direct equivalent for tangential pressure or twist.
 
-Direct requests bypass the driver conversion. The device server rejects null
-parameters and unknown types with HTTP 400 (`invalid argument`).
+### Pen Buttons
 
-## Coordinates and Android extensions
+| Input | WebDriver button | Android behavior |
+| --- | --- | --- |
+| Tip | 0 | Starts a stroke with `TOOL_TYPE_STYLUS`. The tip alone leaves `buttonState` at 0. |
+| Barrel | 2 | Sets [`BUTTON_STYLUS_PRIMARY`](https://developer.android.com/reference/android/view/MotionEvent#BUTTON_STYLUS_PRIMARY) (32) while held. |
+| Eraser | 5 | Starts a stroke with `SOURCE_STYLUS` and [`TOOL_TYPE_ERASER`](https://developer.android.com/reference/android/view/MotionEvent#TOOL_TYPE_ERASER). The eraser alone leaves `buttonState` at 0. |
 
-For portable actions, supply both `x` and `y` on every move and a `button` on
-every press and release. The Android driver accepts these shortcuts for compatibility.
+Lifting the tip ends the stroke even if the barrel button stays pressed.
+Moving with only the barrel button held produces hover events. Lift one end
+before switching to the other. If the tip and eraser overlap, the first tool
+stays active until both are released or the stroke is cancelled. The app
+decides what to erase.
 
-| Input | Behavior when omitted |
+## Coordinates
+
+Start with a `pointerMove` to a viewport point or a native element. Supply both
+`x` and `y` in pixels for portable gestures.
+
+| Move origin | Meaning of `x` and `y` |
 | --- | --- |
-| `pointerMove` with an element origin | Each missing offset defaults to zero. Omit both to target the center. |
-| `pointerMove` with `origin: "pointer"` | Each missing offset defaults to zero relative to the current position. |
-| `pointerMove` with `origin: "viewport"` or no origin | Both coordinates are required. |
-| `pointerDown` or `pointerUp` | A missing `button` defaults to 0. |
+| `viewport` or omitted | Absolute position from the top-left corner. Both coordinates are required. |
+| Native element reference | Offsets from the element's center. Each missing offset defaults to zero. |
+| `pointer` | Offsets from the pointer's current position. Each missing offset defaults to zero. |
+
+To drag 120 pixels to the right over 400 ms, replace the finger's pause in
+the first example with this move.
+
+```json
+{"type": "pointerMove", "origin": "pointer", "x": 120, "y": 0, "duration": 400}
+```
+
+On Android 8, the system can resample fast moves. For small targets, use a
+slower drag, aim near the center and check the resulting view state.
+
+Espresso resolves the center of an element at the start of the move or
+scroll tick. If an earlier tick removes a Compose node, a later move to
+that node can fail with `stale element reference`.
 
 Use the standard `pressure` property for contact pressure. The Android-specific
 `size` property sets [MotionEvent size](https://developer.android.com/reference/android/view/MotionEvent#getSize()).
 It represents a normalized contact area, separate from WebDriver's `width` and
 `height`. Use values from 0 to 1 for both `pressure` and `size`.
 
-See also the [native action defaults](../reference/endpoints.md#native-w3c-actions).
-For a single operation such as `mobile: clickAction` or `mobile: swipe`, see
-[Execute Methods](../reference/execute-methods.md). These commands run separately
-from the Actions sequence.
+### Wheel Scrolling
 
-## Release and Android limitations
-
-Use `DELETE /session/{sessionId}/actions` (Release Actions) to release held
-inputs and clear the registered sources. A release can trigger a click. Use
-`pointerCancel` to interrupt a touch gesture. A second button on a touch source
-does not create a second contact. Android cancels all fingers in the same touch
-stream together.
-
-With native pointer types enabled or on the server directly, a mouse can hover before pressing and drag
-while pressed. Button changes during a drag update the button mask on a move.
-Keep the same pointer type when releasing a button. Stylus motion supports
-pressure, tilt and orientation. Android has no direct equivalent for every
-WebDriver property, including tangential pressure and twist.
-
-### Rotation and split screen
-
-Use screen coordinates in split screen. For example, the center of an element in the
-lower pane includes the pane's vertical offset. Read the element bounds again after
-rotating or resizing a window. A new press at a stored position outside the current
-pane fails with `move target out of bounds`. Move into the pane before pressing again.
-
-If Android removes the window that received a press, Espresso cancels the interrupted
-contact when it can identify the lost window. Releasing the old button then has no
-effect on the replacement view. Start a new gesture with a move to the new target.
-A change of focus alone does not end a press. When the target is ambiguous, such as
-with overlapping windows, Android can still reject the release.
-
-## Scroll an Android view
-
-Send this body to `POST /session/{sessionId}/actions`. Choose a point inside a scrollable view. A positive vertical delta requests scrolling down. The driver converts pixel deltas using the Android scroll factors. The receiving view decides how far it can scroll.
+For `scroll`, supply `x`, `y`, `deltaX` and `deltaY` in pixels. Choose a point
+in a scrollable view using a viewport or element origin. This request scrolls
+down. Espresso converts the deltas using Android's scroll factors.
 
 ```json
 {
@@ -141,9 +155,36 @@ Send this body to `POST /session/{sessionId}/actions`. Choose a point inside a s
 }
 ```
 
-Wheel scrolls accept viewport and element origins and always require both
-coordinates. Espresso resolves the element center at the move or scroll tick.
-A Compose node removed by an earlier tick can become stale.
+## Release and Cancellation
 
-Moves and scrolls with omitted duration inherit the longest duration in that tick.
-Android may resample fast moves, so aim away from view edges when testing small controls.
+To continue a gesture across requests, reuse the source ID and pointer type,
+including on `pointerUp`. A different ID cannot release the original contact.
+Use `pointerCancel` to interrupt a touch gesture. Android cancels all fingers
+in the same touch stream together.
+
+Pair each `keyDown` with a `keyUp` using the same source ID. Send
+`DELETE /session/{sessionId}/actions` (Release Actions) to release held keys
+and pointers. Lifting a pointer can trigger a click.
+
+Release Actions processes held inputs in reverse press order and clears
+the registered sources after a successful release.
+
+### Rotation and Split Screen
+
+Use screen coordinates in split screen. For example, the center of an element in the
+lower pane includes the pane's vertical offset. Read the element bounds again after
+rotating or resizing a window. A new press at a stored position outside the current
+pane fails with `move target out of bounds`. Move into the pane before pressing again.
+
+If Android removes the window that received a press, Espresso cancels the interrupted
+contact when it can identify the lost window. Releasing the old button then has no
+effect on the replacement view. Start a new gesture with a move to the new target.
+A change of focus alone does not end a press. When the target is ambiguous, such as
+with overlapping windows, Android can still reject the release.
+
+## Further Reading
+
+- [`mobile: clickAction`](../reference/execute-methods.md#mobile-clickaction) performs a single click outside an Actions sequence.
+- [Native W3C Actions](../reference/endpoints.md#native-w3c-actions) lists coordinate and button defaults and validation rules.
+- [Jetpack Compose Support](compose.md) explains how to locate Compose elements.
+- [Hybrid Applications](hybrid.md) explains how to switch between native and WebView contexts.
