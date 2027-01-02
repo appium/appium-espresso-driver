@@ -26,9 +26,18 @@ class Tick : Iterable<ActionObject> {
 
     // Resolve at the start of this tick, before any of its sources can change
     // the pressed state or queue a DOWN. Earlier ticks may have moved the view.
-    internal fun prepareMoves(adapter: W3CActionAdapter, states: InputStateTable) {
+    internal fun preparePointerTargets(adapter: W3CActionAdapter, states: InputStateTable) {
         for (action in this) {
             val state = when (action.subType) {
+                InputSource.ActionType.POINTER_DOWN -> {
+                    // A previous move may now be in another pane. Validate before this
+                    // tick sends any events, without interrupting a held contact.
+                    val pointer = states.getOrCreateInputState(action.id!!, action) as PointerInputState
+                    if (!pointer.hasPressedButtons()) {
+                        PointerDispatch.requireInViewport(adapter, pointer.x, pointer.y)
+                    }
+                    continue
+                }
                 InputSource.ActionType.POINTER_MOVE -> states.getOrCreateInputState(action.id!!, action) as PointerInputState
                 InputSource.ActionType.SCROLL -> null
                 else -> continue

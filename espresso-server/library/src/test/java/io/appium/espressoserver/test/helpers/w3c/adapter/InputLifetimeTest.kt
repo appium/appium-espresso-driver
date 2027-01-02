@@ -1,6 +1,7 @@
 package io.appium.espressoserver.test.helpers.w3c.adapter
 
 import android.app.Activity
+import android.app.Dialog
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -18,10 +19,15 @@ import io.appium.espressoserver.lib.helpers.EspressoViewsCache
 import io.appium.espressoserver.lib.helpers.ViewState
 import io.appium.espressoserver.lib.helpers.w3c.adapter.W3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.EspressoW3CActionAdapter
+import io.appium.espressoserver.lib.helpers.w3c.dispatcher.W3CKeyEvent
 import io.appium.espressoserver.lib.helpers.w3c.models.Actions
 import io.appium.espressoserver.lib.helpers.w3c.models.Origin
+import io.appium.espressoserver.lib.helpers.w3c.adapter.DummyW3CActionAdapter
+import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
+import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.windowRoots
 import java.util.UUID
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -42,6 +48,29 @@ class InputLifetimeTest {
     private val sessionId = UUID.randomUUID().toString()
 
     private var rejectMouseUp = false
+    private var rejectPenUp = false
+
+    @Test
+    @Config(sdk = [28, 34])
+    fun windowLookupTracksDialogsAlongsideTheActivity() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val activity = controller.get()
+            val root = activity.window.decorView
+            val dialog = Dialog(activity)
+            dialog.show()
+            val popup = requireNotNull(dialog.window).decorView
+            try {
+                val visible = requireNotNull(windowRoots())
+                assertTrue(root in visible)
+                assertTrue(popup in visible)
+            } finally {
+                dialog.dismiss()
+            }
+            val remaining = requireNotNull(windowRoots())
+            assertTrue(root in remaining)
+            assertFalse(popup in remaining)
+        }
+    }
 
     private fun newAdapter() = EspressoW3CActionAdapter(object : UiController {
         override fun injectMotionEvent(event: MotionEvent): Boolean {
@@ -51,6 +80,8 @@ class InputLifetimeTest {
             keysSeenByMotion.add(keys.size)
             motion.add(MotionEvent.obtain(event))
             events.add("${MotionEvent.actionToString(event.action)} $pointers")
+            if (rejectPenUp && event.actionMasked == MotionEvent.ACTION_UP &&
+                    event.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS) return false
             return !(rejectMouseUp && event.actionMasked == MotionEvent.ACTION_UP &&
                     event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE)
         }
@@ -342,6 +373,34 @@ class InputLifetimeTest {
     }
 
     @Test
+    fun rejectedUpWithoutProofOfWindowLossStillFails() {
+        pen("${moveTo(10, 20)}, $DOWN")
+        rejectPenUp = true
+        assertThrows(AppiumException::class.java) { pen(UP) }
+        assertEquals(MotionEvent.ACTION_CANCEL, motion.last().action)
+    }
+
+    @Test
+    fun clearingOneInterruptedPenKeepsOtherReleasesAndItsPosition() {
+        perform("""{"type":"key","id":"k","actions":[{"type":"keyDown","value":"z"}]}""")
+        request("finger" to "${moveTo(10, 20)}, $DOWN")
+        pen("${moveTo(30, 40)}, $DOWN")
+        val states = InputStateTable.getInputStateTableOfSession(sessionId)
+        states.clearPressedPointer("pen")
+        assertEquals(listOf("k", "finger"), states.cancelList.map { it.id })
+        val count = motion.size
+        pen(UP)
+        assertEquals(count, motion.size)
+        pen("$DOWN, $UP")
+        assertEquals(30f, motion.last().x, 0f)
+        assertEquals(40f, motion.last().y, 0f)
+        release()
+        assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), keyActions)
+        assertEquals(MotionEvent.TOOL_TYPE_FINGER, motion.last().getToolType(0))
+        assertEquals(MotionEvent.ACTION_UP, motion.last().action)
+    }
+
+    @Test
     fun failedMouseReleaseStillReleasesOtherSourcesAndResetsIds() {
         perform("""{"type":"key","id":"k","actions":[{"type":"keyDown","value":"z"}]}""")
         request("finger" to "${moveTo(10, 20)}, $DOWN")
@@ -396,7 +455,7 @@ class InputLifetimeTest {
     }
 
     @Test
-    @Config(shadows = [TestKeyMap::class])
+    @Config(sdk = [28], shadows = [TestKeyMap::class])
     fun discardedTextSourceDoesNotBlockReleaseOfEarlierInputState() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val editor = EditText(activity)
@@ -892,6 +951,55 @@ class InputLifetimeTest {
         release()
         val left = KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
         assertEquals(listOf(left or KeyEvent.META_ALT_RIGHT_ON, left), motion.map { it.metaState })
+    }
+
+    @Test
+    fun stalePositionCannotStartAPressInAnotherPaneOrDispatchEarlierKeys() {
+        val adapter = object : DummyW3CActionAdapter() {
+            override var viewportTop = 0
+            var keyDowns = 0
+            override fun keyDown(keyDownEvent: W3CKeyEvent) { keyDowns++ }
+        }
+        fun performInPane(kind: String, actions: String, keyboard: String = "") {
+            val command = Gson().fromJson("""{"actions":[$keyboard{"type":"pointer","id":"$kind",
+                "parameters":{"pointerType":"$kind"},"actions":[$actions]}]}""", Actions::class.java)
+            command.adapter = adapter
+            command.perform(sessionId)
+        }
+
+        val key = """{"type":"key","id":"k","actions":[{"type":"keyDown","value":"a"}]},"""
+        for (kind in listOf("touch", "pen")) {
+            adapter.viewportTop = 0
+            performInPane(kind, moveTo(20, 30))
+            adapter.viewportTop = 500
+            assertThrows(MoveTargetOutOfBoundsException::class.java) { performInPane(kind, DOWN, key) }
+            assertEquals(0, adapter.keyDowns)
+            assertEquals(0, InputStateTable.getInputStateTableOfSession(sessionId).cancelList.size)
+            performInPane(kind, "${moveTo(20, 530)}, $DOWN, $UP")
+        }
+    }
+
+    @Test
+    fun splitScreenMovesUseAbsoluteCoordinatesAndRejectTheOtherPane() {
+        val adapter = object : DummyW3CActionAdapter() {
+            override val viewportLeft = 210
+            override val viewportTop = 900
+            override val viewportWidth = 200L
+            override val viewportHeight = 400L
+        }
+        fun move(x: Int, y: Int) {
+            val command = Gson().fromJson("""{"actions":[{"type":"pointer","id":"finger",
+                "parameters":{"pointerType":"touch"},"actions":[${moveTo(x, y)}]}]}""", Actions::class.java)
+            command.adapter = adapter
+            command.perform(sessionId)
+        }
+
+        move(210, 900)
+        move(409, 1299)
+        assertThrows(MoveTargetOutOfBoundsException::class.java) { move(209, 900) }
+        assertThrows(MoveTargetOutOfBoundsException::class.java) { move(210, 899) }
+        assertThrows(MoveTargetOutOfBoundsException::class.java) { move(410, 900) }
+        assertThrows(MoveTargetOutOfBoundsException::class.java) { move(210, 1300) }
     }
 
     @Test

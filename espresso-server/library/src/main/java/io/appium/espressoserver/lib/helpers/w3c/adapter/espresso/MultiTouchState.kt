@@ -16,6 +16,10 @@ class MultiTouchState {
     private var downEvent: MotionEvent? = null
     private var movePending = false
 
+    // A single Android CANCEL ends all fingers. Never cancel a surviving pane's stream.
+    internal val lostWindow get() = pressedTouches.isNotEmpty() &&
+            pressedTouches.all { it.window?.disappeared() == true }
+
     fun dispatch(uiController: UiController, actionType: Int,
                  sourceId: String,
                  x: Long, y: Long,
@@ -66,6 +70,7 @@ class MultiTouchState {
         if (touchState in pressedTouches) {
             return
         }
+        touchState.window = PointerWindow.at(touchState.x.toFloat(), touchState.y.toFloat())
         val usedIds = pressedTouches.map { it.pointerId }
         touchState.pointerId = generateSequence(0) { it + 1 }.first { it !in usedIds }
         if (pressedTouches.isEmpty()) {

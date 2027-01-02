@@ -67,6 +67,11 @@ class InputStateTable {
         cancelList.add(actionObject)
     }
 
+    internal fun clearPressedPointer(id: String) {
+        (stateTable[id] as? PointerInputState)?.clearPressed()
+        cancelList.removeAll { it.id == id }
+    }
+
     /** Android cancels the gesture of all fingers together. A mouse is sent as a finger. */
     internal fun clearPressedPointers(touchOnly: Boolean = false) {
         cancelList.removeAll { action ->

@@ -130,6 +130,11 @@ Espresso resolves the center of an element at the start of the move or
 scroll tick. If an earlier tick removes a Compose node, a later move to
 that node can fail with `stale element reference`.
 
+Use the standard `pressure` property for contact pressure. The Android-specific
+`size` property sets [MotionEvent size](https://developer.android.com/reference/android/view/MotionEvent#getSize()).
+It represents a normalized contact area, separate from WebDriver's `width` and
+`height`. Use values from 0 to 1 for both `pressure` and `size`.
+
 ### Wheel Scrolling
 
 For `scroll`, supply `x`, `y`, `deltaX` and `deltaY` in pixels. Choose a point
@@ -164,8 +169,22 @@ and pointers. Lifting a pointer can trigger a click.
 Release Actions processes held inputs in reverse press order and clears
 the registered sources after a successful release.
 
+### Rotation and Split Screen
+
+Use screen coordinates in split screen. For example, the center of an element in the
+lower pane includes the pane's vertical offset. Read the element bounds again after
+rotating or resizing a window. A new press at a stored position outside the current
+pane fails with `move target out of bounds`. Move into the pane before pressing again.
+
+If Android removes the window that received a press, Espresso cancels the interrupted
+contact when it can identify the lost window. Releasing the old button then has no
+effect on the replacement view. Start a new gesture with a move to the new target.
+A change of focus alone does not end a press. When the target is ambiguous, such as
+with overlapping windows, Android can still reject the release.
+
 ## Further Reading
 
+- [`mobile: clickAction`](../reference/execute-methods.md#mobile-clickaction) performs a single click outside an Actions sequence.
 - [Native W3C Actions](../reference/endpoints.md#native-w3c-actions) lists coordinate and button defaults and validation rules.
 - [Jetpack Compose Support](compose.md) explains how to locate Compose elements.
 - [Hybrid Applications](hybrid.md) explains how to switch between native and WebView contexts.

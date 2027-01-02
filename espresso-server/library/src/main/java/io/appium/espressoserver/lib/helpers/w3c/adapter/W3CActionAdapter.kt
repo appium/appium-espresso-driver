@@ -23,6 +23,10 @@ interface W3CActionAdapter {
      */
     fun tickTime(): Long = System.nanoTime() / 1_000_000L
 
+    /** Absolute coordinates, in the same space as Android element centers. */
+    val viewportLeft: Int get() = 0
+    val viewportTop: Int get() = 0
+
     val viewportWidth: Long
 
     val viewportHeight: Long

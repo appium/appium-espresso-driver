@@ -25,11 +25,17 @@ object PointerDispatch {
         }
         val x = left + action.x!!
         val y = top + action.y!!
-        val bounds = Rect(0, 0, adapter.viewportWidth.toInt(), adapter.viewportHeight.toInt())
+        requireInViewport(adapter, x, y)
+        return x to y
+    }
+
+    internal fun requireInViewport(adapter: W3CActionAdapter, x: Float, y: Float) {
+        val bounds = Rect(adapter.viewportLeft, adapter.viewportTop,
+                adapter.viewportLeft + adapter.viewportWidth.toInt(),
+                adapter.viewportTop + adapter.viewportHeight.toInt())
         if (x < 0 || y < 0 || !bounds.contains(x.toInt(), y.toInt())) {
             throw MoveTargetOutOfBoundsException(x, y, bounds)
         }
-        return x to y
     }
 
     @Throws(AppiumException::class)
@@ -148,8 +154,7 @@ object PointerDispatch {
         if (isTouch) {
             inputStateTable.clearPressedPointers(touchOnly = true)
         } else {
-            pointerInputState.clearPressed()
-            inputStateTable.cancelList.removeAll { it.id == actionObject.id }
+            inputStateTable.clearPressedPointer(actionObject.id!!)
         }
     }
 
