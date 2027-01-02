@@ -71,18 +71,14 @@ internal object ComposeHandlerBridge {
         }
 
     fun centerResolver(elementId: String): () -> Point {
-        val node = try {
-            getNodeInteractionById(elementId).fetchSemanticsNode()
-        } catch (e: AssertionError) {
-            throw StaleElementException(elementId ?: "null")
-        }
+        val node = getSemanticsNode(elementId)
         val root = node.root as? ViewRootForTest ?: throw StaleElementException(elementId)
-        val id = node.id
+        val nodeId = node.id
         return {
             if (!root.view.isAttachedToWindow) throw StaleElementException(elementId)
             // Use the same unmerged tree as the locator. A replacement with the same
             // text must not silently become the target of an earlier element ID.
-            val current = root.semanticsOwner.getAllSemanticsNodes(false).firstOrNull { it.id == id }
+            val current = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false).firstOrNull { it.id == nodeId }
                 ?: throw StaleElementException(elementId)
             val bounds = ComposeNodeElement(current).bounds
             if (bounds.isEmpty) throw InvalidElementStateException("The element has no visible bounds")
