@@ -484,7 +484,7 @@ class InputLifetimeTest {
     }
 
     @Test
-    @org.robolectric.annotation.Config(sdk = [28])
+    @Config(sdk = [28])
     fun wheelConservesBothDeltasAndUsesMouseSource() {
         perform("""{"type":"wheel","id":"w","actions":[
             {"type":"scroll","x":10,"y":20,"deltaX":31,"deltaY":-93,"duration":60}, $PAUSE]}""")
@@ -498,6 +498,19 @@ class InputLifetimeTest {
         fun pixels(axis: Int, factor: Float) = motion.sumOf { (it.getAxisValue(axis) * factor).toInt() }
         assertEquals(31, pixels(MotionEvent.AXIS_HSCROLL, config.scaledHorizontalScrollFactor))
         assertEquals(93, pixels(MotionEvent.AXIS_VSCROLL, config.scaledVerticalScrollFactor))
+    }
+
+    @Test
+    @Config(sdk = [28])
+    fun wheelRejectsFractionalCoordinatesBeforeDispatch() {
+        for ((x, y) in listOf(1.5 to 2, 1 to 2.5)) {
+            assertThrows(InvalidArgumentException::class.java) {
+                perform("""{"type":"wheel","id":"w","actions":[
+                    {"type":"scroll","x":10,"y":20,"deltaX":0,"deltaY":1},
+                    {"type":"scroll","x":$x,"y":$y,"deltaX":0,"deltaY":1}]}""")
+            }
+        }
+        assertEquals(0, motion.size)
     }
 
     @Test

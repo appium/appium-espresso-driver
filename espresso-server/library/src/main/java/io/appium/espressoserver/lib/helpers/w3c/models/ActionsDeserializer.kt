@@ -37,18 +37,20 @@ internal class ActionsDeserializer : JsonDeserializer<Actions> {
         }
         when (type) {
             "pointerDown", "pointerUp" -> item.number("button", 0.0, Int.MAX_VALUE.toDouble(), integer = true)
-            "pointerMove", "scroll" -> {
-                val scroll = type == "scroll"
-                val viewport = item.hasViewportOrigin(allowPointer = !scroll)
-                // Only relative pointer moves can omit offsets.
-                item.number("x", required = viewport || scroll)
-                item.number("y", required = viewport || scroll)
-                if (scroll) {
-                    for (axis in listOf("deltaX", "deltaY")) {
-                        item.number(axis, Int.MIN_VALUE.toDouble(), Int.MAX_VALUE.toDouble(), integer = true, required = true)
-                    }
-                    return
+            "pointerMove" -> {
+                val viewport = item.validateOrigin(allowPointer = true)
+                // Relative offsets default to zero. Absolute coordinates must be supplied.
+                item.number("x", required = viewport)
+                item.number("y", required = viewport)
+            }
+            "scroll" -> {
+                item.validateOrigin(allowPointer = false)
+                item.number("x", integer = true, required = true)
+                item.number("y", integer = true, required = true)
+                for (axis in listOf("deltaX", "deltaY")) {
+                    item.number(axis, Int.MIN_VALUE.toDouble(), Int.MAX_VALUE.toDouble(), integer = true, required = true)
                 }
+                return
             }
             "keyDown", "keyUp" -> {
                 item.string("value")
@@ -70,7 +72,8 @@ internal class ActionsDeserializer : JsonDeserializer<Actions> {
         item.number("azimuthAngle", 0.0, 2 * PI)
     }
 
-    private fun JsonObject.hasViewportOrigin(allowPointer: Boolean): Boolean {
+    /** Validate the origin and return whether it uses viewport coordinates. */
+    private fun JsonObject.validateOrigin(allowPointer: Boolean): Boolean {
         val origin = get("origin") ?: return true
         if (origin.isJsonObject) {
             origin.asJsonObject.string(Origin.ELEMENT)
