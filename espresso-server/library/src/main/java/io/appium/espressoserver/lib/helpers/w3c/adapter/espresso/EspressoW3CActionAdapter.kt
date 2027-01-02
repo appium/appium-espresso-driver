@@ -187,6 +187,10 @@ class EspressoW3CActionAdapter internal constructor(
         pointers = state.pointers
         androidKeyEvent.bind(state)
     }
+
+    override fun scroll(x: Float, y: Float, deltaX: Int, deltaY: Int, keys: KeyInputState) {
+        NativePointer.scroll(uiController, getApplicationContext(), x, y, deltaX, deltaY, keys)
+    }
 }
 
 /** Session-scoped Android input data shared by request-local adapters. */

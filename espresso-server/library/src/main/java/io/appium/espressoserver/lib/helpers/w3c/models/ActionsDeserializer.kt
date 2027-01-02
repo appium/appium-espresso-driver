@@ -15,7 +15,7 @@ internal class ActionsDeserializer : JsonDeserializer<Actions> {
             val source = raw.obj("input source")
             source.string("id")
             val sourceType = source.string("type")
-            if (sourceType !in setOf("pointer", "key", "none")) invalid("input source type")
+            if (sourceType !in setOf("pointer", "key", "none", "wheel")) invalid("input source type")
             if (sourceType == "pointer" && source.has("parameters")) {
                 val params = source["parameters"].obj("parameters")
                 if (params.has("pointerType") && params.string("pointerType") !in setOf("touch", "mouse", "pen")) {
@@ -32,16 +32,25 @@ internal class ActionsDeserializer : JsonDeserializer<Actions> {
 
     private fun validate(item: JsonObject) {
         val type = item.string("type")
-        if (type == "pause" || type == "pointerMove") {
+        if (type == "pause" || type == "pointerMove" || type == "scroll") {
             item.number("duration", 0.0, 9_007_199_254_740_991.0, integer = true)
         }
         when (type) {
             "pointerDown", "pointerUp" -> item.number("button", 0.0, Int.MAX_VALUE.toDouble(), integer = true)
             "pointerMove" -> {
-                val viewport = item.hasViewportOrigin()
+                val viewport = item.validateOrigin(allowPointer = true)
                 // Relative offsets default to zero. Absolute coordinates must be supplied.
                 item.number("x", required = viewport)
                 item.number("y", required = viewport)
+            }
+            "scroll" -> {
+                item.validateOrigin(allowPointer = false)
+                item.number("x", integer = true, required = true)
+                item.number("y", integer = true, required = true)
+                for (axis in listOf("deltaX", "deltaY")) {
+                    item.number(axis, Int.MIN_VALUE.toDouble(), Int.MAX_VALUE.toDouble(), integer = true, required = true)
+                }
+                return
             }
             "keyDown", "keyUp" -> {
                 item.string("value")
@@ -63,7 +72,8 @@ internal class ActionsDeserializer : JsonDeserializer<Actions> {
         item.number("azimuthAngle", 0.0, 2 * PI)
     }
 
-    private fun JsonObject.hasViewportOrigin(): Boolean {
+    /** Validate the origin and return whether it uses viewport coordinates. */
+    private fun JsonObject.validateOrigin(allowPointer: Boolean): Boolean {
         val origin = get("origin") ?: return true
         if (origin.isJsonObject) {
             origin.asJsonObject.string(Origin.ELEMENT)
@@ -71,7 +81,7 @@ internal class ActionsDeserializer : JsonDeserializer<Actions> {
         }
         return when (string("origin")) {
             Origin.VIEWPORT -> true
-            Origin.POINTER -> false
+            Origin.POINTER -> if (allowPointer) false else invalid("origin")
             else -> invalid("origin")
         }
     }

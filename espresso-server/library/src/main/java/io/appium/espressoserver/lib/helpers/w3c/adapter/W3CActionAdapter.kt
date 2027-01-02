@@ -72,6 +72,10 @@ interface W3CActionAdapter {
     /** Attach this request to the session's adapter state before dispatch, release or teardown. */
     fun bindState(states: InputStateTable) {}
 
+    fun scroll(x: Float, y: Float, deltaX: Int, deltaY: Int, keys: KeyInputState) {
+        throw UnsupportedOperationException("Wheel input is unavailable")
+    }
+
     /**
      * Call before dispatching pointerDown, pointerUp or pointerMove for the same source.
      * Properties apply to all samples of that action. The current pen path ignores them.
