@@ -234,29 +234,30 @@ class MultiTouchTest {
 
     @Test
     fun `should resolve the same Compose origin again at its move tick`() {
-        var x = 5
         val move = moveToElement("compose-node")
         perform(
             """{"type":"pointer","id":"a","parameters":{"pointerType":"touch"},
                 "actions":[$move, $DOWN, $UP, $move, $DOWN, $UP]}""",
-            mapOf("compose-node" to { x += 10; Point(x, 25) })
+            mapOf("compose-node" to { if (events.isEmpty()) Point(15, 25) else Point(25, 25) })
         )
         assertEquals(listOf("ACTION_DOWN 0@15,25", "ACTION_UP 0@15,25",
             "ACTION_DOWN 0@25,25", "ACTION_UP 0@25,25"), events)
     }
 
     @Test
-    fun `should accept Compose origins without checking the view cache`() {
-        perform(
-            """{"type": "pointer", "id": "a", "parameters": {"pointerType": "touch"},
-                "actions": [${moveToElement("compose-node")}, $DOWN, $UP]}""",
-            mapOf("compose-node" to { Point(15, 25) }),
-        )
-
-        assertEquals(listOf(
-            "ACTION_DOWN 0@15,25",
-            "ACTION_UP 0@15,25",
-        ), events)
+    fun `should cancel a held finger if its Compose origin disappears before the next move`() {
+        val move = moveToElement("compose-node")
+        assertThrows(StaleElementException::class.java) {
+            perform(
+                """{"type":"pointer","id":"a","parameters":{"pointerType":"touch"},
+                    "actions":[$move, $DOWN, $move, $UP]}""",
+                mapOf("compose-node" to {
+                    if (events.isNotEmpty()) throw StaleElementException("compose-node")
+                    Point(15, 25)
+                }),
+            )
+        }
+        assertEquals(listOf("ACTION_DOWN 0@15,25", "ACTION_CANCEL 0@15,25"), events)
     }
 
     @Test

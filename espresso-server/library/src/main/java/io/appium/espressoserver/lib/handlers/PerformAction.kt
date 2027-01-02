@@ -31,11 +31,11 @@ class PerformAction : RequestHandler<Actions, Void?> {
 
     @Throws(AppiumException::class)
     override fun handleInternal(params: Actions): Void? {
-        val elementCenters = composeCenterResolvers(params)
+        val centerResolvers = composeCenterResolvers(params)
 
         val runnable = object: UiControllerRunnable<Void?> {
             override fun run(uiController: UiController): Void? {
-                params.adapter = EspressoW3CActionAdapter(uiController, elementCenters)
+                params.adapter = EspressoW3CActionAdapter(uiController, centerResolvers)
                 params.perform(params.sessionId!!)
                 return null
             }
@@ -50,13 +50,13 @@ class PerformAction : RequestHandler<Actions, Void?> {
         if (DriverContext.currentStrategyType != DriverContext.StrategyType.COMPOSE) {
             return emptyMap()
         }
-        return params.actions.orEmpty()
+        return params.actions.orEmpty().asSequence()
             .flatMap { it.actions.orEmpty() }
             .filter { it.isOriginElement }
             .mapNotNull { it.origin.elementId }
             .distinct()
             // Other ids are Espresso views, which the adapter resolves itself
             .filter { ComposeViewCache.get(it) != null }
-            .associateWith { ComposeHandlerBridge.centerResolver(it) }
+            .associateWith(ComposeHandlerBridge::centerResolver)
     }
 }
