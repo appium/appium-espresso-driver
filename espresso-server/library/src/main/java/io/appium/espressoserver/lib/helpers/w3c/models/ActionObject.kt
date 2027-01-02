@@ -3,7 +3,7 @@ package io.appium.espressoserver.lib.helpers.w3c.models
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.helpers.w3c.adapter.W3CActionAdapter
-import io.appium.espressoserver.lib.helpers.w3c.dispatcher.BaseDispatchResult
+import io.appium.espressoserver.lib.helpers.w3c.dispatcher.DispatchSample
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.PointerDispatch
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.WheelDispatch
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.dispatchKeyDown
@@ -12,7 +12,6 @@ import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.InputSourceTy
 import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
 import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
 import io.appium.espressoserver.lib.helpers.w3c.state.PointerInputState
-import java.util.concurrent.Callable
 
 class ActionObject {
     private var index = 0
@@ -70,7 +69,7 @@ class ActionObject {
     @Throws(AppiumException::class)
     fun dispatch(adapter: W3CActionAdapter,
                  inputStateTable: InputStateTable,
-                 tickDuration: Float, timeAtBeginningOfTick: Long): Callable<BaseDispatchResult>? {
+                 tickDuration: Float, timeAtBeginningOfTick: Long): DispatchSample? {
         val inputSourceType = type
         val actionType = subType
         adapter.logger.info(String.format(
@@ -147,7 +146,10 @@ class ActionObject {
         return null
     }
 }
-// Android size is the normalized contact size supported by UiAutomator2.
+/**
+ * Finger events use pressure, normalized size, width and height.
+ * Tilt and angle values are validated but ignored by this adapter's finger and pen paths.
+ */
 data class TouchProperties(
     val pressure: Float = 1f,
     val size: Float = 1f,

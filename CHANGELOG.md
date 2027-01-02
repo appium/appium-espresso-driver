@@ -1,3 +1,35 @@
+## [11.8.3](https://github.com/appium/appium-espresso-driver/compare/v11.8.2...v11.8.3) (2027-01-01)
+
+### Bug Fixes
+
+* preserve contact properties and held buttons on touch sources ([#1324](https://github.com/appium/appium-espresso-driver/issues/1324)) ([0d1e598](https://github.com/appium/appium-espresso-driver/commit/0d1e5986ff315574c642320c05a2ac07e83fad19))
+
+### Code Refactoring
+
+* gather the capability definitions and checks in lib/capabilities ([#1334](https://github.com/appium/appium-espresso-driver/issues/1334)) ([282f821](https://github.com/appium/appium-espresso-driver/commit/282f8217a559ca1b9756f31453fe96e1f9e37cad))
+
+## [11.8.2](https://github.com/appium/appium-espresso-driver/compare/v11.8.1...v11.8.2) (2027-01-01)
+
+### Bug Fixes
+
+* do not pull a running screen recording when the session ends ([#1333](https://github.com/appium/appium-espresso-driver/issues/1333)) ([a4bd3e3](https://github.com/appium/appium-espresso-driver/commit/a4bd3e3aeedc5452136b0be328aad0577fb55ded))
+
+## [11.8.1](https://github.com/appium/appium-espresso-driver/compare/v11.8.0...v11.8.1) (2027-01-01)
+
+### Bug Fixes
+
+* retain W3C keyboard state across commands and isolate legacy keys ([#1323](https://github.com/appium/appium-espresso-driver/issues/1323)) ([d396c8b](https://github.com/appium/appium-espresso-driver/commit/d396c8bc9a82f8d847b36b5ee658e92d3295ee61))
+
+## [11.8.0](https://github.com/appium/appium-espresso-driver/compare/v11.7.9...v11.8.0) (2026-12-31)
+
+### Features
+
+* add mobile: type for focused Android and Compose text fields ([#1331](https://github.com/appium/appium-espresso-driver/issues/1331)) ([9d93397](https://github.com/appium/appium-espresso-driver/commit/9d93397334838dd271722dc1ae6236df70640aa4))
+
+### Bug Fixes
+
+* scope touch state and input release to the Espresso session ([#1322](https://github.com/appium/appium-espresso-driver/issues/1322)) ([09fa02b](https://github.com/appium/appium-espresso-driver/commit/09fa02b2ff1591d97a38c39c63a5fa71417d1028))
+
 ## [11.7.9](https://github.com/appium/appium-espresso-driver/compare/v11.7.8...v11.7.9) (2026-12-30)
 
 ### Bug Fixes
