@@ -72,14 +72,6 @@ class ActionObject {
                  tickDuration: Float, timeAtBeginningOfTick: Long): DispatchSample? {
         val inputSourceType = type
         val actionType = subType
-        adapter.logger.info(String.format(
-                "Dispatching action #%s of input source %s",
-                index, id
-        ))
-        // 1.3 If the current session's input state table doesn't have a property corresponding to
-        //      source id, then let the property corresponding to source id be a new object of the
-        //      corresponding input source state type for source type.
-        // 1.4 Let device state be the input source state corresponding to source id in the current session’s input state table
         val deviceState = inputStateTable.getOrCreateInputState(id!!, this)
         try {
             if (actionType == InputSource.ActionType.SCROLL) {
@@ -131,15 +123,12 @@ class ActionObject {
                         )
                         return null
                     }
-                    else -> adapter.logger.info(String.format(
-                            "Dispatching pause event for %s milliseconds",
-                            duration
-                    ))
+                    else -> return null
                 }
             }
         } catch (cce: ClassCastException) {
             throw InvalidArgumentException(String.format(
-                    "Attempted to apply action of type '%s' to a source with type '%s': %s",
+                    "Attempted to apply action of type '%s' to a source with type '%s' at index $index: %s",
                     inputSourceType, deviceState!!.javaClass.simpleName, cce.message
             ))
         }

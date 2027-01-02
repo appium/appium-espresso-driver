@@ -6,7 +6,6 @@ import java.util.concurrent.ExecutionException
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.handlers.exceptions.MoveTargetOutOfBoundsException
 import io.appium.espressoserver.lib.helpers.w3c.adapter.DummyW3CActionAdapter
-import io.appium.espressoserver.lib.helpers.w3c.dispatcher.BaseDispatchResult
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.DispatchSample
 import io.appium.espressoserver.lib.helpers.w3c.models.ActionObject
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.InputSourceType
@@ -94,13 +93,12 @@ class PointerDispatchTest {
                 KeyInputState()
         )
 
-        var dispatchResult: BaseDispatchResult
-        do {
+        while (callable != null) {
             dummyW3CActionAdapter.now += 50
-            dispatchResult = requireNotNull(callable).sampleAt(dummyW3CActionAdapter.tickTime())
+            val dispatchResult = callable.sampleAt(dummyW3CActionAdapter.tickTime())
             dispatchResult.perform()
             callable = dispatchResult.next
-        } while (dispatchResult.hasNext())
+        }
 
         val pointerMoveEvents = dummyW3CActionAdapter.getPointerMoveEvents()
         assertEquals(20, pointerMoveEvents.size)

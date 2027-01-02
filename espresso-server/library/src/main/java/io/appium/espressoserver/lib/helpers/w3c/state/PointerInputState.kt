@@ -42,8 +42,4 @@ class PointerInputState : InputState {
     fun hasPressedButtons(): Boolean {
         return pressed.isNotEmpty()
     }
-
-    fun logMessage(): String {
-        return "pointer-type=[$type] x=[$x] y=[$y] pressed=[$pressed]"
-    }
 }

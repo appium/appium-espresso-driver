@@ -50,7 +50,7 @@ class Tick : Iterable<ActionObject> {
         adapter: W3CActionAdapter,
         states: InputStateTable,
         duration: Float,
-        start: Long = adapter.tickTime()
+        start: Long
     ) {
         // Run the first sample in source order. A later DOWN must see the
         // coordinates and contact properties of an earlier instant MOVE.

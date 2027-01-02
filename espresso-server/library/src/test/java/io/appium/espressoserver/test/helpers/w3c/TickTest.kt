@@ -80,7 +80,7 @@ class TickTest {
         actionObject.value = "F"
         tick.addAction(actionObject)
         assertNull(inputStateTable.getInputState(sourceId))
-        tick.dispatchAll(DummyW3CActionAdapter(), inputStateTable, tick.calculateTickDuration())
+        tick.dispatchAll(DummyW3CActionAdapter(), inputStateTable, tick.calculateTickDuration(), 0L)
         assertTrue(inputStateTable.getInputState(sourceId) is KeyInputState)
     }
 
@@ -95,7 +95,7 @@ class TickTest {
         actionObject.button = 0
         tick.addAction(actionObject)
         assertNull(inputStateTable.getInputState(sourceId))
-        tick.dispatchAll(DummyW3CActionAdapter(), inputStateTable, tick.calculateTickDuration())
+        tick.dispatchAll(DummyW3CActionAdapter(), inputStateTable, tick.calculateTickDuration(), 0L)
         assertTrue(inputStateTable.getInputState(sourceId) is PointerInputState)
     }
 
@@ -108,7 +108,7 @@ class TickTest {
         val actionObject = ActionObject(sourceId, NONE, null, 0)
         tick.addAction(actionObject)
         assertNull(inputStateTable.getInputState(sourceId))
-        tick.dispatchAll(DummyW3CActionAdapter(), inputStateTable, tick.calculateTickDuration())
+        tick.dispatchAll(DummyW3CActionAdapter(), inputStateTable, tick.calculateTickDuration(), 0L)
         assertNull(inputStateTable.getInputState(sourceId))
     }
 
@@ -148,7 +148,7 @@ class TickTest {
         assertTrue(keyInputState.isPressed("g"))
         assertFalse(keyInputState.isShift)
 
-        tick.dispatchAll(DummyW3CActionAdapter(), inputStateTable, tick.calculateTickDuration())
+        tick.dispatchAll(DummyW3CActionAdapter(), inputStateTable, tick.calculateTickDuration(), 0L)
         assertTrue(keyInputState.isPressed("e"))
         assertTrue(keyInputState.isPressed("f"))
         assertFalse(keyInputState.isPressed("g"))
@@ -174,7 +174,7 @@ class TickTest {
             })
         }
 
-        tick.dispatchAll(adapter, states, tick.calculateTickDuration())
+        tick.dispatchAll(adapter, states, tick.calculateTickDuration(), 0L)
 
         val moves = adapter.getPointerMoveEvents()
         assertEquals(listOf("first", "second"), moves.map { it.sourceId })
@@ -203,7 +203,7 @@ class TickTest {
         tick.addAction(actionObjectTwo)
 
         try {
-            tick.dispatchAll(DummyW3CActionAdapter(), inputStateTable, tick.calculateTickDuration())
+            tick.dispatchAll(DummyW3CActionAdapter(), inputStateTable, tick.calculateTickDuration(), 0L)
         } catch (e: InvalidArgumentException) {
             assertTrue(e.message!!.contains("Attempted to apply action of type"))
             return

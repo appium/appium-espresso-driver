@@ -9,9 +9,6 @@ fun interface DispatchSample {
 
 abstract class BaseDispatchResult {
     var next: DispatchSample? = null
-    operator fun hasNext(): Boolean {
-        return next != null
-    }
 
     @Throws(AppiumException::class)
     abstract fun perform()

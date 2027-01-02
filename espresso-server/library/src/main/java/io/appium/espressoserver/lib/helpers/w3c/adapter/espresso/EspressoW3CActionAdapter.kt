@@ -40,10 +40,31 @@ class EspressoW3CActionAdapter internal constructor(
     override var injectionCount = 0L
         private set
 
+    private var group: ContactGroup? = null
+
+    override fun dispatchTogether(dispatch: () -> Unit) {
+        val contacts = ContactGroup(uiController)
+        group = contacts
+        try {
+            dispatch()
+            contacts.send()
+        } catch (e: Exception) {
+            contacts.cancel()
+            throw e
+        } finally {
+            group = null
+        }
+    }
+
     private val uiController = object : UiController by controller {
         override fun injectMotionEvent(event: android.view.MotionEvent): Boolean {
             injectionCount++
             return controller.injectMotionEvent(event)
+        }
+
+        override fun injectMotionEventSequence(events: Iterable<android.view.MotionEvent>): Boolean {
+            injectionCount += events.count()
+            return controller.injectMotionEventSequence(events)
         }
 
         override fun injectKeyEvent(event: android.view.KeyEvent): Boolean {
@@ -118,7 +139,7 @@ class EspressoW3CActionAdapter internal constructor(
 
     private fun dispatchTouch(action: Int, sourceId: String, point: Point, keys: KeyInputState?) {
         multiTouchState.dispatch(
-            uiController, action, sourceId, point.x.toLong(), point.y.toLong(), keys,
+            group ?: uiController, action, sourceId, point.x.toLong(), point.y.toLong(), keys,
             touchProperties[sourceId] ?: TouchProperties()
         )
     }
@@ -127,7 +148,6 @@ class EspressoW3CActionAdapter internal constructor(
     override fun pointerDown(button: Int, sourceId: String, pointerType: PointerType?,
                     x: Float, y: Float, depressedButtons: Set<Int>,
                     globalKeyInputState: KeyInputState?) {
-        this.logger.info("Running pointer down at coordinates: ${x}, ${y}, $pointerType")
         val roundedCoords = coordinates(x, y)
 
         if (isTouch(pointerType)) {
@@ -145,7 +165,6 @@ class EspressoW3CActionAdapter internal constructor(
     override fun pointerUp(button: Int, sourceId: String, pointerType: PointerType?,
                   x: Float, y: Float, depressedButtons: Set<Int>,
                   globalKeyInputState: KeyInputState?) {
-        this.logger.info("Running pointer up at coordinates: $x $y $pointerType")
         val roundedCoords = coordinates(x, y)
         if (isTouch(pointerType)) {
             if (depressedButtons.isNotEmpty()) return

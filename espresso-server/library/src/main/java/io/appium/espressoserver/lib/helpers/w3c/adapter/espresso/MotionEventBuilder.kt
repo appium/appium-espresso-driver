@@ -1,13 +1,14 @@
 package io.appium.espressoserver.lib.helpers.w3c.adapter.espresso
 
 import android.os.SystemClock
+import android.util.Log
 import android.view.MotionEvent
 import android.view.MotionEvent.PointerProperties
 import androidx.test.espresso.InjectEventSecurityException
 import androidx.test.espresso.UiController
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.handlers.exceptions.MoveTargetOutOfBoundsException
-import io.appium.espressoserver.lib.helpers.AndroidLogger
+import io.appium.espressoserver.lib.helpers.TAG
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource
 
 class MotionEventBuilder {
@@ -24,11 +25,7 @@ class MotionEventBuilder {
     fun withAction(action: Int): MotionEventBuilder = apply { motionEventParams.action = action }
     fun withMetaState(metaState: Int): MotionEventBuilder = apply { motionEventParams.metaState = metaState }
     fun withButtonState(buttonState: Int): MotionEventBuilder = apply { motionEventParams.buttonState = buttonState }
-    fun withXPrecision(xPrecision: Float): MotionEventBuilder = apply { motionEventParams.xPrecision = xPrecision }
-    fun withYPrecision(yPrecision: Float): MotionEventBuilder = apply { motionEventParams.yPrecision = yPrecision }
-    fun withDeviceId(deviceId: Int): MotionEventBuilder = apply { motionEventParams.deviceId = deviceId }
     fun withSource(source: Int): MotionEventBuilder = apply { motionEventParams.source = source }
-    fun withEdgeFlags(edgeFlags: Int): MotionEventBuilder = apply { motionEventParams.edgeFlags = edgeFlags }
     fun withPointerType(pointerType: InputSource.PointerType?): MotionEventBuilder = apply { motionEventParams.pointerType = pointerType }
 
     fun build(): MotionEventRunner {
@@ -44,10 +41,6 @@ class MotionEventBuilder {
         var pointerIds: List<Int>? = null
         var actionIndex = 0
         var metaState = 0
-        var xPrecision = 0f
-        var yPrecision = 0f
-        var deviceId = 0
-        var edgeFlags = 0
         var buttonState = 0
         var source = 0
         var pointerType: InputSource.PointerType? = null
@@ -108,28 +101,6 @@ class MotionEventBuilder {
                 }
             }
             val eventTime = if (motionEventParams.eventTime > 0) motionEventParams.eventTime else SystemClock.uptimeMillis()
-            AndroidLogger.info(String.format(
-                    "Running Android MotionEvent.obtain with parameters: " +
-                            "downTime=[%s], eventTime=[%s], action=[%s], pointerCount=[%s], " + "" +
-                            "pointerProperties=[%s], pointerCoords=[%s], metaState=[%s], buttonState=[%s], " +
-                            "xPrecision=[%s], yPrecision=[%s], deviceId=[%s], edgeFlags=[%s], source=[%s], " +
-                            "flags=[%s]",
-                    "For more information, see https://developer.android.com/reference/android/view/MotionEvent#obtain(long,%20long,%20int,%20int,%20android.view.MotionEvent.PointerProperties[],%20android.view.MotionEvent.PointerCoords[],%20int,%20int,%20float,%20float,%20int,%20int,%20int,%20int)",
-                    motionEventParams.downTime,
-                    eventTime,
-                    action,
-                    pointerCount,
-                    pointerProperties.contentToString(),
-                    pointerCoords.contentToString(),
-                    motionEventParams.metaState,
-                    motionEventParams.buttonState,
-                    motionEventParams.xPrecision,
-                    motionEventParams.yPrecision,
-                    motionEventParams.deviceId,
-                    motionEventParams.edgeFlags,
-                    motionEventParams.source,
-                    0
-            ))
             val evt = MotionEvent.obtain(
                     motionEventParams.downTime,
                     eventTime,
@@ -139,13 +110,16 @@ class MotionEventBuilder {
                     pointerCoords,
                     motionEventParams.metaState,
                     motionEventParams.buttonState,
-                    motionEventParams.xPrecision,
-                    motionEventParams.yPrecision,
-                    motionEventParams.deviceId,
-                    motionEventParams.edgeFlags,
+                    0f, // xPrecision
+                    0f, // yPrecision
+                    0, // deviceId
+                    0, // edgeFlags
                     motionEventParams.source,
                     0 // MotionEvent flags. Don't think we need to set these.
             )
+            if (Log.isLoggable(TAG, Log.DEBUG)) {
+                Log.d(TAG, evt.toString())
+            }
             try {
                 val success = uiController.injectMotionEvent(evt)
                 if (!success) {

@@ -1,14 +1,12 @@
 package io.appium.espressoserver.lib.helpers.w3c.models
 
-
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.handlers.exceptions.NotYetImplementedException
 import io.appium.espressoserver.lib.helpers.w3c.adapter.W3CActionAdapter
+import io.appium.espressoserver.lib.helpers.w3c.processor.ActionsProcessor.processSourceActionSequence
 import io.appium.espressoserver.lib.helpers.w3c.state.ActiveInputSources
 import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
-
-import io.appium.espressoserver.lib.helpers.w3c.processor.ActionsProcessor.processSourceActionSequence
 
 /**
  * The algorithm for extracting an action sequence from a request takes the JSON Object representing
@@ -24,6 +22,7 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
     private val ticks = arrayListOf<Tick>()
     internal var failedBeforeInjection = false
         private set
+    private val window: TapWindow?
     private val newIds: List<String>
 
     init {
@@ -44,6 +43,7 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
                     ticks[index].addAction(action)
                 }
             }
+            window = tapWindow(sources)
         } catch (e: Exception) {
             // Extraction registers sources before validating every action in the request.
             discardNewSources(activeInputSources, inputStateTable)
@@ -71,31 +71,42 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
     fun dispatch(adapter: W3CActionAdapter, inputStateTable: InputStateTable) {
         adapter.bindState(inputStateTable)
         val initialCount = adapter.injectionCount
-        for ((tickIndex, tick) in withIndex()) {
-            val timeAtBeginningOfTick = adapter.tickTime()
-            val tickDuration = tick.calculateTickDuration()
-
-            // 1. Dispatch all of the events
-            adapter.logger.info("Dispatching tick #${tickIndex + 1} of ${ticks.size}")
+        val taps = window?.takeIf { inputStateTable.cancelList.isEmpty() }
+        val timeline = taps?.let { TapClock(it.singleTapWithHolds) }
+        val tapIndices = taps?.indices ?: IntRange.EMPTY
+        for ((index, tick) in withIndex()) {
+            val clock = if (index in tapIndices) timeline else null
+            val start = adapter.tickTime()
+            val duration = tick.calculateTickDuration()
+            if (clock == null) adapter.logger.info("Dispatching tick #${index + 1} of ${ticks.size}")
             try {
                 tick.preparePointerTargets(adapter, inputStateTable)
             } catch (e: Exception) {
                 failedBeforeInjection = adapter.injectionCount == initialCount
                 throw e
             }
-            tick.dispatchAll(adapter, inputStateTable, tickDuration, timeAtBeginningOfTick)
 
-            //  2.2 At least tick duration milliseconds have passed
-            val timeSinceBeginningOfTick = (adapter.tickTime() - timeAtBeginningOfTick).toFloat()
-            if (timeSinceBeginningOfTick < tickDuration) {
-                val timeToSleep = tickDuration - timeSinceBeginningOfTick
-                adapter.logger.info("Wait for tick to finish for $timeToSleep ms")
-                adapter.sleep(timeToSleep)
+            val tapIndex = index - tapIndices.first
+            if (clock != null && clock.isContactTick(tapIndex)) {
+                // A tap group shares one synchronous injection boundary across all fingers.
+                adapter.dispatchTogether {
+                    tick.dispatchAll(adapter, inputStateTable, duration, start)
+                }
+                clock.recordDispatch(tapIndex, start, adapter.tickTime())
+            } else {
+                tick.dispatchAll(adapter, inputStateTable, duration, start)
+                // In a repeated tap sequence only unpressed viewport moves have zero duration here.
+                if (clock != null && duration == 0f) continue
+
+                val now = adapter.tickTime()
+                val remaining = clock?.remainingForTick(ticks, index, duration, now)
+                        ?: (duration - (now - start))
+                if (remaining > 0) {
+                    if (clock == null) adapter.logger.info("Wait for tick to finish for $remaining ms")
+                    adapter.sleep(remaining)
+                }
             }
-
-            // 2.3 The UI thread is complete
             adapter.waitForUiThread()
-
         }
     }
 }
