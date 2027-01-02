@@ -1,3 +1,5 @@
+import {SocketAddress} from 'node:net';
+
 import type {ADB} from 'appium-adb';
 import {net, util} from 'appium/support.js';
 
@@ -207,19 +209,23 @@ async function forwardSystemPort(driver: EspressoDriver): Promise<void> {
     await driver.adb.forwardPort(systemPort, DEVICE_PORT);
     driver.forwardedSystemPort = systemPort;
   } else {
-    driver.forwardedSystemPort = await reserveSystemPort(driver.adb);
+    driver.forwardedSystemPort = await reserveSystemPort(driver.adb, driver.getAdbHost() || '127.0.0.1');
     driver.opts.systemPort = driver.forwardedSystemPort;
   }
   driver.log.debug(`Forwarded system port ${driver.forwardedSystemPort} to Espresso Server port ${DEVICE_PORT}`);
 }
 
+function isLoopbackHost(host: string): boolean {
+  return host === 'localhost' || host === '127.0.0.1' || SocketAddress.parse(`[${host}]`)?.address === '::1';
+}
+
 /** Forwards the first port of the default range which no other session or service uses. */
-async function reserveSystemPort(adb: ADB): Promise<number> {
+async function reserveSystemPort(adb: ADB, host: string): Promise<number> {
   const [startPort, endPort] = SYSTEM_PORT_RANGE;
   let lastError: unknown;
   for (let port = startPort; port <= endPort; port++) {
     // adb may bind one loopback address family while another service owns the address the driver uses
-    if ((await net.checkPortStatus(port)) === 'open') {
+    if (isLoopbackHost(host) && (await net.checkPortStatus(port, {host})) === 'open') {
       continue;
     }
     try {
@@ -232,5 +238,10 @@ async function reserveSystemPort(adb: ADB): Promise<number> {
       lastError = error;
     }
   }
-  throw new Error(`Cannot find any free port in range ${startPort}..${endPort} on the ADB host`, {cause: lastError});
+  throw new Error(
+    `Cannot find any free port in range ${startPort}..${endPort} on the ADB host. ` +
+      `If terminated sessions have left their forwards there, find them with 'adb forward --list' ` +
+      `and remove them with 'adb -s <udid> forward --remove tcp:<port>'`,
+    {cause: lastError},
+  );
 }

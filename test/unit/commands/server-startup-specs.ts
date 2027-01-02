@@ -265,15 +265,16 @@ describe('server startup commands', function () {
   describe('system port of parallel sessions', function () {
     const OTHER_UDID = 'emulator-5556';
     let forwards: Map<string, string>;
-    let localServicePorts: number[];
+    let localServices: string[];
+    let connect: sinon.SinonStub;
     const drivers: EspressoDriver[] = [];
 
     beforeEach(function () {
       forwards = new Map();
-      localServicePorts = [];
+      localServices = [];
       // The fake forwards do not listen, like those of a remote ADB host or of a session which has just started
-      sandbox.stub(Socket.prototype, 'connect').callsFake(function (this: Socket, port: any) {
-        if (localServicePorts.includes(port)) {
+      connect = sandbox.stub(Socket.prototype, 'connect').callsFake(function (this: Socket, port: any, host: any) {
+        if (localServices.includes(`${host}:${port}`)) {
           this.emit('connect');
         } else {
           this.destroy(Object.assign(new Error(`connect ECONNREFUSED ${port}`), {code: 'ECONNREFUSED'}));
@@ -372,10 +373,27 @@ describe('server startup commands', function () {
     });
 
     it('should skip the ports used by local services', async function () {
-      localServicePorts = [8300, 8301];
+      localServices = ['127.0.0.1:8300', '127.0.0.1:8301'];
       const driver = createDriver(UDID);
       await createSession(driver);
       assert.deepStrictEqual([...forwards], [['tcp:8302', UDID]]);
+    });
+
+    for (const host of ['localhost', '::1']) {
+      it(`should skip the ports used by local services on the ADB host ${host}`, async function () {
+        localServices = [`${host}:8300`];
+        const driver = createDriver(UDID);
+        await createSession(driver, {'appium:adbHost': host});
+        assert.deepStrictEqual([...forwards], [['tcp:8301', UDID]]);
+      });
+    }
+
+    it('should leave the port check to adb if the ADB host is remote', async function () {
+      localServices = ['127.0.0.1:8300'];
+      const driver = createDriver(UDID);
+      await createSession(driver, {'appium:remoteAdbHost': '192.168.1.50'});
+      assert.deepStrictEqual([...forwards], [['tcp:8300', UDID]]);
+      sinon.assert.notCalled(connect);
     });
 
     for (const reason of [
@@ -400,7 +418,10 @@ describe('server startup commands', function () {
       for (let port = 8300; port <= 8399; port++) {
         forwards.set(`tcp:${port}`, OTHER_UDID);
       }
-      await assert.rejects(createSession(createDriver(UDID)), /8300\.\.8399/);
+      await assert.rejects(
+        createSession(createDriver(UDID)),
+        /8300\.\.8399.+adb forward --list.+adb -s <udid> forward --remove tcp:<port>/,
+      );
       assert.strictEqual(forwards.size, 100);
       assert.ok([...forwards.values()].every((udid) => udid === OTHER_UDID));
     });
