@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import path from 'node:path';
 
 import type {PostProcessOptions, PostProcessResult, CachedAppInfo} from '@appium/types';
@@ -45,49 +46,6 @@ export async function unzipApp(this: EspressoDriver, appPath: string): Promise<s
   return (await unzipToTempDir(this, appPath)).unzippedAppPath;
 }
 
-/**
- * Extract `appPath` into a new temporary directory and return both the root
- * directory and the first supported package inside it.
- */
-async function unzipToTempDir(
-  driver: EspressoDriver,
-  appPath: string,
-): Promise<{tmpRoot: string; unzippedAppPath: string}> {
-  const tmpRoot = await tempDir.openDir();
-  try {
-    await zip.extractAllTo(appPath, tmpRoot);
-
-    const globPattern = `**/*.+(${SUPPORTED_EXTENSIONS.map((ext) => ext.replace(/^\./, '')).join('|')})`;
-    const sortedBundleItems = (
-      await fs.glob(globPattern, {
-        cwd: tmpRoot,
-      })
-    ).sort((a, b) => a.split(path.sep).length - b.split(path.sep).length);
-    if (sortedBundleItems.length === 0) {
-      throw driver.log.errorWithException(
-        `${driver.opts.app} did not have any of '${SUPPORTED_EXTENSIONS.join(', ')}' ` +
-          `extension packages. Please make sure the provided .zip archive contains at ` +
-          `least one valid application package.`,
-      );
-    }
-    const unzippedAppPath = path.join(tmpRoot, sortedBundleItems[0]);
-    driver.log.debug(`'${unzippedAppPath}' is the unzipped file from '${appPath}'`);
-    return {tmpRoot, unzippedAppPath};
-  } catch (err) {
-    await safeRimraf(driver, tmpRoot, 'temporary directory');
-    throw err;
-  }
-}
-
-async function safeRimraf(driver: EspressoDriver, targetPath: string, label: string): Promise<void> {
-  try {
-    await fs.rimraf(targetPath);
-  } catch (cleanupErr) {
-    const message = cleanupErr instanceof Error ? cleanupErr.message : String(cleanupErr);
-    driver.log.warn(`Cannot clean up ${label} '${targetPath}': ${message}`);
-  }
-}
-
 /** Post-processes configured apps and reuses a valid cache entry when possible. */
 export async function onPostConfigureApp(
   this: EspressoDriver,
@@ -98,81 +56,24 @@ export async function onPostConfigureApp(
     return undefined;
   }
 
-  const presignApp = async (appLocation: string) => {
-    if (this.opts.noSign) {
-      this.log.info(
-        'Skipping application signing because noSign capability is set to true. ' +
-          'Having the application under test with improper signature/non-signed will cause ' +
-          'Espresso automation startup failure.',
-      );
-    } else if (!(await this.adb.checkApkCert(appLocation))) {
-      await this.adb.sign(appLocation);
-    }
-  };
-
-  const hasApkExt = (p: string) => p.toLowerCase().endsWith(APK_EXT);
-  const hasAabExt = (p: string) => p.toLowerCase().endsWith(AAB_EXT);
-  const extractUniversalApk = async (shouldExtract: boolean, p: string) =>
-    shouldExtract ? p : await this.adb.extractUniversalApk(p);
-
-  let pathInCache: string | null = null;
-  let isResultAppPathAlreadyCached = false;
-  if (isCachedAppInfo(cachedAppInfo)) {
-    const packageHash = await fs.hash(appPath);
-    if (packageHash === cachedAppInfo.packageHash && (await fs.exists(cachedAppInfo.fullPath))) {
-      this.log.info(`Using '${cachedAppInfo.fullPath}' which is cached from '${appPath}'`);
-      isResultAppPathAlreadyCached = true;
-      pathInCache = cachedAppInfo.fullPath;
-    }
-  }
-
   const isApk = hasApkExt(appPath);
   const shouldResultAppPathBeCached = !isApk || (isApk && isUrl);
 
-  if (!isResultAppPathAlreadyCached) {
-    if (shouldResultAppPathBeCached) {
-      let unzippedTmpRoot: string | undefined;
-      let unzippedAppPath: string | undefined;
-      let isUnzippedApk = false;
-      try {
-        if (!(hasApkExt(appPath) || hasAabExt(appPath))) {
-          if (this.unzipApp === unzipApp) {
-            ({tmpRoot: unzippedTmpRoot, unzippedAppPath} = await unzipToTempDir(this, appPath));
-          } else {
-            unzippedAppPath = await this.unzipApp(appPath);
-          }
-          isUnzippedApk = hasApkExt(unzippedAppPath);
-        }
-
-        try {
-          pathInCache = unzippedAppPath
-            ? await extractUniversalApk(isUnzippedApk, unzippedAppPath)
-            : await extractUniversalApk(isApk, appPath);
-        } finally {
-          if (unzippedAppPath !== undefined && hasAabExt(unzippedAppPath)) {
-            await safeRimraf(this, unzippedTmpRoot ?? unzippedAppPath, 'unzipped bundle');
-          }
-        }
-
-        if (pathInCache == null) {
-          throw this.log.errorWithException('Expected a cached app path after post-processing');
-        }
-        await presignApp(pathInCache);
-      } catch (err) {
-        if (unzippedAppPath !== undefined && isUnzippedApk) {
-          await safeRimraf(this, unzippedTmpRoot ?? unzippedAppPath, 'unzipped app');
-        }
-        throw err;
-      } finally {
-        if (!isApk && isUrl) {
-          await safeRimraf(this, appPath, 'downloaded archive');
-        }
-      }
-    } else if (isApk) {
-      await presignApp(appPath);
+  const cachedPath = await findCachedAppPath(this, appPath, cachedAppInfo);
+  if (cachedPath !== null) {
+    if (isUrl && appPath !== cachedPath) {
+      await safeRimraf(this, appPath, 'downloaded app');
     }
+    return shouldResultAppPathBeCached ? {appPath: cachedPath} : undefined;
   }
-  return shouldResultAppPathBeCached && pathInCache != null ? {appPath: pathInCache} : undefined;
+
+  if (!shouldResultAppPathBeCached) {
+    await presignApp(this, appPath);
+    return undefined;
+  }
+
+  const pathInCache = await buildCachedApp(this, appPath, Boolean(isUrl), isApk);
+  return {appPath: pathInCache};
 }
 
 /** Prepare the application under test on the device. */
@@ -232,6 +133,136 @@ export async function initAUT(this: EspressoDriver): Promise<void> {
         : undefined;
     const message = e instanceof Error ? e.message : String(e);
     this.log.warn(`Cannot add server packages to the Doze whitelist. Original error: ` + (stderr || message));
+  }
+}
+
+function hasApkExt(filePath: string): boolean {
+  return filePath.toLowerCase().endsWith(APK_EXT);
+}
+
+function hasAabExt(filePath: string): boolean {
+  return filePath.toLowerCase().endsWith(AAB_EXT);
+}
+
+/**
+ * Extract `appPath` into a new temporary directory and return both the root
+ * directory and the first supported package inside it.
+ */
+async function unzipToTempDir(
+  driver: EspressoDriver,
+  appPath: string,
+): Promise<{tmpRoot: string; unzippedAppPath: string}> {
+  const tmpRoot = await tempDir.openDir();
+  try {
+    await zip.extractAllTo(appPath, tmpRoot);
+
+    const globPattern = `**/*.+(${SUPPORTED_EXTENSIONS.map((ext) => ext.replace(/^\./, '')).join('|')})`;
+    const sortedBundleItems = (
+      await fs.glob(globPattern, {
+        cwd: tmpRoot,
+      })
+    ).sort((a, b) => a.split(path.sep).length - b.split(path.sep).length);
+    if (sortedBundleItems.length === 0) {
+      throw driver.log.errorWithException(
+        `${driver.opts.app} did not have any of '${SUPPORTED_EXTENSIONS.join(', ')}' ` +
+          `extension packages. Please make sure the provided .zip archive contains at ` +
+          `least one valid application package.`,
+      );
+    }
+    const unzippedAppPath = path.join(tmpRoot, sortedBundleItems[0]);
+    driver.log.debug(`'${unzippedAppPath}' is the unzipped file from '${appPath}'`);
+    return {tmpRoot, unzippedAppPath};
+  } catch (err) {
+    await safeRimraf(driver, tmpRoot, 'temporary directory');
+    throw err;
+  }
+}
+
+async function safeRimraf(driver: EspressoDriver, targetPath: string, label: string): Promise<void> {
+  try {
+    await fs.rimraf(targetPath);
+  } catch (cleanupErr) {
+    const message = cleanupErr instanceof Error ? cleanupErr.message : String(cleanupErr);
+    driver.log.warn(`Cannot clean up ${label} '${targetPath}': ${message}`);
+  }
+}
+
+async function findCachedAppPath(
+  driver: EspressoDriver,
+  appPath: string,
+  cachedAppInfo: unknown,
+): Promise<string | null> {
+  if (!isCachedAppInfo(cachedAppInfo)) {
+    return null;
+  }
+  const packageHash = await fs.hash(appPath);
+  if (packageHash === cachedAppInfo.packageHash && (await fs.exists(cachedAppInfo.fullPath))) {
+    driver.log.info(`Using '${cachedAppInfo.fullPath}' which is cached from '${appPath}'`);
+    return cachedAppInfo.fullPath;
+  }
+  return null;
+}
+
+async function presignApp(driver: EspressoDriver, appLocation: string): Promise<void> {
+  if (driver.opts.noSign) {
+    driver.log.info(
+      'Skipping application signing because noSign capability is set to true. ' +
+        'Having the application under test with improper signature/non-signed will cause ' +
+        'Espresso automation startup failure.',
+    );
+  } else if (!(await driver.adb.checkApkCert(appLocation))) {
+    await driver.adb.sign(appLocation);
+  }
+}
+
+async function buildCachedApp(
+  driver: EspressoDriver,
+  appPath: string,
+  isUrl: boolean,
+  isApk: boolean,
+): Promise<string> {
+  let movedApkPath: string | undefined;
+  try {
+    let pathInCache: string;
+    if (isApk) {
+      pathInCache = appPath;
+    } else if (hasAabExt(appPath)) {
+      pathInCache = await driver.adb.extractUniversalApk(appPath);
+    } else {
+      const {tmpRoot, unzippedAppPath} = await unzipToTempDir(driver, appPath);
+      try {
+        if (hasApkExt(unzippedAppPath)) {
+          const targetApkPath = path.join(
+            path.dirname(tmpRoot),
+            `${path.basename(unzippedAppPath, path.extname(unzippedAppPath))}-${randomUUID()}${APK_EXT}`,
+          );
+          await fs.mv(unzippedAppPath, targetApkPath);
+          movedApkPath = targetApkPath;
+          pathInCache = targetApkPath;
+        } else {
+          pathInCache = await driver.adb.extractUniversalApk(unzippedAppPath);
+        }
+      } finally {
+        await safeRimraf(driver, tmpRoot, 'unzipped directory');
+      }
+    }
+
+    if (pathInCache == null) {
+      throw driver.log.errorWithException('Expected a cached app path after post-processing');
+    }
+    await presignApp(driver, pathInCache);
+    return pathInCache;
+  } catch (err) {
+    if (movedApkPath !== undefined) {
+      await safeRimraf(driver, movedApkPath, 'unzipped app');
+    } else if (isUrl && isApk) {
+      await safeRimraf(driver, appPath, 'downloaded app');
+    }
+    throw err;
+  } finally {
+    if (!isApk && isUrl) {
+      await safeRimraf(driver, appPath, 'downloaded archive');
+    }
   }
 }
 
