@@ -1,9 +1,13 @@
-import {util} from 'appium/support.js';
+import type {ADB} from 'appium-adb';
+import {net, util} from 'appium/support.js';
 
 import type {EspressoDriver} from '../../driver.js';
 import {qualifyActivityName, getPackageInfo} from '../../utils/index.js';
-import {DEVICE_PORT} from './constants.js';
+import {DEVICE_PORT, SYSTEM_PORT_RANGE} from './constants.js';
 import {EspressoRunner} from './runner.js';
+
+// Matches the bind errors of adb independently of the localized OS error that may follow
+const PORT_UNAVAILABLE = /cannot rebind|cannot bind (?:listener\b|'tcp:\d+')/i;
 
 declare module '../../driver.js' {
   interface EspressoDriver {
@@ -50,20 +54,16 @@ export async function startSession(this: EspressoDriver): Promise<void> {
 
   // set actual device name, udid
   this.caps.deviceName = this.adb.curDeviceId;
-  const {udid, systemPort} = this.opts;
+  const {udid} = this.opts;
   if (!udid) {
     throw this.log.errorWithException('udid is required');
   }
-  if (systemPort == null) {
-    throw this.log.errorWithException('systemPort is required');
-  }
   this.caps.deviceUDID = udid;
 
+  // Prepare the device by forwarding the espresso port
+  await forwardSystemPort(this);
   // set up the modified espresso server etc
   this.initEspressoServer();
-  // Further prepare the device by forwarding the espresso port
-  this.log.debug(`Forwarding Espresso Server port ${DEVICE_PORT} to ${systemPort}`);
-  await this.adb.forwardPort(systemPort, DEVICE_PORT);
 
   if (!this.opts.skipUnlock) {
     // unlock the device to prepare it for testing
@@ -185,17 +185,52 @@ export async function teardown(driver: EspressoDriver): Promise<void> {
 }
 
 /**
- * Remove the ADB port forward for the Espresso server system port.
+ * Remove the ADB port forward for the Espresso server system port if this session has created it.
  */
 export async function removePortForward(driver: EspressoDriver): Promise<void> {
-  if (driver.opts.systemPort) {
+  const {forwardedSystemPort} = driver;
+  if (forwardedSystemPort) {
+    driver.forwardedSystemPort = undefined;
     try {
-      await driver.adb.removePortForward(driver.opts.systemPort);
+      await driver.adb.removePortForward(forwardedSystemPort);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       driver.log.warn(`Unable to remove port forward '${message}'`);
-      // Ignore, this block will also be called when we fall in catch block
-      // and before even port forward.
     }
   }
+}
+
+/** Forwards the requested system port, or a free one if none is requested, to the Espresso server. */
+async function forwardSystemPort(driver: EspressoDriver): Promise<void> {
+  const {systemPort} = driver.opts;
+  if (systemPort) {
+    await driver.adb.forwardPort(systemPort, DEVICE_PORT);
+    driver.forwardedSystemPort = systemPort;
+  } else {
+    driver.forwardedSystemPort = await reserveSystemPort(driver.adb);
+    driver.opts.systemPort = driver.forwardedSystemPort;
+  }
+  driver.log.debug(`Forwarded system port ${driver.forwardedSystemPort} to Espresso Server port ${DEVICE_PORT}`);
+}
+
+/** Forwards the first port of the default range which no other session or service uses. */
+async function reserveSystemPort(adb: ADB): Promise<number> {
+  const [startPort, endPort] = SYSTEM_PORT_RANGE;
+  let lastError: unknown;
+  for (let port = startPort; port <= endPort; port++) {
+    // adb may bind one loopback address family while another service owns the address the driver uses
+    if ((await net.checkPortStatus(port)) === 'open') {
+      continue;
+    }
+    try {
+      await adb.adbExec(['forward', '--no-rebind', `tcp:${port}`, `tcp:${DEVICE_PORT}`]);
+      return port;
+    } catch (error: unknown) {
+      if (!PORT_UNAVAILABLE.test(String(error))) {
+        throw error;
+      }
+      lastError = error;
+    }
+  }
+  throw new Error(`Cannot find any free port in range ${startPort}..${endPort} on the ADB host`, {cause: lastError});
 }
