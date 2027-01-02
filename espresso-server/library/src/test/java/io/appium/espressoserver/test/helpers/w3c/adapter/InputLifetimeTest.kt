@@ -455,7 +455,7 @@ class InputLifetimeTest {
     }
 
     @Test
-    @Config(shadows = [TestKeyMap::class])
+    @Config(sdk = [28], shadows = [TestKeyMap::class])
     fun discardedTextSourceDoesNotBlockReleaseOfEarlierInputState() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val editor = EditText(activity)
