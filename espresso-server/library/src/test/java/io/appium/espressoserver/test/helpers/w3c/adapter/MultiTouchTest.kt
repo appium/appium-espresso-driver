@@ -37,7 +37,7 @@ class MultiTouchTest {
     private var isRefused: (MotionEvent) -> Boolean = { false }
     private var adapter = newAdapter()
 
-    private fun newAdapter(elementCenters: Map<String, () -> Point> = emptyMap()) = EspressoW3CActionAdapter(object : UiController {
+    private fun newAdapter(centerResolvers: Map<String, () -> Point> = emptyMap()) = EspressoW3CActionAdapter(object : UiController {
         override fun injectMotionEvent(event: MotionEvent): Boolean {
             val pointers = (0 until event.pointerCount).joinToString(" ") {
                 "${event.getPointerId(it)}@${event.getX(it).toInt()},${event.getY(it).toInt()}"
@@ -52,7 +52,7 @@ class MultiTouchTest {
         override fun injectString(str: String) = false
         override fun loopMainThreadUntilIdle() {}
         override fun loopMainThreadForAtLeast(millisDelay: Long) {}
-    }, elementCenters)
+    }, centerResolvers)
 
     private fun down(finger: String, x: Int, y: Int) =
         adapter.pointerDown(0, finger, TOUCH, x.toFloat(), y.toFloat(), emptySet(), null)
@@ -77,9 +77,9 @@ class MultiTouchTest {
         perform(sources)
     }
 
-    private fun perform(sources: String, elementCenters: Map<String, () -> Point> = emptyMap()) {
+    private fun perform(sources: String, centerResolvers: Map<String, () -> Point> = emptyMap()) {
         val actions = Gson().fromJson("""{"actions": [$sources]}""", Actions::class.java)
-        adapter = newAdapter(elementCenters)
+        adapter = newAdapter(centerResolvers)
         actions.adapter = adapter
         actions.perform(sessionId)
     }

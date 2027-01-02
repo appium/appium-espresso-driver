@@ -37,6 +37,7 @@ import androidx.compose.ui.test.swipeUp
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidElementStateException
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidSelectorException
+import io.appium.espressoserver.lib.handlers.exceptions.MoveTargetOutOfBoundsException
 import io.appium.espressoserver.lib.handlers.exceptions.NoSuchElementException
 import io.appium.espressoserver.lib.handlers.exceptions.StaleElementException
 import io.appium.espressoserver.lib.helpers.AndroidLogger
@@ -81,7 +82,9 @@ internal object ComposeHandlerBridge {
             val current = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false).firstOrNull { it.id == nodeId }
                 ?: throw StaleElementException(elementId)
             val bounds = ComposeNodeElement(current).bounds
-            if (bounds.isEmpty) throw InvalidElementStateException("The element has no visible bounds")
+            if (bounds.isEmpty) {
+                throw MoveTargetOutOfBoundsException("Compose element '$elementId' has no visible bounds")
+            }
             val origin = root.view.windowOriginOnScreen()
             Point(origin.x + bounds.centerX(), origin.y + bounds.centerY())
         }
