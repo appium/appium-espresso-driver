@@ -18,8 +18,8 @@ interface W3CActionAdapter {
     val injectionCount: Long get() = 0
 
     /**
-     * Monotonic milliseconds from nanoTime. Do not compare with the wall-clock
-     * currentTimeMillis timestamps used by dispatch and undo.
+     * Monotonic tick time in milliseconds from nanoTime. Do not compare it with
+     * wall-clock timestamps from currentTimeMillis, such as those passed to undo.
      */
     fun tickTime(): Long = System.nanoTime() / 1_000_000L
 
@@ -80,6 +80,9 @@ interface W3CActionAdapter {
 
     /** Whether a held finger needs a MOVE at unchanged coordinates. */
     fun hasTouchPropertyChange(sourceId: String): Boolean = false
+
+    /** Finish the current group of moves before another input changes the contacts. */
+    fun flushPointerMoves() {}
 
     /** Fails before dispatch if [elementId] is not known, without resolving its coordinates. */
     @Throws(AppiumException::class)

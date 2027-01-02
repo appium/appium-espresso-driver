@@ -99,12 +99,16 @@ describe('keyboard', {timeout: E2E_TEST_TIMEOUT}, function () {
       await el.click();
     });
 
-    it('keeps and releases Shift across requests', async function () {
+    it('keeps Shift through a rejected move and releases it across requests', async function () {
       const keyboard = (...actions: Record<string, unknown>[]) => ({type: 'key', id: 'held-shift', actions});
       const post = (source: Record<string, unknown>) =>
         axios.post(`http://${HOST}:${PORT}/session/${driver.sessionId}/actions`, {actions: [source]});
       try {
         await post(keyboard(keyDown(SHIFT)));
+        await assert.rejects(
+          post({type: 'pointer', id: 'outside', actions: [{type: 'pointerMove', x: -10, y: 20}]}),
+          (e: unknown) => axios.isAxiosError(e) && e.response?.data.value.error === 'move target out of bounds',
+        );
         await post(keyboard(...typeEach('a'), keyUp(SHIFT), ...typeEach('b')));
         assert.strictEqual(await el.getText(), 'Ab');
       } finally {

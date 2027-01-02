@@ -270,4 +270,23 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
     assert.equal(r.clicks, 0);
     assert.equal(r.activePointers, 0);
   });
+  it('resolves an element at its move tick after the first tap shifts it', async () => {
+    await driver.execute('mobile:startActivity', {appPackage: pkg, appActivity: '.view.GestureTiming'});
+    const target = await control('input_target');
+    await target.waitForExist({timeout: 15000});
+    const origin = {'element-6066-11e4-a52e-4f735466cecf': target.elementId};
+    await send(
+      await move('input_shift'),
+      down,
+      up,
+      {type: 'pause', duration: 500},
+      {type: 'pointerMove', origin, x: 0, y: 0, duration: 0},
+      down,
+      up,
+    );
+    const r = await report();
+    assert.equal(r.clicks, 2);
+    assert.equal(r.lastClicked, 'input_target');
+    assert.equal(r.activePointers, 0);
+  });
 });

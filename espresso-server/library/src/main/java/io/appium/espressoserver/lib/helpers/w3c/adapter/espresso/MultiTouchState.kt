@@ -14,6 +14,7 @@ class MultiTouchState {
     private val pressedTouches: MutableList<TouchState> = mutableListOf()
     private var globalKeyInputState: KeyInputState? = null
     private var downEvent: MotionEvent? = null
+    private var movePending = false
 
     fun dispatch(uiController: UiController, actionType: Int,
                  sourceId: String,
@@ -21,17 +22,20 @@ class MultiTouchState {
                  globalKeyInputState: KeyInputState?,
                  properties: TouchProperties = TouchProperties()) {
         val touchState = touchStates.getOrPut(sourceId) { TouchState() }
+        if (actionType == MotionEvent.ACTION_MOVE) {
+            if (touchState !in pressedTouches) return
+            if (touchState.x == x && touchState.y == y && !hasChangedProperties(sourceId, properties)) return
+            movePending = true
+        }
         touchState.properties = properties
         touchState.x = x
         touchState.y = y
 
         this.globalKeyInputState = globalKeyInputState
 
-        // Each event includes all pressed fingers. Dispatch before the next action changes their properties.
         when (actionType) {
             MotionEvent.ACTION_DOWN -> pointerDown(uiController, touchState)
             MotionEvent.ACTION_UP -> pointerUp(uiController, touchState)
-            MotionEvent.ACTION_MOVE -> if (touchState in pressedTouches) pointerMove(uiController)
         }
     }
 
@@ -43,7 +47,10 @@ class MultiTouchState {
                 last.width != properties.width || last.height != properties.height
     }
 
-    private fun pointerMove(uiController: UiController) {
+    // One Android MOVE contains every pressed finger at the same sample time.
+    internal fun flushMoves(uiController: UiController) {
+        if (!movePending) return
+        movePending = false
         AndroidMotionEvent(uiController).pointerMove(
                 pressedTouches.map { it.x }, pressedTouches.map { it.y },
                 InputSource.PointerType.TOUCH, globalKeyInputState, downEvent, pressedTouches.map { it.pointerId }, pressedTouches)
@@ -88,7 +95,8 @@ class MultiTouchState {
     fun pointerCancel(uiController: UiController) {
         if (pressedTouches.isNotEmpty()) {
             pointerEvent(uiController, MotionEvent.ACTION_CANCEL, pressedTouches)
-            pressedTouches.clear()
+            movePending = false
+        pressedTouches.clear()
         }
     }
 

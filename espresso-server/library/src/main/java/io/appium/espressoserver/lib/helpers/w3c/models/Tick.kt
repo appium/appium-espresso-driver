@@ -1,56 +1,33 @@
 package io.appium.espressoserver.lib.helpers.w3c.models
 
-import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.helpers.w3c.adapter.W3CActionAdapter
-import io.appium.espressoserver.lib.helpers.w3c.dispatcher.BaseDispatchResult
-import io.appium.espressoserver.lib.helpers.w3c.dispatcher.PointerDispatch
+import io.appium.espressoserver.lib.helpers.w3c.dispatcher.DispatchSample
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.InputSourceType
 import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
+import io.appium.espressoserver.lib.helpers.w3c.dispatcher.PointerDispatch
 import io.appium.espressoserver.lib.helpers.w3c.state.PointerInputState
-import java.util.*
-import java.util.concurrent.Callable
 
-class Tick : Iterator<ActionObject> {
+class Tick : Iterable<ActionObject> {
     private val tickActions: MutableList<ActionObject> = ArrayList()
-    private var actionCounter = 0
     fun addAction(action: ActionObject) {
         tickActions.add(action)
     }
 
-    override fun hasNext(): Boolean {
-        return actionCounter < tickActions.size
-    }
+    override fun iterator(): Iterator<ActionObject> = tickActions.iterator()
 
-    override fun next(): ActionObject {
-        return tickActions[actionCounter++]
-    }
-
-    /**
-     * Get max tick duration for a tick
-     * @return Max tick duration
-     */
-    fun calculateTickDuration(): Float {
-        var maxDuration = 0f
-        for (actionObject in tickActions) {
-            var currDuration = 0.0f
-            val type = actionObject.type
-            val duration = actionObject.duration
-            val subType = actionObject.subType
-            if (duration != null && (subType === InputSource.ActionType.PAUSE
-                            || type === InputSourceType.POINTER && subType === InputSource.ActionType.POINTER_MOVE)) {
-                currDuration = duration
-            }
-            if (currDuration > maxDuration) {
-                maxDuration = currDuration
-            }
-        }
-        return maxDuration
-    }
+    /** Only pauses and pointer moves contribute to the duration of a tick. */
+    fun calculateTickDuration(): Float = maxOfOrNull { action ->
+        when (action.subType) {
+            InputSource.ActionType.PAUSE -> action.duration
+            InputSource.ActionType.POINTER_MOVE -> action.duration.takeIf { action.type == InputSourceType.POINTER }
+            else -> null
+        } ?: 0f
+    } ?: 0f
 
     // Resolve at the start of this tick, before any of its sources can change
     // the pressed state or queue a DOWN. Earlier ticks may have moved the view.
     internal fun prepareMoves(adapter: W3CActionAdapter, states: InputStateTable) {
-        for (action in tickActions) {
+        for (action in this) {
             val state = when (action.subType) {
                 InputSource.ActionType.POINTER_MOVE -> states.getOrCreateInputState(action.id!!, action) as PointerInputState
                 else -> continue
@@ -59,18 +36,35 @@ class Tick : Iterator<ActionObject> {
         }
     }
 
-    @Throws(AppiumException::class)
-    fun dispatchAll(adapter: W3CActionAdapter, inputStateTable: InputStateTable, tickDuration: Float): List<Callable<BaseDispatchResult>> {
-        val timeAtBeginningOfTick = System.currentTimeMillis()
-        val asyncOperations: MutableList<Callable<BaseDispatchResult>> = ArrayList()
-        for (actionObject in tickActions) {
-            // 2. Run algorithm with arguments source id, action object, device state and tick duration
-            val dispatchResult = actionObject.dispatch(adapter,
-                    inputStateTable, tickDuration, timeAtBeginningOfTick)
-
-            // If it's an async operation, add it to the list
-            dispatchResult?.let { asyncOperations.add(it) }
+    internal fun dispatchAll(
+        adapter: W3CActionAdapter,
+        states: InputStateTable,
+        duration: Float,
+        start: Long = adapter.tickTime()
+    ) {
+        // Run the first sample in source order. A later DOWN must see the
+        // coordinates and contact properties of an earlier instant MOVE.
+        val firstSample = adapter.tickTime()
+        var pending = mapNotNull { action ->
+            if (action.subType != InputSource.ActionType.POINTER_MOVE && action.subType != InputSource.ActionType.PAUSE) {
+                adapter.flushPointerMoves()
+            }
+            action.dispatch(adapter, states, duration, start)?.performSample(firstSample)
         }
-        return asyncOperations
+        adapter.flushPointerMoves()
+        while (pending.isNotEmpty()) {
+            val remaining = duration - (adapter.tickTime() - start)
+            val wait = minOf(adapter.pointerMoveIntervalDuration().toFloat(), remaining)
+            if (wait >= 1) adapter.sleep(wait)
+            val now = adapter.tickTime()
+            pending = pending.mapNotNull { it.performSample(now) }
+            adapter.flushPointerMoves()
+        }
+    }
+
+    private fun DispatchSample.performSample(now: Long): DispatchSample? {
+        val sample = sampleAt(now)
+        sample.perform()
+        return sample.next
     }
 }

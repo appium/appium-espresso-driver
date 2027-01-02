@@ -9,8 +9,6 @@ import io.appium.espressoserver.lib.helpers.w3c.models.*
 import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
 import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
 import io.appium.espressoserver.lib.helpers.w3c.state.PointerInputState
-import java.util.concurrent.Callable
-import kotlin.math.roundToInt
 
 object PointerDispatch {
     internal fun resolveTarget(adapter: W3CActionAdapter, action: ActionObject,
@@ -164,7 +162,7 @@ object PointerDispatch {
      * @param tickDuration How long is this tick (in ms)
      * @param timeAtBeginningOfTick Time when the current tick started (in ms)
      * @param globalKeyInputState Global key input state
-     * @return Returns a callable that returns when the pointer move is complete
+     * @return The first sample of the move
      * @throws AppiumException
      */
     @Throws(AppiumException::class)
@@ -174,7 +172,7 @@ object PointerDispatch {
                             pointerInputState: PointerInputState,
                             tickDuration: Float,
                             timeAtBeginningOfTick: Long,
-                            globalKeyInputState: KeyInputState?): Callable<BaseDispatchResult> {
+                            globalKeyInputState: KeyInputState?): DispatchSample {
         dispatcherAdapter.setTouchProperties(requireNotNull(sourceId), actionObject.touchProperties)
         val startX = pointerInputState.x
         val startY = pointerInputState.y
@@ -182,7 +180,7 @@ object PointerDispatch {
 
         // 9. Let duration be equal to action object's duration property if it is not undefined, or tick duration otherwise
         val duration = actionObject.duration ?: tickDuration
-        val callable = performPointerMove(
+        return performPointerMove(
                 dispatcherAdapter,
                 sourceId,
                 pointerInputState,
@@ -192,14 +190,6 @@ object PointerDispatch {
                 timeAtBeginningOfTick,
                 globalKeyInputState
         )
-
-
-        // Log the new state of the pointer
-        dispatcherAdapter.logger.info(String.format(
-                "State of pointer input source with id %s is now: %s",
-                actionObject.id, pointerInputState.logMessage()
-        ))
-        return callable
     }
 
     /**
@@ -220,12 +210,12 @@ object PointerDispatch {
                            startX: Float, startY: Float,
                            targetX: Float, targetY: Float,
                            timeAtBeginningOfTick: Long,
-                           globalKeyInputState: KeyInputState?): Callable<BaseDispatchResult> {
-        return Callable {
+                           globalKeyInputState: KeyInputState?): DispatchSample {
+        return DispatchSample { now ->
             val isLast: Boolean
 
             // 2. Let time delta be the time since the beginning of the current tick, measured in milliseconds on a monotonic clock
-            val timeDelta = System.currentTimeMillis() - timeAtBeginningOfTick
+            val timeDelta = now - timeAtBeginningOfTick
 
             // 3. Let duration ratio be the ratio of time delta and duration, if duration is greater than 0, or 1 otherwise
             val durationRatio: Float = if (duration > 0f) timeDelta / duration else 1f
@@ -234,10 +224,10 @@ object PointerDispatch {
             //    let last be true. Otherwise let last be false
             isLast = 1 - durationRatio <= dispatcherAdapter.getPointerMoveDurationMargin(pointerInputState)
 
-            // 5. If last is true, let x equal target x and y equal target y
-            // 6. Otherwise let x equal an approximation to duration ratio × (target x - start x) + start x,, ...
-            val x = if (isLast) targetX else (durationRatio * (targetX - startX)).roundToInt() + startX
-            val y = if (isLast) targetY else (durationRatio * (targetY - startY)).roundToInt() + startY
+            // Keep fractional positions until injection. Rounding just the displacement
+            // can overshoot a fractional origin and send an intermediate sample off screen.
+            val x = if (isLast) targetX else startX + durationRatio * (targetX - startX)
+            val y = if (isLast) targetY else startY + durationRatio * (targetY - startY)
 
             // 7-8: Let currentX and currentY be pointer input state
             val currentX = pointerInputState.x
@@ -260,10 +250,6 @@ object PointerDispatch {
                 pointerInputState.y = y
             }
 
-            // Sleep for a fixed period of time
-            if (duration > 0) {
-                Thread.sleep(dispatcherAdapter.pointerMoveIntervalDuration().toLong())
-            }
             if (!isLast) {
                 // 11. Perform a pointer move with arguments source id, input state, duration, start x, start y, target x, target y)
                 dispatchResult.next = performPointerMove(

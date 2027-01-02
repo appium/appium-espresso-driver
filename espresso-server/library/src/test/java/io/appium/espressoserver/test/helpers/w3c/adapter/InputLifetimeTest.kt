@@ -3,13 +3,19 @@ package io.appium.espressoserver.test.helpers.w3c.adapter
 import android.app.Activity
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.View
 import android.widget.EditText
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.UiController
 import com.google.gson.Gson
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.handlers.exceptions.MoveTargetOutOfBoundsException
 import io.appium.espressoserver.lib.handlers.exceptions.NoSuchElementException
+import io.appium.espressoserver.lib.handlers.exceptions.StaleElementException
+import io.appium.espressoserver.lib.helpers.EspressoViewsCache
+import io.appium.espressoserver.lib.helpers.ViewState
+import io.appium.espressoserver.lib.helpers.w3c.adapter.W3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.EspressoW3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.models.Actions
 import io.appium.espressoserver.lib.helpers.w3c.models.Origin
@@ -367,6 +373,26 @@ class InputLifetimeTest {
     }
 
     @Test
+    fun badMoveBeforeInjectionPreservesHeldInputs() {
+        request("a" to "${moveTo(10, 20)}, $DOWN")
+        perform("""{"type":"key","id":"k","actions":[{"type":"keyDown","value":"z"}]}""")
+        assertThrows(MoveTargetOutOfBoundsException::class.java) {
+            request("c" to "$PAUSE, $DOWN", "b" to "${moveTo(30, 40)}, ${moveTo(-10, 20)}")
+        }
+        EspressoViewsCache.put("stale", ViewState(View(ApplicationProvider.getApplicationContext())))
+        EspressoViewsCache.clearView("stale")
+        assertThrows(StaleElementException::class.java) {
+            request("b" to MOVE_TO_UNKNOWN_ELEMENT.replace("unknown", "stale"))
+        }
+        perform("""{"type":"key","id":"b","actions":[$PAUSE]}""")
+        assertEquals(listOf(KeyEvent.ACTION_DOWN), keyActions)
+        request("a" to UP)
+        release()
+        assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), keyActions)
+        assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_UP 0@10,20"), events)
+    }
+
+    @Test
     fun invalidMovePreventsAnEarlierPressAndKeyInTheSameTick() {
         assertThrows(MoveTargetOutOfBoundsException::class.java) {
             perform("""{"type":"pointer","id":"a","actions":[${moveTo(10, 20)}, $DOWN]},
@@ -617,6 +643,107 @@ class InputLifetimeTest {
         release()
         val left = KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
         assertEquals(listOf(left or KeyEvent.META_ALT_RIGHT_ON, left), motion.map { it.metaState })
+    }
+
+    @Test
+    fun fractionalTouchAtTheLastPixelStaysInBounds() {
+        val adapter = newAdapter()
+        val x = adapter.viewportWidth - 0.25
+        val y = adapter.viewportHeight - 0.25
+        request("a" to """{"type":"pointerMove","duration":0,"x":$x,"y":$y},$DOWN,$UP""")
+        assertEquals(2, motion.size)
+        for (event in motion) {
+            assertEquals(adapter.viewportWidth - 1f, event.x, 0f)
+            assertEquals(adapter.viewportHeight - 1f, event.y, 0f)
+        }
+    }
+
+    private fun dragWithClock(vararg moves: Pair<String, String>) {
+        val sources = moves.joinToString { (id, move) ->
+            """{"type":"pointer","id":"$id","parameters":{"pointerType":"touch"},"actions":[$move]}"""
+        }
+        val actions = Gson().fromJson("""{"actions":[$sources]}""", Actions::class.java)
+        actions.adapter = object : W3CActionAdapter by newAdapter() {
+            private var slept = 0L
+            // Each synchronous injection consumes part of the tick.
+            override fun tickTime() = slept + motion.size * 8L
+            override fun sleep(duration: Float) { slept += duration.toLong() }
+        }
+        actions.perform(sessionId)
+    }
+
+    @Test
+    fun parallelSwipesKeepTheirSpanDuringSlowInjection() {
+        request("a" to "${moveTo(10, 20)}, $DOWN", "b" to "${moveTo(50, 20)}, $DOWN")
+        dragWithClock(
+            "a" to """{"type":"pointerMove","duration":100,"x":110,"y":20}""",
+            "b" to """{"type":"pointerMove","duration":100,"x":150,"y":20}"""
+        )
+        val moves = motion.filter { it.actionMasked == MotionEvent.ACTION_MOVE }
+        assertTrue(moves.size > 1)
+        for (event in moves) {
+            assertEquals(40f, event.getX(1) - event.getX(0), 0f)
+        }
+        assertEquals(110f, moves.last().getX(0), 0f)
+        release()
+    }
+
+    @Test
+    fun subpixelStepsOnlyInjectNewPixelsOrChangedContactProperties() {
+        request("a" to "${moveTo(10, 20)}, $DOWN")
+        dragWithClock("a" to """{"type":"pointerMove","duration":5000,"x":20,"y":20}""")
+        assertEquals((10..20).toList(), motion.map { it.x.toInt() })
+        request("a" to """{"type":"pointerMove","duration":0,"x":20.25,"y":20,"pressure":0.5}""")
+        assertEquals(12, motion.size)
+        assertEquals(0.5f, motion.last().pressure, 0f)
+        release()
+    }
+
+    @Test
+    fun aPenMoveDoesNotOvertakeAnEarlierTouchMove() {
+        request("finger" to "${moveTo(10, 20)}, $DOWN")
+        pen("${moveTo(50, 60)}, $DOWN")
+        motion.clear()
+        perform("""
+            {"type":"pointer","id":"finger","parameters":{"pointerType":"touch"},"actions":[${moveTo(20, 20)}]},
+            {"type":"pointer","id":"pen","parameters":{"pointerType":"pen"},"actions":[${moveTo(60, 60)}]}
+        """)
+        assertEquals(listOf(20f, 60f), motion.map { it.x })
+        release()
+    }
+
+    @Test
+    fun instantMovePrecedesTheNextFingerDownInTheSameTick() {
+        request("a" to "${moveTo(10, 20)}, $DOWN", "b" to moveTo(50, 60))
+        request("a" to """{"type":"pointerMove","x":30,"y":20,"duration":0,"pressure":0.75}""",
+                "b" to DOWN)
+
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_POINTER_DOWN),
+                motion.map { it.actionMasked })
+        assertEquals(30f, motion.last().getX(0), 0f)
+        assertEquals(0.75f, motion.last().getPressure(0), 0f)
+        release()
+    }
+
+    @Test
+    fun fractionalMoveNeverOvershootsEitherEndpoint() {
+        val adapter = object : io.appium.espressoserver.lib.helpers.w3c.adapter.DummyW3CActionAdapter() {
+            var now = 0L
+            override fun tickTime() = now
+            override fun pointerMoveIntervalDuration() = 25
+            override fun sleep(duration: Float) { now += duration.toLong() }
+        }
+        val command = Gson().fromJson("""{"actions":[{"type":"pointer","id":"m","actions":[
+            {"type":"pointerMove","x":0.75,"y":0,"duration":0},$DOWN,
+            {"type":"pointerMove","x":0,"y":0.75,"duration":100}
+        ]}]}""", Actions::class.java)
+        command.adapter = adapter
+        command.perform(sessionId)
+        val moves = adapter.getPointerMoveEvents()
+        assertEquals(0f, moves.last().x, 0f)
+        assertEquals(0.75f, moves.last().y, 0f)
+        assertEquals(true, moves.any { it.x in 0.01f..0.74f })
+        assertEquals(true, moves.zipWithNext().all { (a, b) -> b.x <= a.x && b.y >= a.y })
     }
 
     private fun moveTo(x: Int, y: Int) = """{"type": "pointerMove", "duration": 0, "x": $x, "y": $y}"""

@@ -95,7 +95,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
                     x: Float, y: Float, depressedButtons: Set<Int>,
                     globalKeyInputState: KeyInputState?) {
         this.logger.info("Running pointer down at coordinates: ${x}, ${y}, $pointerType")
-        val roundedCoords = toCoordinates(x, y)
+        val roundedCoords = toCoordinates(x, y, viewportWidth, viewportHeight)
 
         if (isTouch(pointerType)) {
             // W3C button numbers are logical here. A finger has no Android button mask.
@@ -112,7 +112,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
                   x: Float, y: Float, depressedButtons: Set<Int>,
                   globalKeyInputState: KeyInputState?) {
         this.logger.info("Running pointer up at coordinates: $x $y $pointerType")
-        val roundedCoords = toCoordinates(x, y)
+        val roundedCoords = toCoordinates(x, y, viewportWidth, viewportHeight)
         if (isTouch(pointerType)) {
             if (depressedButtons.isNotEmpty()) return
             dispatchTouch(ACTION_UP, sourceId, roundedCoords, globalKeyInputState)
@@ -125,14 +125,16 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
     override fun pointerMove(sourceId: String, pointerType: PointerType?,
                              currentX: Float, currentY: Float, x: Float, y: Float,
                              buttons: Set<Int>?, globalKeyInputState: KeyInputState?) {
-        this.logger.info("Running pointer move at coordinates: $x $y $pointerType")
-        val roundedCoords = toCoordinates(x, y)
+        val roundedCoords = toCoordinates(x, y, viewportWidth, viewportHeight)
         if (isTouch(pointerType)) {
             dispatchTouch(ACTION_MOVE, sourceId, roundedCoords, globalKeyInputState)
         } else {
+            flushPointerMoves()
             pointers.updatePen(uiController, sourceId, roundedCoords, buttons.orEmpty(), globalKeyInputState)
         }
     }
+
+    override fun flushPointerMoves() = multiTouchState.flushMoves(uiController)
 
     @Throws(AppiumException::class)
     override fun pointerCancel(sourceId: String, pointerType: PointerType) {

@@ -1,15 +1,13 @@
 package io.appium.espressoserver.test.helpers.w3c
 
 import org.junit.Test
-import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
-import java.util.concurrent.ExecutorCompletionService
-import java.util.concurrent.Executors
 
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.handlers.exceptions.MoveTargetOutOfBoundsException
 import io.appium.espressoserver.lib.helpers.w3c.adapter.DummyW3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.BaseDispatchResult
+import io.appium.espressoserver.lib.helpers.w3c.dispatcher.DispatchSample
 import io.appium.espressoserver.lib.helpers.w3c.models.ActionObject
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.InputSourceType
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.PointerType
@@ -29,9 +27,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
-import kotlin.math.abs
 
 class PointerDispatchTest {
+
+    private class ClockAdapter : DummyW3CActionAdapter() {
+        var now = 0L
+        override fun tickTime() = now
+    }
 
     private var pointerInputSource: PointerInputState? = null
 
@@ -42,15 +44,13 @@ class PointerDispatchTest {
         pointerInputSource = PointerInputState(TOUCH)
         pointerInputSource!!.type = TOUCH
 
-        val executorService = Executors.newSingleThreadExecutor()
         val callable = performPointerMove(
                 dummyW3CActionAdapter, "any", pointerInputSource!!,
-                100f, 10f, 20f, 30f, 40f, System.currentTimeMillis(),
+                100f, 10f, 20f, 30f, 40f, 0L,
                 KeyInputState()
         )
-        val dispatchResult = executorService.submit(callable).get()
+        val dispatchResult = callable.sampleAt(dummyW3CActionAdapter.tickTime())
         dispatchResult.perform()
-        executorService.shutdown()
         assertEquals(dummyW3CActionAdapter.getPointerMoveEvents().size.toLong(), 1)
     }
 
@@ -64,15 +64,13 @@ class PointerDispatchTest {
         pointerInputSource!!.y = 20f
         pointerInputSource!!.addPressed(0)
 
-        val executorService = Executors.newSingleThreadExecutor()
         val callable = performPointerMove(
                 dummyW3CActionAdapter, "any", pointerInputSource!!,
-                0f, 10f, 20f, 30f, 40f, System.currentTimeMillis(),
+                0f, 10f, 20f, 30f, 40f, 0L,
                 KeyInputState()
         )
-        val dispatchResult = executorService.submit(callable).get()
+        val dispatchResult = callable.sampleAt(dummyW3CActionAdapter.tickTime())
         dispatchResult.perform()
-        executorService.shutdown()
 
         val pointerMoveEvents = dummyW3CActionAdapter.getPointerMoveEvents()
         assertEquals(dummyW3CActionAdapter.getPointerMoveEvents().size.toLong(), 1)
@@ -83,35 +81,29 @@ class PointerDispatchTest {
     @Test
     @Throws(ExecutionException::class, InterruptedException::class, AppiumException::class)
     fun `should move pointer in intervals`() {
-        if (System.getenv("CI") != null) {
-            // This test could be flaky in CI env due to its slowness
-            return
-        }
-
-        val dummyW3CActionAdapter = DummyW3CActionAdapter()
+        val dummyW3CActionAdapter = ClockAdapter()
         pointerInputSource = PointerInputState(TOUCH)
         pointerInputSource!!.type = TOUCH
         pointerInputSource!!.x = 10f
         pointerInputSource!!.y = 20f
         pointerInputSource!!.addPressed(0)
 
-        var callable: Callable<BaseDispatchResult>? = performPointerMove(
+        var callable: DispatchSample? = performPointerMove(
                 dummyW3CActionAdapter, "any", pointerInputSource!!,
-                1000f, 10f, 20f, 30f, 40f, System.currentTimeMillis(),
+                1000f, 10f, 20f, 30f, 40f, 0L,
                 KeyInputState()
         )
 
         var dispatchResult: BaseDispatchResult
         do {
-            val executorService = Executors.newSingleThreadExecutor()
-            dispatchResult = executorService.submit(callable).get()
+            dummyW3CActionAdapter.now += 50
+            dispatchResult = requireNotNull(callable).sampleAt(dummyW3CActionAdapter.tickTime())
             dispatchResult.perform()
             callable = dispatchResult.next
-            executorService.shutdown()
         } while (dispatchResult.hasNext())
 
         val pointerMoveEvents = dummyW3CActionAdapter.getPointerMoveEvents()
-        assertTrue(abs(pointerMoveEvents.size - 20) <= 2) // Should be 20 moves per the 1 second (give or take 1)
+        assertEquals(20, pointerMoveEvents.size)
         assertFloatEquals(pointerMoveEvents[0].currentX, 10f)
         assertFloatEquals(pointerMoveEvents[0].currentY, 20f)
         assertFloatEquals(pointerMoveEvents[pointerMoveEvents.size - 1].x, 30f)
@@ -137,7 +129,7 @@ class PointerDispatchTest {
     @Test
     @Throws(InterruptedException::class, ExecutionException::class, AppiumException::class)
     fun `should run multiple pointer moves`() {
-        val dummyW3CActionAdapter = DummyW3CActionAdapter()
+        val dummyW3CActionAdapter = ClockAdapter()
         pointerInputSource = PointerInputState(TOUCH)
         pointerInputSource!!.type = TOUCH
         pointerInputSource!!.x = 10f
@@ -152,33 +144,21 @@ class PointerDispatchTest {
 
         val pointerMoveOne = performPointerMove(
                 dummyW3CActionAdapter, "any", pointerInputSource!!,
-                500f, 10f, 20f, 30f, 40f, System.currentTimeMillis(),
+                500f, 10f, 20f, 30f, 40f, 0L,
                 KeyInputState()
         )
 
         val pointerMoveTwo = performPointerMove(
                 dummyW3CActionAdapter, "any2", pointerInputSourceTwo,
-                500f, 20f, 30f, 40f, 50f, System.currentTimeMillis(),
+                500f, 20f, 30f, 40f, 50f, 0L,
                 KeyInputState()
         )
 
-        val executor = Executors.newCachedThreadPool()
-        var completedPointerMoves: Long = 0
-
-        do {
-            val completionService = ExecutorCompletionService<BaseDispatchResult>(executor)
-            completionService.submit(pointerMoveOne)
-            completionService.submit(pointerMoveTwo)
-
-            val resultFuture = completionService.take() //blocks if none available
-            val dispatchResult = resultFuture.get()
-            dispatchResult.perform()
-            if (dispatchResult.hasNext()) {
-                completionService.submit(dispatchResult.next)
-            } else {
-                completedPointerMoves++
-            }
-        } while (completedPointerMoves < 2)
+        var pending = listOf(pointerMoveOne, pointerMoveTwo)
+        while (pending.isNotEmpty()) {
+            dummyW3CActionAdapter.now += 50
+            pending = pending.mapNotNull { it.sampleAt(dummyW3CActionAdapter.tickTime()).apply { perform() }.next }
+        }
         val pointerMoveEvents = dummyW3CActionAdapter.getPointerMoveEvents()
 
         var hasAny = false
@@ -264,11 +244,9 @@ class PointerDispatchTest {
             actionObject.y = yCoords[i].toFloat()
             actionObject.origin = Origin(origins[i], "fake")
 
-            val executorService = Executors.newSingleThreadExecutor()
             val callable = dispatchPointerMove(dummyW3CActionAdapter, "any", actionObject,
                     pointerInputState, 10f, 0, null)
-            executorService.submit(callable).get()
-            executorService.shutdown()
+            callable.sampleAt(dummyW3CActionAdapter.tickTime())
 
             assertFloatEquals(pointerInputState.x, expectedX[i].toFloat())
             assertFloatEquals(pointerInputState.y, expectedY[i].toFloat())

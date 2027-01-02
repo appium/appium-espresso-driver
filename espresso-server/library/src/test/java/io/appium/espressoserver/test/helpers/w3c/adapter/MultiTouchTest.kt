@@ -67,6 +67,7 @@ class MultiTouchTest {
         // Direct adapter calls bypass the session binding in ActionSequence.dispatch.
         adapter.bindState(InputStateTable.getInputStateTableOfSession(sessionId))
         actions.forEach { it() }
+        adapter.flushPointerMoves()
     }
 
     private fun request(vararg fingers: Pair<String, String>) {

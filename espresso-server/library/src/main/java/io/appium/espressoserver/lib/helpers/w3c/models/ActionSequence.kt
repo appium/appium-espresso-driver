@@ -1,14 +1,10 @@
 package io.appium.espressoserver.lib.helpers.w3c.models
 
-import java.util.concurrent.ExecutionException
-import java.util.concurrent.ExecutorCompletionService
-import java.util.concurrent.Executors
 
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.handlers.exceptions.NotYetImplementedException
 import io.appium.espressoserver.lib.helpers.w3c.adapter.W3CActionAdapter
-import io.appium.espressoserver.lib.helpers.w3c.dispatcher.BaseDispatchResult
 import io.appium.espressoserver.lib.helpers.w3c.state.ActiveInputSources
 import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
 
@@ -23,10 +19,9 @@ import io.appium.espressoserver.lib.helpers.w3c.processor.ActionsProcessor.proce
  */
 class ActionSequence @Throws(InvalidArgumentException::class, NotYetImplementedException::class)
 constructor(actions: Actions, activeInputSources: ActiveInputSources,
-            inputStateTable: InputStateTable) : Iterator<Tick> {
+            inputStateTable: InputStateTable) : Iterable<Tick> {
 
     private val ticks = arrayListOf<Tick>()
-    private var tickCounter = 0
     internal var failedBeforeInjection = false
         private set
     private val newIds: List<String>
@@ -63,13 +58,7 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
         }
     }
 
-    override fun hasNext(): Boolean {
-        return tickCounter < ticks.size
-    }
-
-    override fun next(): Tick {
-        return ticks[tickCounter++]
-    }
+    override fun iterator(): Iterator<Tick> = ticks.iterator()
 
     /**
      * Call the dispatchAll algorithm defined in 17.4
@@ -77,14 +66,13 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
      * @param inputStateTable Input states for this session
      * @throws AppiumException
      * @throws InterruptedException
-     * @throws ExecutionException
      */
-    @Throws(AppiumException::class, InterruptedException::class, ExecutionException::class)
+    @Throws(AppiumException::class, InterruptedException::class)
     fun dispatch(adapter: W3CActionAdapter, inputStateTable: InputStateTable) {
         adapter.bindState(inputStateTable)
         val initialCount = adapter.injectionCount
-        for ((tickIndex, tick) in ticks.withIndex()) {
-            val timeAtBeginningOfTick = System.currentTimeMillis()
+        for ((tickIndex, tick) in withIndex()) {
+            val timeAtBeginningOfTick = adapter.tickTime()
             val tickDuration = tick.calculateTickDuration()
 
             // 1. Dispatch all of the events
@@ -95,34 +83,10 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
                 failedBeforeInjection = adapter.injectionCount == initialCount
                 throw e
             }
-            val callables = tick.dispatchAll(adapter, inputStateTable, tickDuration)
-            var callableCount = callables.size
-
-            // 2. Wait until the following conditions are all met:
-
-            //  2.1 Wait for any pending async operations
-            if (callables.isNotEmpty()) {
-                val executor = Executors.newCachedThreadPool()
-                val completionService = ExecutorCompletionService<BaseDispatchResult>(executor)
-                for (callable in callables) {
-                    completionService.submit(callable)
-                }
-
-                var received = 0
-                while (received < callableCount) {
-                    val resultFuture = completionService.take() //blocks if none available
-                    val dispatchResult = resultFuture.get()
-                    dispatchResult.perform()
-                    if (dispatchResult.hasNext()) {
-                        callableCount++
-                        completionService.submit(dispatchResult.next)
-                    }
-                    received++
-                }
-            }
+            tick.dispatchAll(adapter, inputStateTable, tickDuration, timeAtBeginningOfTick)
 
             //  2.2 At least tick duration milliseconds have passed
-            val timeSinceBeginningOfTick = (System.currentTimeMillis() - timeAtBeginningOfTick).toFloat()
+            val timeSinceBeginningOfTick = (adapter.tickTime() - timeAtBeginningOfTick).toFloat()
             if (timeSinceBeginningOfTick < tickDuration) {
                 val timeToSleep = tickDuration - timeSinceBeginningOfTick
                 adapter.logger.info("Wait for tick to finish for $timeToSleep ms")
