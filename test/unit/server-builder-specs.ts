@@ -423,4 +423,68 @@ describe('server-builder', function () {
       );
     });
   });
+
+  describe('showGradleLog', function () {
+    function createLog() {
+      const messages = {info: [] as string[], warn: [] as string[]};
+      return {
+        messages,
+        log: {
+          debug: () => {},
+          info: (msg: string) => messages.info.push(msg),
+          warn: (msg: string) => messages.warn.push(msg),
+          errorWithException: (msg: string) => new Error(msg),
+        } as any,
+      };
+    }
+
+    async function withFakeGradle(exitCode: number, fn: (serverPath: string) => Promise<void>) {
+      const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'espresso-builder-'));
+      try {
+        if (system.isWindows()) {
+          await fs.writeFile(
+            path.join(tmpDir, 'gradlew.bat'),
+            `@echo off\r\necho gradle-out\r\necho gradle-err 1>&2\r\nexit /b ${exitCode}\r\n`,
+          );
+        } else {
+          await fs.writeFile(
+            path.join(tmpDir, 'gradlew'),
+            `#!/bin/sh\necho gradle-out\necho gradle-err >&2\nexit ${exitCode}\n`,
+            {mode: 0o755},
+          );
+        }
+        await fn(tmpDir);
+      } finally {
+        await fs.rm(tmpDir, {recursive: true, force: true});
+      }
+    }
+
+    it('should not log Gradle output when showGradleLog is false', async function () {
+      await withFakeGradle(0, async (serverPath) => {
+        const {log: quietLog, messages} = createLog();
+        await (new ServerBuilder(quietLog, {serverPath, showGradleLog: false}) as any).runBuildProcess();
+        assert.deepEqual(messages, {info: [], warn: []});
+      });
+    });
+
+    it('should log Gradle output when showGradleLog is true', async function () {
+      await withFakeGradle(0, async (serverPath) => {
+        const {log: verboseLog, messages} = createLog();
+        await (new ServerBuilder(verboseLog, {serverPath, showGradleLog: true}) as any).runBuildProcess();
+        assert.ok(messages.info.some((msg) => msg.includes('gradle-out')));
+        assert.ok(messages.warn.some((msg) => msg.includes('gradle-err')));
+      });
+    });
+
+    it('should still report Gradle stderr on build failure when showGradleLog is false', async function () {
+      await withFakeGradle(1, async (serverPath) => {
+        const {log: quietLog, messages} = createLog();
+        await assert.rejects(
+          (new ServerBuilder(quietLog, {serverPath, showGradleLog: false}) as any).runBuildProcess(),
+          /Gradle error message:[\s\S]*gradle-err/,
+        );
+        assert.deepEqual(messages, {info: [], warn: []});
+      });
+    });
+  });
 });
