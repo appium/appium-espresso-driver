@@ -3,17 +3,12 @@ package io.appium.espressoserver.test.helpers.w3c
 import org.junit.Assert.assertNull
 import io.appium.espressoserver.lib.helpers.w3c.state.KeyIdentity
 import org.junit.Test
-import java.util.concurrent.ExecutionException
-import java.util.concurrent.ExecutorCompletionService
-import java.util.concurrent.Executors
 
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.constants.NormalizedKeys
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.helpers.w3c.adapter.DummyW3CActionAdapter
-import io.appium.espressoserver.lib.helpers.w3c.dispatcher.BaseDispatchResult
 import io.appium.espressoserver.lib.helpers.w3c.models.ActionObject
-import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.PointerType
 import io.appium.espressoserver.lib.helpers.w3c.models.Origin
 import io.appium.espressoserver.lib.helpers.w3c.models.Tick
 import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
@@ -161,79 +156,30 @@ class TickTest {
     }
 
     @Test
-    @Throws(AppiumException::class, InterruptedException::class, ExecutionException::class)
-    fun `should dispatch a series of pointer move events`() {
-        val inputStateTable = InputStateTable()
-        val keyInputState = KeyInputState()
-        keyInputState.pressed.add(KeyIdentity(NormalizedKeys.SHIFT))
-        inputStateTable.addInputState("keyInputs", keyInputState)
+    fun `should dispatch moves in source order using independent pointer states`() {
+        val states = InputStateTable()
         val tick = Tick()
-
-        val sourceId = "something4"
-        val sourceId2 = "something5"
-        val pointerInputState = PointerInputState(TOUCH)
-        pointerInputState.type = TOUCH
-        pointerInputState.x = 5f
-        pointerInputState.y = 6f
-        pointerInputState.addPressed(0)
-        pointerInputState.addPressed(1)
-        inputStateTable.addInputState(sourceId, pointerInputState)
-        inputStateTable.addInputState(sourceId2, pointerInputState)
-
-        // Construct pointer move event
-        val actionObjectOne = ActionObject(sourceId, POINTER, null, 0)
-        actionObjectOne.subType = POINTER_MOVE
-        actionObjectOne.pointer = TOUCH
-        actionObjectOne.x = 10.0f
-        actionObjectOne.y = 20.0f
-        actionObjectOne.origin = Origin(Origin.VIEWPORT)
-
-        // Construct another pointer move event
-        val actionObjectTwo = ActionObject(sourceId2, POINTER, null, 0)
-        actionObjectTwo.subType = POINTER_MOVE
-        actionObjectTwo.pointer = TOUCH
-        actionObjectTwo.x = 10.0f
-        actionObjectTwo.y = 20.0f
-        actionObjectTwo.origin = Origin(Origin.VIEWPORT)
-
-        // Add two pointer move actions to verify that they can run on multiple threads separately
-        tick.addAction(actionObjectOne)
-        tick.addAction(actionObjectTwo)
-
-        class ExtendedDummyW3CActionAdapter : DummyW3CActionAdapter() {
-            @Suppress("UNUSED_PARAMETER", "unused")
-            fun pointerMove(sourceId: String,
-                            pointerType: PointerType,
-                            currentX: Float?, currentY: Float?,
-                            x: Float?, y: Float?,
-                            buttons: Set<Int>,
-                            globalKeyInputState: KeyInputState) {
-                assertEquals(pointerType, TOUCH)
-                assertFloatEquals(currentX!!, 5f)
-                assertFloatEquals(currentY!!, 6f)
-                assertFloatEquals(x!!, 10f)
-                assertFloatEquals(y!!, 20f)
-                assertTrue(buttons.contains(0))
-                assertTrue(buttons.contains(1))
-                assertTrue(globalKeyInputState.isShift)
-            }
+        val adapter = DummyW3CActionAdapter()
+        for ((index, id) in listOf("first", "second").withIndex()) {
+            states.addInputState(id, PointerInputState(TOUCH).apply {
+                x = index.toFloat()
+                addPressed(0)
+            })
+            tick.addAction(ActionObject(id, POINTER, null, 0).apply {
+                subType = POINTER_MOVE
+                pointer = TOUCH
+                x = 10f + index
+                y = 20f
+                origin = Origin(Origin.VIEWPORT)
+            })
         }
 
-        val dummyAdapter = ExtendedDummyW3CActionAdapter()
+        tick.dispatchAll(adapter, states, tick.calculateTickDuration(), 0L)
 
-        val callables = tick.dispatchAll(dummyAdapter, inputStateTable, tick.calculateTickDuration(), dummyAdapter.tickTime())
-        val executor = Executors.newFixedThreadPool(callables.size)
-        val completionService = ExecutorCompletionService<BaseDispatchResult>(executor)
-        for (callable in callables) {
-            completionService.submit(callable)
-        }
-
-        var received = 0
-        while (received < callables.size) {
-            val resultFuture = completionService.take() //blocks if none available
-            resultFuture.get()
-            received++
-        }
+        val moves = adapter.getPointerMoveEvents()
+        assertEquals(listOf("first", "second"), moves.map { it.sourceId })
+        assertEquals(listOf(0f, 1f), moves.map { it.currentX })
+        assertEquals(listOf(10f, 11f), moves.map { it.x })
     }
 
     @Test

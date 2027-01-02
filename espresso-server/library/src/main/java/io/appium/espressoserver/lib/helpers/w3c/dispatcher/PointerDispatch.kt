@@ -9,7 +9,6 @@ import io.appium.espressoserver.lib.helpers.w3c.models.*
 import io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
 import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
 import io.appium.espressoserver.lib.helpers.w3c.state.PointerInputState
-import java.util.concurrent.Callable
 
 object PointerDispatch {
     internal fun resolveTarget(adapter: W3CActionAdapter, action: ActionObject,
@@ -157,7 +156,7 @@ object PointerDispatch {
      * @param tickDuration How long is this tick (in ms)
      * @param timeAtBeginningOfTick Time when the current tick started (in ms)
      * @param globalKeyInputState Global key input state
-     * @return Returns a callable that returns when the pointer move is complete
+     * @return The first sample of the move
      * @throws AppiumException
      */
     @Throws(AppiumException::class)
@@ -167,7 +166,7 @@ object PointerDispatch {
                             pointerInputState: PointerInputState,
                             tickDuration: Float,
                             timeAtBeginningOfTick: Long,
-                            globalKeyInputState: KeyInputState?): Callable<BaseDispatchResult> {
+                            globalKeyInputState: KeyInputState?): DispatchSample {
         dispatcherAdapter.setTouchProperties(requireNotNull(sourceId), actionObject.touchProperties)
         val startX = pointerInputState.x
         val startY = pointerInputState.y
@@ -175,7 +174,7 @@ object PointerDispatch {
 
         // 9. Let duration be equal to action object's duration property if it is not undefined, or tick duration otherwise
         val duration = actionObject.duration ?: tickDuration
-        val callable = performPointerMove(
+        return performPointerMove(
                 dispatcherAdapter,
                 sourceId,
                 pointerInputState,
@@ -185,8 +184,6 @@ object PointerDispatch {
                 timeAtBeginningOfTick,
                 globalKeyInputState
         )
-
-        return callable
     }
 
     /**
@@ -207,12 +204,12 @@ object PointerDispatch {
                            startX: Float, startY: Float,
                            targetX: Float, targetY: Float,
                            timeAtBeginningOfTick: Long,
-                           globalKeyInputState: KeyInputState?): Callable<BaseDispatchResult> {
-        return Callable {
+                           globalKeyInputState: KeyInputState?): DispatchSample {
+        return DispatchSample { now ->
             val isLast: Boolean
 
             // 2. Let time delta be the time since the beginning of the current tick, measured in milliseconds on a monotonic clock
-            val timeDelta = dispatcherAdapter.tickTime() - timeAtBeginningOfTick
+            val timeDelta = now - timeAtBeginningOfTick
 
             // 3. Let duration ratio be the ratio of time delta and duration, if duration is greater than 0, or 1 otherwise
             val durationRatio: Float = if (duration > 0f) timeDelta / duration else 1f

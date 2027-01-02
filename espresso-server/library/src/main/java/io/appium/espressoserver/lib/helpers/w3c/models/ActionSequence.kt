@@ -94,7 +94,7 @@ constructor(actions: Actions, activeInputSources: ActiveInputSources,
                 }
                 clock.recordDispatch(tapIndex, start, adapter.tickTime())
             } else {
-                tick.dispatchWithSamples(adapter, inputStateTable, duration, start)
+                tick.dispatchAll(adapter, inputStateTable, duration, start)
                 // In a repeated tap sequence only unpressed viewport moves have zero duration here.
                 if (clock != null && duration == 0f) continue
 

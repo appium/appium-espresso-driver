@@ -67,8 +67,12 @@ class MotionEventBuilder {
                     it.pressure = properties?.pressure ?: 1f
                     it.size = properties?.size ?: 1f
                     if (properties?.width != null || properties?.height != null) {
-                        it.touchMajor = maxOf(properties.width ?: 1f, properties.height ?: 1f)
-                        it.touchMinor = minOf(properties.width ?: 1f, properties.height ?: 1f)
+                        val width = properties.width ?: 1f
+                        val height = properties.height ?: 1f
+                        it.touchMajor = maxOf(width, height)
+                        it.touchMinor = minOf(width, height)
+                        // Android measures the major axis from vertical.
+                        it.orientation = if (width > height) (Math.PI / 2).toFloat() else 0f
                     }
                     it.x = motionEventParams.x!![pointerIndex].toFloat()
                     it.y = motionEventParams.y!![pointerIndex].toFloat()

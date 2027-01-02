@@ -1,13 +1,12 @@
 package io.appium.espressoserver.test.helpers.w3c
 
 import org.junit.Test
-import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
 
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.handlers.exceptions.MoveTargetOutOfBoundsException
 import io.appium.espressoserver.lib.helpers.w3c.adapter.DummyW3CActionAdapter
-import io.appium.espressoserver.lib.helpers.w3c.dispatcher.BaseDispatchResult
+import io.appium.espressoserver.lib.helpers.w3c.dispatcher.DispatchSample
 import io.appium.espressoserver.lib.helpers.w3c.models.ActionObject
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.InputSourceType
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource.PointerType
@@ -49,7 +48,7 @@ class PointerDispatchTest {
                 100f, 10f, 20f, 30f, 40f, 0L,
                 KeyInputState()
         )
-        val dispatchResult = callable.call()
+        val dispatchResult = callable.sampleAt(dummyW3CActionAdapter.tickTime())
         dispatchResult.perform()
         assertEquals(dummyW3CActionAdapter.getPointerMoveEvents().size.toLong(), 1)
     }
@@ -69,7 +68,7 @@ class PointerDispatchTest {
                 0f, 10f, 20f, 30f, 40f, 0L,
                 KeyInputState()
         )
-        val dispatchResult = callable.call()
+        val dispatchResult = callable.sampleAt(dummyW3CActionAdapter.tickTime())
         dispatchResult.perform()
 
         val pointerMoveEvents = dummyW3CActionAdapter.getPointerMoveEvents()
@@ -88,7 +87,7 @@ class PointerDispatchTest {
         pointerInputSource!!.y = 20f
         pointerInputSource!!.addPressed(0)
 
-        var callable: Callable<BaseDispatchResult>? = performPointerMove(
+        var callable: DispatchSample? = performPointerMove(
                 dummyW3CActionAdapter, "any", pointerInputSource!!,
                 1000f, 10f, 20f, 30f, 40f, 0L,
                 KeyInputState()
@@ -96,7 +95,7 @@ class PointerDispatchTest {
 
         while (callable != null) {
             dummyW3CActionAdapter.now += 50
-            val dispatchResult = callable.call()
+            val dispatchResult = callable.sampleAt(dummyW3CActionAdapter.tickTime())
             dispatchResult.perform()
             callable = dispatchResult.next
         }
@@ -156,7 +155,7 @@ class PointerDispatchTest {
         var pending = listOf(pointerMoveOne, pointerMoveTwo)
         while (pending.isNotEmpty()) {
             dummyW3CActionAdapter.now += 50
-            pending = pending.mapNotNull { it.call().apply { perform() }.next }
+            pending = pending.mapNotNull { it.sampleAt(dummyW3CActionAdapter.tickTime()).apply { perform() }.next }
         }
         val pointerMoveEvents = dummyW3CActionAdapter.getPointerMoveEvents()
 
@@ -245,7 +244,7 @@ class PointerDispatchTest {
 
             val callable = dispatchPointerMove(dummyW3CActionAdapter, "any", actionObject,
                     pointerInputState, 10f, 0, null)
-            callable.call()
+            callable.sampleAt(dummyW3CActionAdapter.tickTime())
 
             assertFloatEquals(pointerInputState.x, expectedX[i].toFloat())
             assertFloatEquals(pointerInputState.y, expectedY[i].toFloat())

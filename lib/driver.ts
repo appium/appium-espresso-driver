@@ -6,6 +6,10 @@ import {net} from 'appium/support.js';
 import {retryInterval} from 'asyncbox';
 
 import {bidiEventMap} from './bidi-event-map.js';
+import type {EspressoConstraints} from './capabilities/constraints.js';
+import {ESPRESSO_CONSTRAINTS} from './capabilities/constraints.js';
+import {validateChromeSession, validateResetOptions} from './capabilities/session.js';
+import type {EspressoDriverCaps, EspressoDriverOpts, W3CEspressoDriverCaps} from './capabilities/types.js';
 import * as actionsCmds from './commands/actions.js';
 import * as appInstallCmds from './commands/app-install.js';
 import * as appManagementCmds from './commands/app-management.js';
@@ -20,12 +24,9 @@ import {SYSTEM_PORT_RANGE} from './commands/server/constants.js';
 import type {EspressoRunner} from './commands/server/runner.js';
 import * as serverCmds from './commands/server/startup.js';
 import * as servicesCmds from './commands/services.js';
-import type {EspressoConstraints} from './constraints.js';
-import {ESPRESSO_CONSTRAINTS} from './constraints.js';
 import {DeviceClaim} from './device-claim.js';
 import {executeMethodMap} from './execute-method-map.js';
 import {newMethodMap} from './method-map.js';
-import type {EspressoDriverCaps, EspressoDriverOpts, W3CEspressoDriverCaps} from './types.js';
 import {isEmptyValue} from './utils/index.js';
 
 // NO_PROXY contains the paths that we never want to proxy to espresso server.
@@ -233,18 +234,7 @@ export class EspressoDriver
       this.opts = Object.assign({}, defaultOpts, this.opts);
 
       if (this.isChromeSession) {
-        if (this.opts.app) {
-          this.log.warn(`'browserName' capability will be ignored`);
-          this.log.warn(
-            `Chrome browser cannot be run in Espresso sessions because Espresso automation doesn't ` +
-              `have permission to access Chrome`,
-          );
-        } else {
-          throw this.log.errorWithException(
-            `Chrome browser sessions cannot be run in Espresso because Espresso ` +
-              `automation doesn't have permission to access Chrome`,
-          );
-        }
+        validateChromeSession(this.opts, this.log);
       }
 
       this.opts.adbPort = this.opts.adbPort || DEFAULT_ADB_PORT;
@@ -260,7 +250,8 @@ export class EspressoDriver
         (message) => this.log.warn(message),
       );
       this.deviceClaim = claim;
-      appInstallCmds.validateResetOptions(this);
+      // Must run before the device claim can displace the current owner
+      validateResetOptions(this.opts, this.log);
       // now that we know our java version and device info, we can create our
       // ADB instance
       this.adb = await this.createADB();
@@ -409,15 +400,15 @@ export class EspressoDriver
   private async teardownSession(): Promise<void> {
     this.log.debug('Deleting espresso session');
 
+    // The screenrecord based recording is discarded by the parent class
     const screenRecordingStopTasks = [
       async () => {
-        if (!isEmptyValue(this._screenRecordingProperties)) {
-          await this.stopRecordingScreen();
-        }
-      },
-      async () => {
-        if (await this.mobileIsMediaProjectionRecordingRunning()) {
-          await this.mobileStopMediaProjectionRecording();
+        const isSupported = (await this.adb.getApiLevel()) >= 29;
+        if (isSupported && (await this.mobileIsMediaProjectionRecordingRunning())) {
+          // The video stays on the device until the next recording starts, there is no need to pull it here
+          if (await this.settingsApp.makeMediaProjectionRecorder().stop()) {
+            this.log.info('The media projection recording has been stopped');
+          }
         }
       },
       async () => {
@@ -434,7 +425,13 @@ export class EspressoDriver
 
     if (this.adb) {
       // A failed recorder must not prevent device settings from being restored.
-      await Promise.allSettled(screenRecordingStopTasks.map((stop) => stop()));
+      for (const result of await Promise.allSettled(screenRecordingStopTasks.map((stop) => stop()))) {
+        if (result.status === 'rejected') {
+          const {reason} = result;
+          const message = reason instanceof Error ? reason.message : String(reason);
+          this.log.warn(`Unable to stop a recording or stream: ${message}`);
+        }
+      }
       if (this.wasAnimationEnabled) {
         try {
           await this.settingsApp.setAnimationState(true);
