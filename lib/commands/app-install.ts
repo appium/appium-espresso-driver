@@ -232,10 +232,7 @@ async function buildCachedApp(
       const {tmpRoot, unzippedAppPath} = await unzipToTempDir(driver, appPath);
       try {
         if (hasApkExt(unzippedAppPath)) {
-          const targetApkPath = path.join(
-            path.dirname(tmpRoot),
-            `${path.basename(unzippedAppPath, path.extname(unzippedAppPath))}-${randomUUID()}${APK_EXT}`,
-          );
+          const targetApkPath = path.join(path.dirname(tmpRoot), `${randomUUID()}${APK_EXT}`);
           await fs.mv(unzippedAppPath, targetApkPath);
           movedApkPath = targetApkPath;
           pathInCache = targetApkPath;

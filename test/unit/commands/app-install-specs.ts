@@ -300,7 +300,10 @@ describe('app-install', function () {
         const result = await onPostConfigureApp.call(driver, {appPath: zipPath, isUrl: false} as any);
         unzipRoots.push(result!.appPath);
 
-        assert.match(path.basename(result!.appPath), /^ApiDemos-debug-.*\.apk$/);
+        assert.match(
+          path.basename(result!.appPath),
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.apk$/i,
+        );
         assert.strictEqual(await fs.readFile(result!.appPath, 'utf8'), 'zipped-apk-bytes');
         assert.deepEqual(await fs.readdir(extractParent), [path.basename(result!.appPath)]);
         assert.strictEqual(extractStub.called, false);
@@ -322,7 +325,10 @@ describe('app-install', function () {
       const result = await onPostConfigureApp.call(driver, {appPath: zipPath, isUrl: true} as any);
       unzipRoots.push(result!.appPath);
 
-      assert.match(path.basename(result!.appPath), /^ApiDemos-debug-.*\.apk$/);
+      assert.match(
+        path.basename(result!.appPath),
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.apk$/i,
+      );
       assert.strictEqual(await supportFs.exists(zipPath), false);
     });
 
