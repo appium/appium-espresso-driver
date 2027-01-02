@@ -1,13 +1,12 @@
 package io.appium.espressoserver.lib.helpers.w3c.adapter.espresso
 
-import io.appium.espressoserver.lib.helpers.w3c.models.TouchProperties
-
 import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.test.espresso.UiController
 import io.appium.espressoserver.lib.handlers.exceptions.AppiumException
 import io.appium.espressoserver.lib.helpers.AndroidLogger
 import io.appium.espressoserver.lib.helpers.w3c.models.InputSource
+import io.appium.espressoserver.lib.helpers.w3c.models.TouchProperties
 import io.appium.espressoserver.lib.helpers.w3c.state.KeyInputState
 
 class MultiTouchState {
@@ -15,6 +14,7 @@ class MultiTouchState {
     private val pressedTouches: MutableList<TouchState> = mutableListOf()
     private var globalKeyInputState: KeyInputState? = null
     private var downEvent: MotionEvent? = null
+    private var movePending = false
 
     fun dispatch(uiController: UiController, actionType: Int,
                  sourceId: String,
@@ -22,21 +22,35 @@ class MultiTouchState {
                  globalKeyInputState: KeyInputState?,
                  properties: TouchProperties = TouchProperties()) {
         val touchState = touchStates.getOrPut(sourceId) { TouchState() }
+        if (actionType == MotionEvent.ACTION_MOVE) {
+            if (touchState !in pressedTouches) return
+            if (touchState.x == x && touchState.y == y && !hasChangedProperties(sourceId, properties)) return
+            movePending = true
+        }
         touchState.properties = properties
         touchState.x = x
         touchState.y = y
 
         this.globalKeyInputState = globalKeyInputState
 
-        // Dispatch in source order, before another action can change the modifier state.
         when (actionType) {
             MotionEvent.ACTION_DOWN -> pointerDown(uiController, touchState)
             MotionEvent.ACTION_UP -> pointerUp(uiController, touchState)
-            MotionEvent.ACTION_MOVE -> if (touchState in pressedTouches) pointerMove(uiController)
         }
     }
 
-    private fun pointerMove(uiController: UiController) {
+    fun hasChangedProperties(sourceId: String, properties: TouchProperties): Boolean {
+        val touch = touchStates[sourceId] ?: return false
+        if (touch !in pressedTouches) return false
+        val last = touch.properties
+        return last.pressure != properties.pressure || last.size != properties.size ||
+                last.width != properties.width || last.height != properties.height
+    }
+
+    // One Android MOVE contains every pressed finger at the same sample time.
+    internal fun flushMoves(uiController: UiController) {
+        if (!movePending) return
+        movePending = false
         AndroidMotionEvent(uiController).pointerMove(
                 pressedTouches.map { it.x }, pressedTouches.map { it.y },
                 InputSource.PointerType.TOUCH, globalKeyInputState, downEvent, pressedTouches.map { it.pointerId }, pressedTouches)
@@ -81,7 +95,8 @@ class MultiTouchState {
     fun pointerCancel(uiController: UiController) {
         if (pressedTouches.isNotEmpty()) {
             pointerEvent(uiController, MotionEvent.ACTION_CANCEL, pressedTouches)
-            pressedTouches.clear()
+            movePending = false
+        pressedTouches.clear()
         }
     }
 

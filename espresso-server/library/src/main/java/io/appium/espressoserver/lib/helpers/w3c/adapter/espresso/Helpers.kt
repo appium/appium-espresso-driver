@@ -25,5 +25,5 @@ fun getToolType(pointerType: InputSource.PointerType?): Int {
 }
 
 /** Keep a validated subpixel target inside the last pixel when rounding for Android. */
-fun toCoordinates(x: Float, y: Float, width: Long, height: Long): Point =
+internal fun toCoordinates(x: Float, y: Float, width: Long, height: Long): Point =
     Point(x.roundToInt().coerceAtMost(width.toInt() - 1), y.roundToInt().coerceAtMost(height.toInt() - 1))

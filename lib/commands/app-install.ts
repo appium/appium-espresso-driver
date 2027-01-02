@@ -6,6 +6,7 @@ import {fs, tempDir, zip} from 'appium/support.js';
 import {asyncmap} from 'asyncbox';
 import {SETTINGS_HELPER_ID} from 'io.appium.settings';
 
+import {validateResetOptions} from '../capabilities/session.js';
 import type {EspressoDriver} from '../driver.js';
 import {isPlainObject} from '../utils/index.js';
 import {TEST_APK_PKG} from './server/constants.js';
@@ -133,16 +134,9 @@ export async function onPostConfigureApp(
   return shouldResultAppPathBeCached && pathInCache != null ? {appPath: pathInCache} : undefined;
 }
 
-/** Check reset requirements before a new session can displace the current owner. */
-export function validateResetOptions(driver: EspressoDriver): void {
-  if (driver.opts.fullReset && !driver.opts.app) {
-    throw driver.log.errorWithException('Full reset requires an app capability, use fastReset if app is not provided');
-  }
-}
-
 /** Prepare the application under test on the device. */
 export async function initAUT(this: EspressoDriver): Promise<void> {
-  validateResetOptions(this);
+  validateResetOptions(this.opts, this.log);
   if (this.opts.uninstallOtherPackages) {
     await this.uninstallOtherPackages(utils.parseArray(this.opts.uninstallOtherPackages), [
       SETTINGS_HELPER_ID,

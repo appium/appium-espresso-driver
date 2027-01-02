@@ -11,6 +11,11 @@ driver-specific functionality is available using [Execute Methods](./execute-met
 
 ## Native W3C actions
 
+On Android 8.0 (API 26), Android can resample touch coordinates during fast drags.
+The app may receive the final touch outside a small target even when the requested
+endpoint is inside it. Use a longer `pointerMove` duration and aim for the center
+of the target to reduce misses.
+
 `POST /session/:sessionId/actions` accepts the following shortcuts for compatibility
 with UiAutomator2. For portable [WebDriver actions](https://www.w3.org/TR/webdriver2/#pointer-actions),
 send both coordinates on every move and the button on every press and release.
@@ -313,7 +318,7 @@ POST /session/:sessionId/appium/start_recording_screen
 Starts recording the device screen using Android's `screenrecord` tool. On emulators this
 functionality is only supported starting from Android 8 (Oreo / API level 27). The recording can be
 stopped either using the [stopRecordingScreen](#stoprecordingscreen) endpoint, or by stopping the
-session itself.
+session itself. In the latter case the recorded video is deleted from the device.
 
 #### Parameters
 

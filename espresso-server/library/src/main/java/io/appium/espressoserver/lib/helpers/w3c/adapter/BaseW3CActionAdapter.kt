@@ -31,7 +31,7 @@ abstract class BaseW3CActionAdapter : W3CActionAdapter {
      * (see 17.4.3)
      * @return Time in MS to perform operations
      */
-    override fun pointerMoveIntervalDuration(): Int = 5 // Default to 5 ms (120 moves per second)
+    override fun pointerMoveIntervalDuration(): Int = 5
 
     @Throws(AppiumException::class)
     override fun sleep(duration: Float) {
