@@ -792,6 +792,19 @@ class InputLifetimeTest {
     }
 
     @Test
+    fun aPenMoveDoesNotOvertakeAnEarlierTouchMove() {
+        request("finger" to "${moveTo(10, 20)}, $DOWN")
+        pen("${moveTo(50, 60)}, $DOWN")
+        motion.clear()
+        perform("""
+            {"type":"pointer","id":"finger","parameters":{"pointerType":"touch"},"actions":[${moveTo(20, 20)}]},
+            {"type":"pointer","id":"pen","parameters":{"pointerType":"pen"},"actions":[${moveTo(60, 60)}]}
+        """)
+        assertEquals(listOf(20f, 60f), motion.map { it.x })
+        release()
+    }
+
+    @Test
     fun instantMovePrecedesTheNextFingerDownInTheSameTick() {
         request("a" to "${moveTo(10, 20)}, $DOWN", "b" to moveTo(50, 60))
         request("a" to """{"type":"pointerMove","x":30,"y":20,"duration":0,"pressure":0.75}""",
