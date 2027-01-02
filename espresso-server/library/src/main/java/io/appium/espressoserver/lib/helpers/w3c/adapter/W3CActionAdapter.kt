@@ -80,7 +80,17 @@ interface W3CActionAdapter {
         throw UnsupportedOperationException("Wheel input is unavailable")
     }
 
+    /**
+     * Call before dispatching pointerDown, pointerUp or pointerMove for the same source.
+     * Properties apply to all samples of that action. The current pen path ignores them.
+     */
     fun setTouchProperties(sourceId: String, properties: TouchProperties) {}
+
+    /** Whether a held finger needs a MOVE at unchanged coordinates. */
+    fun hasTouchPropertyChange(sourceId: String): Boolean = false
+
+    /** Finish the current group of moves before another input changes the contacts. */
+    fun flushPointerMoves() {}
 
     /** Fails before dispatch if [elementId] is not known, without resolving its coordinates. */
     @Throws(AppiumException::class)

@@ -6,6 +6,7 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.widget.EditText
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.UiController
 import com.google.gson.Gson
@@ -16,6 +17,7 @@ import io.appium.espressoserver.lib.handlers.exceptions.NoSuchElementException
 import io.appium.espressoserver.lib.handlers.exceptions.StaleElementException
 import io.appium.espressoserver.lib.helpers.EspressoViewsCache
 import io.appium.espressoserver.lib.helpers.ViewState
+import io.appium.espressoserver.lib.helpers.w3c.adapter.W3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.EspressoW3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.dispatcher.W3CKeyEvent
 import io.appium.espressoserver.lib.helpers.w3c.models.Actions
@@ -40,7 +42,7 @@ class InputLifetimeTest {
     private val keys = mutableListOf<KeyEvent>()
     private val keyActions get() = keys.map { it.action }
     private val motion = mutableListOf<MotionEvent>()
-    private val contacts = mutableListOf<Pair<Float, Float>>()
+    private val contacts get() = motion.map { it.pressure to it.size }
     private val events = mutableListOf<String>()
     private var rejectUp = false
     private val sessionId = UUID.randomUUID().toString()
@@ -77,7 +79,6 @@ class InputLifetimeTest {
             }
             keysSeenByMotion.add(keys.size)
             motion.add(MotionEvent.obtain(event))
-            contacts.add(event.pressure to event.size)
             events.add("${MotionEvent.actionToString(event.action)} $pointers")
             if (rejectPenUp && event.actionMasked == MotionEvent.ACTION_UP &&
                     event.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS) return false
@@ -257,6 +258,105 @@ class InputLifetimeTest {
     }
 
     @Test
+    fun twoFingersKeepSeparateContactPropertiesAndReleaseInReverseOrder() {
+        val first = """{"type":"pointerDown","button":0,"pressure":0.25,"size":0.5,"width":6,"height":12}"""
+        val second = """{"type":"pointerDown","button":0,"pressure":0.75,"size":0.25,"width":8,"height":4}"""
+        request("a" to "${moveTo(10, 20)}, $first", "b" to "${moveTo(30, 40)}, $second")
+        release()
+
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN,
+                MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP), motion.map { it.actionMasked })
+        for (event in motion.subList(1, 3)) {
+            assertEquals(1, event.actionIndex)
+            assertEquals(0, event.buttonState)
+            assertEquals(0.25f, event.getPressure(0), 0f)
+            assertEquals(0.75f, event.getPressure(1), 0f)
+            assertEquals(0.5f, event.getSize(0), 0f)
+            assertEquals(0.25f, event.getSize(1), 0f)
+            assertEquals(12f, event.getTouchMajor(0), 0f)
+            assertEquals(6f, event.getTouchMinor(0), 0f)
+            assertEquals(0f, event.getOrientation(0), 0f)
+            assertEquals(8f, event.getTouchMajor(1), 0f)
+            assertEquals(4f, event.getTouchMinor(1), 0f)
+            assertEquals((Math.PI / 2).toFloat(), event.getOrientation(1), 0.0001f)
+        }
+    }
+
+    @Test
+    fun newFingerSeesTheHeldContactBeforeItLiftsInTheSameTick() {
+        val held = """{"type":"pointerDown","button":0,"pressure":0.75,"width":8,"height":4}"""
+        val lift = """{"type":"pointerUp","button":0,"pressure":0,"width":2,"height":1}"""
+        request("a" to held)
+        request("b" to DOWN, "a" to lift)
+        release()
+
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN,
+                MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP), motion.map { it.actionMasked })
+        assertEquals(0.75f, motion[1].getPressure(0), 0f)
+        assertEquals(8f, motion[1].getTouchMajor(0), 0f)
+        assertEquals(0f, motion[2].getPressure(0), 0f)
+        assertEquals(2f, motion[2].getTouchMajor(0), 0f)
+    }
+
+    @Test
+    fun twoUpsInOneTickApplyReleasePropertiesOneAtATime() {
+        val held = """{"type":"pointerDown","button":0,"pressure":0.75,"size":0.5}"""
+        val lift = """{"type":"pointerUp","button":0,"pressure":0,"size":0.25}"""
+        request("a" to DOWN, "b" to held)
+        request("a" to lift, "b" to lift)
+
+        val firstUp = motion[2]
+        assertEquals(MotionEvent.ACTION_POINTER_UP, firstUp.actionMasked)
+        assertEquals(0, firstUp.actionIndex)
+        assertEquals(0f, firstUp.getPressure(0), 0f)
+        assertEquals(0.75f, firstUp.getPressure(1), 0f)
+        assertEquals(0.5f, firstUp.getSize(1), 0f)
+        assertEquals(MotionEvent.ACTION_UP, motion.last().actionMasked)
+        assertEquals(0f, motion.last().pressure, 0f)
+        assertEquals(0.25f, motion.last().size, 0f)
+    }
+
+    @Test
+    fun stationaryMovesOnlySendChangedContactProperties() {
+        val down = """{"type":"pointerDown","button":0,"pressure":0.2}"""
+        val pressure = """{"type":"pointerMove","origin":"pointer","x":0,"y":0,"pressure":0.9}"""
+        val axes = """{"type":"pointerMove","x":10,"y":20,"duration":40,"pressure":0.9,"width":8,"height":4}"""
+        request("a" to "${moveTo(10, 20)}, $down")
+        val tiltOnly = pressure.replace("}", ""","tiltX":45,"azimuthAngle":1}""")
+        request("a" to "$pressure, $pressure, $tiltOnly, $axes")
+        request("b" to DOWN)
+        release()
+
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_MOVE,
+                MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP),
+                motion.map { it.actionMasked })
+        assertEquals(0.2f, motion.first().pressure, 0f)
+        for (event in motion.subList(1, 5)) {
+            assertEquals(0.9f, event.getPressure(0), 0f)
+            assertEquals(10f, event.getX(0), 0f)
+            assertEquals(20f, event.getY(0), 0f)
+        }
+        assertEquals(0f, motion[1].touchMajor, 0f)
+        assertEquals(8f, motion[2].touchMajor, 0f)
+        assertEquals(4f, motion[3].getTouchMinor(0), 0f)
+    }
+
+    @Test
+    fun releasingTheLastLogicalButtonUsesTheOriginalContact() {
+        val down = """{"type":"pointerDown","button":0,"pressure":0.5,"size":0.25,"width":6,"height":3}"""
+        request("a" to "${moveTo(10, 20)}, $down")
+        request("a" to "$SECOND_DOWN, $UP")
+        release()
+        release()
+
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), motion.map { it.actionMasked })
+        assertEquals(0.5f, motion.last().pressure, 0f)
+        assertEquals(0.25f, motion.last().size, 0f)
+        assertEquals(6f, motion.last().touchMajor, 0f)
+        assertEquals(3f, motion.last().touchMinor, 0f)
+    }
+
+    @Test
     fun secondButtonMustNotLiftFirst() {
         val down = """{"type":"pointerDown","button":0,"pressure":0.5,"size":0.25}"""
         val move = """{"type":"pointerMove","x":20,"y":40,"duration":0,"pressure":0.75,"size":0.5}"""
@@ -352,6 +452,31 @@ class InputLifetimeTest {
         release()
         release()
         assertEquals(listOf(0, 0, 1, 1), keyActions)
+    }
+
+    @Test
+    @Config(shadows = [TestKeyMap::class])
+    fun discardedTextSourceDoesNotBlockReleaseOfEarlierInputState() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val editor = EditText(activity)
+        activity.setContentView(editor)
+        editor.requestFocus()
+        sendKey("keyDown", "a", "held")
+        request("existing" to moveTo(10, 20))
+
+        val invalidMove = moveTo(-1, 20)
+        assertThrows(MoveTargetOutOfBoundsException::class.java) {
+            perform("""{"type":"key","id":"text","actions":[{"type":"keyDown","value":"\u0436"}]},
+                {"type":"pointer","id":"bad","actions":[$PAUSE, $invalidMove]}""")
+        }
+        assertEquals("\u0436", editor.text.toString())
+
+        release()
+        release()
+        assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), keyActions)
+        // Release Actions must free the previous pointer ID for another source type.
+        sendKey("keyDown", "a", "existing")
+        sendKey("keyUp", "a", "existing")
     }
 
     @Test
@@ -875,6 +1000,73 @@ class InputLifetimeTest {
             assertEquals(adapter.viewportWidth - 1f, event.x, 0f)
             assertEquals(adapter.viewportHeight - 1f, event.y, 0f)
         }
+    }
+
+    private fun dragWithClock(vararg moves: Pair<String, String>) {
+        val sources = moves.joinToString { (id, move) ->
+            """{"type":"pointer","id":"$id","parameters":{"pointerType":"touch"},"actions":[$move]}"""
+        }
+        val actions = Gson().fromJson("""{"actions":[$sources]}""", Actions::class.java)
+        actions.adapter = object : W3CActionAdapter by newAdapter() {
+            private var slept = 0L
+            // Each synchronous injection consumes part of the tick.
+            override fun tickTime() = slept + motion.size * 8L
+            override fun sleep(duration: Float) { slept += duration.toLong() }
+        }
+        actions.perform(sessionId)
+    }
+
+    @Test
+    fun parallelSwipesKeepTheirSpanDuringSlowInjection() {
+        request("a" to "${moveTo(10, 20)}, $DOWN", "b" to "${moveTo(50, 20)}, $DOWN")
+        dragWithClock(
+            "a" to """{"type":"pointerMove","duration":100,"x":110,"y":20}""",
+            "b" to """{"type":"pointerMove","duration":100,"x":150,"y":20}"""
+        )
+        val moves = motion.filter { it.actionMasked == MotionEvent.ACTION_MOVE }
+        assertTrue(moves.size > 1)
+        for (event in moves) {
+            assertEquals(40f, event.getX(1) - event.getX(0), 0f)
+        }
+        assertEquals(110f, moves.last().getX(0), 0f)
+        release()
+    }
+
+    @Test
+    fun subpixelStepsOnlyInjectNewPixelsOrChangedContactProperties() {
+        request("a" to "${moveTo(10, 20)}, $DOWN")
+        dragWithClock("a" to """{"type":"pointerMove","duration":5000,"x":20,"y":20}""")
+        assertEquals((10..20).toList(), motion.map { it.x.toInt() })
+        request("a" to """{"type":"pointerMove","duration":0,"x":20.25,"y":20,"pressure":0.5}""")
+        assertEquals(12, motion.size)
+        assertEquals(0.5f, motion.last().pressure, 0f)
+        release()
+    }
+
+    @Test
+    fun aPenMoveDoesNotOvertakeAnEarlierTouchMove() {
+        request("finger" to "${moveTo(10, 20)}, $DOWN")
+        pen("${moveTo(50, 60)}, $DOWN")
+        motion.clear()
+        perform("""
+            {"type":"pointer","id":"finger","parameters":{"pointerType":"touch"},"actions":[${moveTo(20, 20)}]},
+            {"type":"pointer","id":"pen","parameters":{"pointerType":"pen"},"actions":[${moveTo(60, 60)}]}
+        """)
+        assertEquals(listOf(20f, 60f), motion.map { it.x })
+        release()
+    }
+
+    @Test
+    fun instantMovePrecedesTheNextFingerDownInTheSameTick() {
+        request("a" to "${moveTo(10, 20)}, $DOWN", "b" to moveTo(50, 60))
+        request("a" to """{"type":"pointerMove","x":30,"y":20,"duration":0,"pressure":0.75}""",
+                "b" to DOWN)
+
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_POINTER_DOWN),
+                motion.map { it.actionMasked })
+        assertEquals(30f, motion.last().getX(0), 0f)
+        assertEquals(0.75f, motion.last().getPressure(0), 0f)
+        release()
     }
 
     @Test
