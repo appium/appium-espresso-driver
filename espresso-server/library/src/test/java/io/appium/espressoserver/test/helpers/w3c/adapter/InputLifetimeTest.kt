@@ -484,7 +484,7 @@ class InputLifetimeTest {
     }
 
     @Test
-    @Config(sdk = [28])
+    @org.robolectric.annotation.Config(sdk = [28])
     fun wheelConservesBothDeltasAndUsesMouseSource() {
         perform("""{"type":"wheel","id":"w","actions":[
             {"type":"scroll","x":10,"y":20,"deltaX":31,"deltaY":-93,"duration":60}, $PAUSE]}""")
