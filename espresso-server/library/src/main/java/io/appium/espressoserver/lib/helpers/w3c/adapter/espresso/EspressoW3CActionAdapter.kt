@@ -25,10 +25,12 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 /** Compose resolvers re-read geometry on the UI thread at the start of each move tick. */
-class EspressoW3CActionAdapter @JvmOverloads constructor(
+class EspressoW3CActionAdapter internal constructor(
     controller: UiController,
-    private val elementCenters: Map<String, () -> Point> = emptyMap(),
+    private val centerResolvers: Map<String, () -> Point>,
 ) : BaseW3CActionAdapter() {
+
+    constructor(controller: UiController) : this(controller, emptyMap())
 
     override var injectionCount = 0L
         private set
@@ -147,7 +149,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
     }
 
     override fun requireElementExists(elementId: String?) {
-        if (elementId in elementCenters) {
+        if (elementId in centerResolvers) {
             return
         }
         try {
@@ -158,7 +160,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
     }
 
     override fun getElementCenterPoint(elementId: String?): Point {
-        elementCenters[elementId]?.let { return it() }
+        centerResolvers[elementId]?.let { return it() }
         val viewState = EspressoElement.getCachedViewStateById(elementId)
         val coords = GeneralLocation.CENTER.calculateCoordinates(viewState.view)
         val point = Point()

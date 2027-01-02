@@ -200,6 +200,44 @@ describe('Jetpack Compose', {timeout: E2E_TEST_TIMEOUT}, function () {
     await driver.$(dialogMessage).waitForExist({timeout: 5000});
   });
 
+  it('uses the new Compose origin after scrolling the carousel in the same command', async function () {
+    await openDemo('Horizontal Carousel');
+    const [first, second] = await driver.$$('=Grace Hopper');
+    const card = await driver.getElementRect(first.elementId);
+    const back = await driver.getElementRect((await driver.$('=Back')).elementId);
+    const {width} = await driver.getWindowRect();
+    const y = card.y + Math.floor(card.height / 2);
+
+    // At the end of the row, the second card mirrors the first card's starting position.
+    // A cached center would put the tap to the right of Back, leaving the carousel open.
+    const secondCenterX = width - (card.x + Math.floor(card.width / 2));
+    await driver.performActions([
+      {
+        type: 'pointer',
+        id: 'finger',
+        parameters: {pointerType: 'touch'},
+        actions: [
+          {type: 'pointerMove', origin: 'viewport', x: Math.floor(width * 0.95), y, duration: 0},
+          {type: 'pointerDown', button: 0},
+          {type: 'pointerMove', origin: 'viewport', x: Math.floor(width * 0.05), y, duration: 400},
+          {type: 'pointerUp', button: 0},
+          {
+            type: 'pointerMove',
+            origin: {[util.W3C_WEB_ELEMENT_IDENTIFIER]: second.elementId},
+            x: back.x + Math.floor(back.width / 2) - secondCenterX,
+            y: back.y + Math.floor(back.height / 2) - y,
+            duration: 0,
+          },
+          {type: 'pointerDown', button: 0},
+          {type: 'pointerUp', button: 0},
+        ],
+      },
+    ]);
+
+    await driver.updateSettings({driver: 'espresso'});
+    await driver.$("//*[@text='Clickable Component']").waitForDisplayed({timeout: 5000});
+  });
+
   it('rejects a Compose origin removed by an earlier tick in the same command', async function () {
     await openDemo('Clickable Component');
     await driver.$('=Click to see dialog').click();
