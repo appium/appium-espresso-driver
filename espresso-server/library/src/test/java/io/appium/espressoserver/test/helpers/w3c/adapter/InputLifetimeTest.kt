@@ -15,6 +15,7 @@ import io.appium.espressoserver.lib.handlers.exceptions.NoSuchElementException
 import io.appium.espressoserver.lib.handlers.exceptions.StaleElementException
 import io.appium.espressoserver.lib.helpers.EspressoViewsCache
 import io.appium.espressoserver.lib.helpers.ViewState
+import io.appium.espressoserver.lib.helpers.w3c.adapter.W3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.adapter.espresso.EspressoW3CActionAdapter
 import io.appium.espressoserver.lib.helpers.w3c.models.Actions
 import io.appium.espressoserver.lib.helpers.w3c.models.Origin
@@ -655,6 +656,47 @@ class InputLifetimeTest {
             assertEquals(adapter.viewportWidth - 1f, event.x, 0f)
             assertEquals(adapter.viewportHeight - 1f, event.y, 0f)
         }
+    }
+
+    private fun dragWithClock(vararg moves: Pair<String, String>) {
+        val sources = moves.joinToString { (id, move) ->
+            """{"type":"pointer","id":"$id","parameters":{"pointerType":"touch"},"actions":[$move]}"""
+        }
+        val actions = Gson().fromJson("""{"actions":[$sources]}""", Actions::class.java)
+        actions.adapter = object : W3CActionAdapter by newAdapter() {
+            private var slept = 0L
+            // Each synchronous injection consumes part of the tick.
+            override fun tickTime() = slept + motion.size * 8L
+            override fun sleep(duration: Float) { slept += duration.toLong() }
+        }
+        actions.perform(sessionId)
+    }
+
+    @Test
+    fun parallelSwipesKeepTheirSpanDuringSlowInjection() {
+        request("a" to "${moveTo(10, 20)}, $DOWN", "b" to "${moveTo(50, 20)}, $DOWN")
+        dragWithClock(
+            "a" to """{"type":"pointerMove","duration":100,"x":110,"y":20}""",
+            "b" to """{"type":"pointerMove","duration":100,"x":150,"y":20}"""
+        )
+        val moves = motion.filter { it.actionMasked == MotionEvent.ACTION_MOVE }
+        assertTrue(moves.size > 1)
+        for (event in moves) {
+            assertEquals(40f, event.getX(1) - event.getX(0), 0f)
+        }
+        assertEquals(110f, moves.last().getX(0), 0f)
+        release()
+    }
+
+    @Test
+    fun subpixelStepsOnlyInjectNewPixelsOrChangedContactProperties() {
+        request("a" to "${moveTo(10, 20)}, $DOWN")
+        dragWithClock("a" to """{"type":"pointerMove","duration":5000,"x":20,"y":20}""")
+        assertEquals((10..20).toList(), motion.map { it.x.toInt() })
+        request("a" to """{"type":"pointerMove","duration":0,"x":20.25,"y":20,"pressure":0.5}""")
+        assertEquals(12, motion.size)
+        assertEquals(0.5f, motion.last().pressure, 0f)
+        release()
     }
 
     @Test

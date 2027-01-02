@@ -103,6 +103,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
             if (depressedButtons.size > 1) return
             dispatchTouch(ACTION_DOWN, sourceId, roundedCoords, globalKeyInputState)
         } else {
+            flushPointerMoves()
             pointers.updatePen(uiController, sourceId, roundedCoords, depressedButtons, globalKeyInputState)
         }
     }
@@ -125,7 +126,6 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
     override fun pointerMove(sourceId: String, pointerType: PointerType?,
                              currentX: Float, currentY: Float, x: Float, y: Float,
                              buttons: Set<Int>?, globalKeyInputState: KeyInputState?) {
-        this.logger.info("Running pointer move at coordinates: $x $y $pointerType")
         val roundedCoords = toCoordinates(x, y, viewportWidth, viewportHeight)
         if (isTouch(pointerType)) {
             dispatchTouch(ACTION_MOVE, sourceId, roundedCoords, globalKeyInputState)
@@ -133,6 +133,8 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
             pointers.updatePen(uiController, sourceId, roundedCoords, buttons.orEmpty(), globalKeyInputState)
         }
     }
+
+    override fun flushPointerMoves() = multiTouchState.flushMoves(uiController)
 
     @Throws(AppiumException::class)
     override fun pointerCancel(sourceId: String, pointerType: PointerType) {
