@@ -37,7 +37,7 @@ class MultiTouchTest {
     private var isRefused: (MotionEvent) -> Boolean = { false }
     private var adapter = newAdapter()
 
-    private fun newAdapter(elementCenters: Map<String, Point> = emptyMap()) = EspressoW3CActionAdapter(object : UiController {
+    private fun newAdapter(centerResolvers: Map<String, () -> Point> = emptyMap()) = EspressoW3CActionAdapter(object : UiController {
         override fun injectMotionEvent(event: MotionEvent): Boolean {
             val pointers = (0 until event.pointerCount).joinToString(" ") {
                 "${event.getPointerId(it)}@${event.getX(it).toInt()},${event.getY(it).toInt()}"
@@ -52,7 +52,7 @@ class MultiTouchTest {
         override fun injectString(str: String) = false
         override fun loopMainThreadUntilIdle() {}
         override fun loopMainThreadForAtLeast(millisDelay: Long) {}
-    }, elementCenters)
+    }, centerResolvers)
 
     private fun down(finger: String, x: Int, y: Int) =
         adapter.pointerDown(0, finger, TOUCH, x.toFloat(), y.toFloat(), emptySet(), null)
@@ -77,9 +77,9 @@ class MultiTouchTest {
         perform(sources)
     }
 
-    private fun perform(sources: String, elementCenters: Map<String, Point> = emptyMap()) {
+    private fun perform(sources: String, centerResolvers: Map<String, () -> Point> = emptyMap()) {
         val actions = Gson().fromJson("""{"actions": [$sources]}""", Actions::class.java)
-        adapter = newAdapter(elementCenters)
+        adapter = newAdapter(centerResolvers)
         actions.adapter = adapter
         actions.perform(sessionId)
     }
@@ -233,17 +233,31 @@ class MultiTouchTest {
     }
 
     @Test
-    fun `should accept pre-resolved Compose element origins without checking the view cache`() {
+    fun `should resolve the same Compose origin again at its move tick`() {
+        val move = moveToElement("compose-node")
         perform(
-            """{"type": "pointer", "id": "a", "parameters": {"pointerType": "touch"},
-                "actions": [${moveToElement("compose-node")}, $DOWN, $UP]}""",
-            mapOf("compose-node" to Point(15, 25)),
+            """{"type":"pointer","id":"a","parameters":{"pointerType":"touch"},
+                "actions":[$move, $DOWN, $UP, $move, $DOWN, $UP]}""",
+            mapOf("compose-node" to { if (events.isEmpty()) Point(15, 25) else Point(25, 25) })
         )
+        assertEquals(listOf("ACTION_DOWN 0@15,25", "ACTION_UP 0@15,25",
+            "ACTION_DOWN 0@25,25", "ACTION_UP 0@25,25"), events)
+    }
 
-        assertEquals(listOf(
-            "ACTION_DOWN 0@15,25",
-            "ACTION_UP 0@15,25",
-        ), events)
+    @Test
+    fun `should cancel a held finger if its Compose origin disappears before the next move`() {
+        val move = moveToElement("compose-node")
+        assertThrows(StaleElementException::class.java) {
+            perform(
+                """{"type":"pointer","id":"a","parameters":{"pointerType":"touch"},
+                    "actions":[$move, $DOWN, $move, $UP]}""",
+                mapOf("compose-node" to {
+                    if (events.isNotEmpty()) throw StaleElementException("compose-node")
+                    Point(15, 25)
+                }),
+            )
+        }
+        assertEquals(listOf("ACTION_DOWN 0@15,25", "ACTION_CANCEL 0@15,25"), events)
     }
 
     @Test

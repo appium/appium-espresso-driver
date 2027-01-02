@@ -37,6 +37,7 @@ import androidx.compose.ui.test.swipeUp
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidArgumentException
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidElementStateException
 import io.appium.espressoserver.lib.handlers.exceptions.InvalidSelectorException
+import io.appium.espressoserver.lib.handlers.exceptions.MoveTargetOutOfBoundsException
 import io.appium.espressoserver.lib.handlers.exceptions.NoSuchElementException
 import io.appium.espressoserver.lib.handlers.exceptions.StaleElementException
 import io.appium.espressoserver.lib.helpers.AndroidLogger
@@ -70,18 +71,23 @@ internal object ComposeHandlerBridge {
                 it.config.contains(SemanticsActions.InsertTextAtCursor)
         }
 
-    fun getElementCenterPoint(elementId: String?): Point {
-        val node = try {
-            getNodeInteractionById(elementId).fetchSemanticsNode()
-        } catch (e: AssertionError) {
-            throw StaleElementException(elementId ?: "null")
+    fun centerResolver(elementId: String): () -> Point {
+        val node = getSemanticsNode(elementId)
+        val root = node.root as? ViewRootForTest ?: throw StaleElementException(elementId)
+        val nodeId = node.id
+        return {
+            if (!root.view.isAttachedToWindow) throw StaleElementException(elementId)
+            // Use the same unmerged tree as the locator. A replacement with the same
+            // text must not silently become the target of an earlier element ID.
+            val current = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false).firstOrNull { it.id == nodeId }
+                ?: throw StaleElementException(elementId)
+            val bounds = ComposeNodeElement(current).bounds
+            if (bounds.isEmpty) {
+                throw MoveTargetOutOfBoundsException("Compose element '$elementId' has no visible bounds")
+            }
+            val origin = root.view.windowOriginOnScreen()
+            Point(origin.x + bounds.centerX(), origin.y + bounds.centerY())
         }
-        val bounds = ComposeNodeElement(node).bounds
-        val root = node.root as? ViewRootForTest
-            ?: throw InvalidElementStateException("The element is not attached to a window")
-        // The bounds are relative to the window, not to the (possibly offset) Compose view
-        val windowOrigin = root.view.windowOriginOnScreen()
-        return Point(windowOrigin.x + bounds.centerX(), windowOrigin.y + bounds.centerY())
     }
 
     fun findElement(params: Locator): BaseElement {

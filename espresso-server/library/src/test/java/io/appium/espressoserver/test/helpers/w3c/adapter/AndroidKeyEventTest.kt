@@ -240,7 +240,7 @@ class AndroidKeyEventTest {
 
     @Test
     fun preResolvedElementCenterIsUsed() {
-        val adapter = EspressoW3CActionAdapter(MockUiController(), mapOf("compose-node" to Point(12, 34)))
+        val adapter = EspressoW3CActionAdapter(MockUiController(), mapOf("compose-node" to { Point(12, 34) }))
         val center = adapter.getElementCenterPoint("compose-node")
         Assert.assertEquals(12, center.x)
         Assert.assertEquals(34, center.y)
