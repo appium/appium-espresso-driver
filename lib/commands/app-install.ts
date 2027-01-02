@@ -42,25 +42,50 @@ export function isAppOnDevice(driver: EspressoDriver): boolean {
  * @throws If the zip did not have any SUPPORTED_EXTENSIONS packages.
  */
 export async function unzipApp(this: EspressoDriver, appPath: string): Promise<string> {
-  const tmpRoot = await tempDir.openDir();
-  await zip.extractAllTo(appPath, tmpRoot);
+  return (await unzipToTempDir(this, appPath)).unzippedAppPath;
+}
 
-  const globPattern = `**/*.+(${SUPPORTED_EXTENSIONS.map((ext) => ext.replace(/^\./, '')).join('|')})`;
-  const sortedBundleItems = (
-    await fs.glob(globPattern, {
-      cwd: tmpRoot,
-    })
-  ).sort((a, b) => a.split(path.sep).length - b.split(path.sep).length);
-  if (sortedBundleItems.length === 0) {
-    throw this.log.errorWithException(
-      `${this.opts.app} did not have any of '${SUPPORTED_EXTENSIONS.join(', ')}' ` +
-        `extension packages. Please make sure the provided .zip archive contains at ` +
-        `least one valid application package.`,
-    );
+/**
+ * Extract `appPath` into a new temporary directory and return both the root
+ * directory and the first supported package inside it.
+ */
+async function unzipToTempDir(
+  driver: EspressoDriver,
+  appPath: string,
+): Promise<{tmpRoot: string; unzippedAppPath: string}> {
+  const tmpRoot = await tempDir.openDir();
+  try {
+    await zip.extractAllTo(appPath, tmpRoot);
+
+    const globPattern = `**/*.+(${SUPPORTED_EXTENSIONS.map((ext) => ext.replace(/^\./, '')).join('|')})`;
+    const sortedBundleItems = (
+      await fs.glob(globPattern, {
+        cwd: tmpRoot,
+      })
+    ).sort((a, b) => a.split(path.sep).length - b.split(path.sep).length);
+    if (sortedBundleItems.length === 0) {
+      throw driver.log.errorWithException(
+        `${driver.opts.app} did not have any of '${SUPPORTED_EXTENSIONS.join(', ')}' ` +
+          `extension packages. Please make sure the provided .zip archive contains at ` +
+          `least one valid application package.`,
+      );
+    }
+    const unzippedAppPath = path.join(tmpRoot, sortedBundleItems[0]);
+    driver.log.debug(`'${unzippedAppPath}' is the unzipped file from '${appPath}'`);
+    return {tmpRoot, unzippedAppPath};
+  } catch (err) {
+    await safeRimraf(driver, tmpRoot, 'temporary directory');
+    throw err;
   }
-  const unzippedAppPath = path.join(tmpRoot, sortedBundleItems[0]);
-  this.log.debug(`'${unzippedAppPath}' is the unzipped file from '${appPath}'`);
-  return unzippedAppPath;
+}
+
+async function safeRimraf(driver: EspressoDriver, targetPath: string, label: string): Promise<void> {
+  try {
+    await fs.rimraf(targetPath);
+  } catch (cleanupErr) {
+    const message = cleanupErr instanceof Error ? cleanupErr.message : String(cleanupErr);
+    driver.log.warn(`Cannot clean up ${label} '${targetPath}': ${message}`);
+  }
 }
 
 /** Post-processes configured apps and reuses a valid cache entry when possible. */
@@ -106,27 +131,43 @@ export async function onPostConfigureApp(
 
   if (!isResultAppPathAlreadyCached) {
     if (shouldResultAppPathBeCached) {
+      let unzippedTmpRoot: string | undefined;
       let unzippedAppPath: string | undefined;
       let isUnzippedApk = false;
-      if (!(hasApkExt(appPath) || hasAabExt(appPath))) {
-        unzippedAppPath = await this.unzipApp(appPath);
-        isUnzippedApk = hasApkExt(unzippedAppPath);
-      }
+      try {
+        if (!(hasApkExt(appPath) || hasAabExt(appPath))) {
+          if (this.unzipApp === unzipApp) {
+            ({tmpRoot: unzippedTmpRoot, unzippedAppPath} = await unzipToTempDir(this, appPath));
+          } else {
+            unzippedAppPath = await this.unzipApp(appPath);
+          }
+          isUnzippedApk = hasApkExt(unzippedAppPath);
+        }
 
-      pathInCache = unzippedAppPath
-        ? await extractUniversalApk(isUnzippedApk, unzippedAppPath)
-        : await extractUniversalApk(isApk, appPath);
+        try {
+          pathInCache = unzippedAppPath
+            ? await extractUniversalApk(isUnzippedApk, unzippedAppPath)
+            : await extractUniversalApk(isApk, appPath);
+        } finally {
+          if (unzippedAppPath !== undefined && hasAabExt(unzippedAppPath)) {
+            await safeRimraf(this, unzippedTmpRoot ?? unzippedAppPath, 'unzipped bundle');
+          }
+        }
 
-      if (!isApk && isUrl) {
-        await fs.rimraf(appPath);
+        if (pathInCache == null) {
+          throw this.log.errorWithException('Expected a cached app path after post-processing');
+        }
+        await presignApp(pathInCache);
+      } catch (err) {
+        if (unzippedAppPath !== undefined && isUnzippedApk) {
+          await safeRimraf(this, unzippedTmpRoot ?? unzippedAppPath, 'unzipped app');
+        }
+        throw err;
+      } finally {
+        if (!isApk && isUrl) {
+          await safeRimraf(this, appPath, 'downloaded archive');
+        }
       }
-      if (unzippedAppPath !== undefined && hasAabExt(unzippedAppPath)) {
-        await fs.rimraf(unzippedAppPath);
-      }
-      if (pathInCache == null) {
-        throw this.log.errorWithException('Expected a cached app path after post-processing');
-      }
-      await presignApp(pathInCache);
     } else if (isApk) {
       await presignApp(appPath);
     }
