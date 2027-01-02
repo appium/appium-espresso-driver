@@ -1,3 +1,9 @@
+## [11.8.5](https://github.com/appium/appium-espresso-driver/compare/v11.8.4...v11.8.5) (2027-01-02)
+
+### Bug Fixes
+
+* resolve live Compose bounds at the pointer move tick ([#1326](https://github.com/appium/appium-espresso-driver/issues/1326)) ([bfc9bbd](https://github.com/appium/appium-espresso-driver/commit/bfc9bbd73873ee7cd5e76e4aae91728fab6cea86))
+
 ## [11.8.4](https://github.com/appium/appium-espresso-driver/compare/v11.8.3...v11.8.4) (2027-01-02)
 
 ### Bug Fixes
