@@ -108,17 +108,63 @@ describe('app-install', function () {
       assert.strictEqual(await fs.readFile(result, 'utf8'), 'aab-bytes');
     });
 
-    it('should throw with the app capability value when the archive has no .apk or .aab', async function () {
+    it('should throw with the app capability value and remove the temp dir when the archive has no .apk or .aab', async function () {
       const zipPath = path.join(tmpDir, 'downloaded.zip');
       await makeZip(zipPath, {'bundle.apks': 'apks-bytes', 'README.txt': 'readme'});
       driver.opts = {app: 'https://example.com/builds/ApiDemos.zip'} as any;
-      // unzipApp leaves its extraction folder behind when it throws, so create it under tmpDir
       const appiumTmpDir = process.env.APPIUM_TMP_DIR;
-      process.env.APPIUM_TMP_DIR = tmpDir;
+      const extractParent = path.join(tmpDir, 'extract-parent');
+      await fs.mkdir(extractParent, {recursive: true});
+      process.env.APPIUM_TMP_DIR = extractParent;
       try {
         await assert.rejects(unzipApp.call(driver, zipPath), (err: Error) =>
           err.message.includes('https://example.com/builds/ApiDemos.zip'),
         );
+        assert.deepEqual(await fs.readdir(extractParent), []);
+      } finally {
+        if (appiumTmpDir === undefined) {
+          delete process.env.APPIUM_TMP_DIR;
+        } else {
+          process.env.APPIUM_TMP_DIR = appiumTmpDir;
+        }
+      }
+    });
+
+    it('should remove the temp dir and preserve the original error when extraction fails', async function () {
+      const zipPath = path.join(tmpDir, 'corrupt.zip');
+      await fs.writeFile(zipPath, 'not-a-zip');
+      const appiumTmpDir = process.env.APPIUM_TMP_DIR;
+      const extractParent = path.join(tmpDir, 'extract-fail-parent');
+      await fs.mkdir(extractParent, {recursive: true});
+      process.env.APPIUM_TMP_DIR = extractParent;
+      try {
+        await assert.rejects(unzipApp.call(driver, zipPath), /zip|archive|end of central directory/i);
+        assert.deepEqual(await fs.readdir(extractParent), []);
+      } finally {
+        if (appiumTmpDir === undefined) {
+          delete process.env.APPIUM_TMP_DIR;
+        } else {
+          process.env.APPIUM_TMP_DIR = appiumTmpDir;
+        }
+      }
+    });
+
+    it('should warn and preserve the original error when temp dir cleanup fails with a non-Error value', async function () {
+      const zipPath = path.join(tmpDir, 'empty.zip');
+      await makeZip(zipPath, {'README.txt': 'readme'});
+      driver.opts = {app: zipPath} as any;
+      const warnStub = sandbox.stub(driver.log, 'warn');
+      sandbox.stub(supportFs, 'rimraf').callsFake(async () => {
+        throw 'disk busy';
+      });
+      const appiumTmpDir = process.env.APPIUM_TMP_DIR;
+      const extractParent = path.join(tmpDir, 'extract-cleanup-fail');
+      await fs.mkdir(extractParent, {recursive: true});
+      process.env.APPIUM_TMP_DIR = extractParent;
+      try {
+        await assert.rejects(unzipApp.call(driver, zipPath), /did not have any/);
+        sinon.assert.calledOnce(warnStub);
+        assert.match(warnStub.firstCall.args[0], /disk busy/);
       } finally {
         if (appiumTmpDir === undefined) {
           delete process.env.APPIUM_TMP_DIR;
@@ -243,18 +289,33 @@ describe('app-install', function () {
       assert.strictEqual(signStub.calledOnceWithExactly(extractedApkPath), true);
     });
 
-    it('should cache the .apk unzipped from a local .zip and keep the archive', async function () {
+    it('should cache the .apk unzipped from a local .zip, remove the extracted dir, and keep the archive', async function () {
       const zipPath = path.join(tmpDir, 'ApiDemos.zip');
-      await makeZip(zipPath, {'ApiDemos-debug.apk': 'zipped-apk-bytes'});
+      await makeZip(zipPath, {'ApiDemos-debug.apk': 'zipped-apk-bytes', 'README.txt': 'readme'});
+      const appiumTmpDir = process.env.APPIUM_TMP_DIR;
+      const extractParent = path.join(tmpDir, 'zip-apk-extract-parent');
+      await fs.mkdir(extractParent, {recursive: true});
+      process.env.APPIUM_TMP_DIR = extractParent;
+      try {
+        const result = await onPostConfigureApp.call(driver, {appPath: zipPath, isUrl: false} as any);
+        unzipRoots.push(result!.appPath);
 
-      const result = await onPostConfigureApp.call(driver, {appPath: zipPath, isUrl: false} as any);
-      unzipRoots.push(path.dirname(result!.appPath));
-
-      assert.strictEqual(path.basename(result!.appPath), 'ApiDemos-debug.apk');
-      assert.strictEqual(await fs.readFile(result!.appPath, 'utf8'), 'zipped-apk-bytes');
-      assert.strictEqual(extractStub.called, false);
-      assert.strictEqual(signStub.calledOnceWithExactly(result!.appPath), true);
-      assert.strictEqual(await supportFs.exists(zipPath), true);
+        assert.match(
+          path.basename(result!.appPath),
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.apk$/i,
+        );
+        assert.strictEqual(await fs.readFile(result!.appPath, 'utf8'), 'zipped-apk-bytes');
+        assert.deepEqual(await fs.readdir(extractParent), [path.basename(result!.appPath)]);
+        assert.strictEqual(extractStub.called, false);
+        assert.strictEqual(signStub.calledOnceWithExactly(result!.appPath), true);
+        assert.strictEqual(await supportFs.exists(zipPath), true);
+      } finally {
+        if (appiumTmpDir === undefined) {
+          delete process.env.APPIUM_TMP_DIR;
+        } else {
+          process.env.APPIUM_TMP_DIR = appiumTmpDir;
+        }
+      }
     });
 
     it('should delete a downloaded .zip after unzipping it', async function () {
@@ -262,9 +323,12 @@ describe('app-install', function () {
       await makeZip(zipPath, {'ApiDemos-debug.apk': 'zipped-apk-bytes'});
 
       const result = await onPostConfigureApp.call(driver, {appPath: zipPath, isUrl: true} as any);
-      unzipRoots.push(path.dirname(result!.appPath));
+      unzipRoots.push(result!.appPath);
 
-      assert.strictEqual(path.basename(result!.appPath), 'ApiDemos-debug.apk');
+      assert.match(
+        path.basename(result!.appPath),
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.apk$/i,
+      );
       assert.strictEqual(await supportFs.exists(zipPath), false);
     });
 
@@ -282,6 +346,69 @@ describe('app-install', function () {
       assert.strictEqual(await supportFs.exists(unzippedAabPath), false);
       assert.strictEqual(signStub.calledOnceWithExactly(extractedApkPath), true);
       assert.strictEqual(await supportFs.exists(zipPath), true);
+    });
+
+    it('should delete the extracted temp dir when extractUniversalApk fails and preserve the local .zip', async function () {
+      const zipPath = path.join(tmpDir, 'bundle.zip');
+      await makeZip(zipPath, {'release/app-release.aab': 'zipped-aab-bytes', 'README.txt': 'readme'});
+      extractStub.rejects(new Error('bundletool failed'));
+
+      await assert.rejects(
+        onPostConfigureApp.call(driver, {appPath: zipPath, isUrl: false} as any),
+        /bundletool failed/,
+      );
+
+      assert.strictEqual(extractStub.calledOnce, true);
+      const unzippedAabPath: string = extractStub.firstCall.args[0];
+      const extractedRoot = path.dirname(path.dirname(unzippedAabPath));
+      assert.strictEqual(await supportFs.exists(extractedRoot), false);
+      assert.strictEqual(await supportFs.exists(zipPath), true);
+    });
+
+    it('should delete the extracted temp dir and moved .apk when signing an unzipped .apk fails', async function () {
+      const zipPath = path.join(tmpDir, 'ApiDemos.zip');
+      await makeZip(zipPath, {'apk/ApiDemos-debug.apk': 'zipped-apk-bytes', 'README.txt': 'readme'});
+      signStub.rejects(new Error('signing failed'));
+      const appiumTmpDir = process.env.APPIUM_TMP_DIR;
+      const extractParent = path.join(tmpDir, 'zip-apk-sign-fail-parent');
+      await fs.mkdir(extractParent, {recursive: true});
+      process.env.APPIUM_TMP_DIR = extractParent;
+      try {
+        await assert.rejects(
+          onPostConfigureApp.call(driver, {appPath: zipPath, isUrl: false} as any),
+          /signing failed/,
+        );
+
+        const movedApkPath: string = signStub.firstCall.args[0];
+        assert.strictEqual(await supportFs.exists(movedApkPath), false);
+        assert.deepEqual(await fs.readdir(extractParent), []);
+        assert.strictEqual(await supportFs.exists(zipPath), true);
+      } finally {
+        if (appiumTmpDir === undefined) {
+          delete process.env.APPIUM_TMP_DIR;
+        } else {
+          process.env.APPIUM_TMP_DIR = appiumTmpDir;
+        }
+      }
+    });
+
+    it('should delete a downloaded .apk when signing fails', async function () {
+      const apkPath = path.join(tmpDir, 'downloaded-sign-fail.apk');
+      await fs.writeFile(apkPath, 'apk-bytes');
+      signStub.rejects(new Error('signing failed'));
+
+      await assert.rejects(onPostConfigureApp.call(driver, {appPath: apkPath, isUrl: true} as any), /signing failed/);
+
+      assert.strictEqual(await supportFs.exists(apkPath), false);
+    });
+
+    it('should delete a downloaded .zip when unzipApp fails', async function () {
+      const zipPath = path.join(tmpDir, 'downloaded-empty.zip');
+      await makeZip(zipPath, {'README.txt': 'readme'});
+
+      await assert.rejects(onPostConfigureApp.call(driver, {appPath: zipPath, isUrl: true} as any), /did not have any/);
+
+      assert.strictEqual(await supportFs.exists(zipPath), false);
     });
 
     describe('cachedAppInfo', function () {
@@ -304,6 +431,29 @@ describe('app-install', function () {
         assert.strictEqual(extractStub.called, false);
         assert.strictEqual(checkApkCertStub.called, false);
         assert.strictEqual(signStub.called, false);
+      });
+
+      it('should delete a freshly downloaded app on a cache hit when it differs from cachedAppInfo.fullPath', async function () {
+        const cachedAppInfo = await cacheEntry(await supportFs.hash(aabPath), cachedApkPath);
+
+        const result = await onPostConfigureApp.call(driver, {appPath: aabPath, isUrl: true, cachedAppInfo} as any);
+
+        assert.deepEqual(result, {appPath: cachedApkPath});
+        assert.strictEqual(await supportFs.exists(aabPath), false);
+        assert.strictEqual(await supportFs.exists(cachedApkPath), true);
+      });
+
+      it('should keep the cached app on a cache hit when isUrl is true and appPath matches cachedAppInfo.fullPath', async function () {
+        const cachedAppInfo = await cacheEntry(await supportFs.hash(cachedApkPath), cachedApkPath);
+
+        const result = await onPostConfigureApp.call(driver, {
+          appPath: cachedApkPath,
+          isUrl: true,
+          cachedAppInfo,
+        } as any);
+
+        assert.deepEqual(result, {appPath: cachedApkPath});
+        assert.strictEqual(await supportFs.exists(cachedApkPath), true);
       });
 
       it('should convert the package again when the package hash differs', async function () {
