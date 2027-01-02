@@ -1,3 +1,9 @@
+## [11.8.4](https://github.com/appium/appium-espresso-driver/compare/v11.8.3...v11.8.4) (2027-01-02)
+
+### Bug Fixes
+
+* sample pointer moves on the tick clock ([#1325](https://github.com/appium/appium-espresso-driver/issues/1325)) ([5409f81](https://github.com/appium/appium-espresso-driver/commit/5409f814fcf45f86b2bccc624d17ac5900494f1f))
+
 ## [11.8.3](https://github.com/appium/appium-espresso-driver/compare/v11.8.2...v11.8.3) (2027-01-01)
 
 ### Bug Fixes
