@@ -431,9 +431,19 @@ class MultiTouchTest {
     private fun pen(actions: String) =
         perform("""{"type": "pointer", "id": "pen", "parameters": {"pointerType": "pen"}, "actions": [$actions]}""")
 
+    private fun pressPen() {
+        pen(moveTo(10, 20))
+        // A pen now hovers before contact. Only compare the contact stream.
+        assertEquals(listOf("ACTION_HOVER_MOVE 0@10,20"), events)
+        events.clear()
+        downTimes.clear()
+        pen(DOWN)
+    }
+
     @Test
     fun `a pen can start a new stroke after pointerCancel on the same source`() {
-        pen("${moveTo(10, 20)}, $DOWN, $CANCEL")
+        pressPen()
+        pen(CANCEL)
         pen(DOWN)
         release()
         assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_CANCEL 0@10,20",
@@ -454,7 +464,7 @@ class MultiTouchTest {
 
     @Test
     fun `an invalid first tick preserves a held pen for release`() {
-        pen("${moveTo(10, 20)}, $DOWN")
+        pressPen()
         assertThrows(MoveTargetOutOfBoundsException::class.java) {
             pen(moveTo(50000, 50000))
         }
@@ -465,7 +475,7 @@ class MultiTouchTest {
 
     @Test
     fun `session teardown cancels a held pen once at its last position using the teardown controller`() {
-        pen("${moveTo(10, 20)}, $DOWN")
+        pressPen()
         pen(moveTo(30, 40))
         isRefused = { event ->
             assertEquals(InputDevice.SOURCE_STYLUS, event.source)
@@ -482,8 +492,21 @@ class MultiTouchTest {
     }
 
     @Test
+    fun `a rejected eraser up falls back to cancel with the same tool`() {
+        pen("""${moveTo(10, 20)}, {"type":"pointerDown","button":5}""")
+        events.clear()
+        isRefused = {
+            assertEquals(MotionEvent.TOOL_TYPE_ERASER, it.getToolType(0))
+            it.actionMasked == MotionEvent.ACTION_UP
+        }
+        assertThrows(AppiumException::class.java) { release() }
+        release()
+        assertEquals(listOf("ACTION_UP 0@10,20", "ACTION_CANCEL 0@10,20"), events)
+    }
+
+    @Test
     fun `a rejected pen up falls back to cancel without a second release`() {
-        pen("${moveTo(10, 20)}, $DOWN")
+        pressPen()
         isRefused = { it.actionMasked == MotionEvent.ACTION_UP }
         assertThrows(AppiumException::class.java) { release() }
         release()

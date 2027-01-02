@@ -131,6 +131,6 @@ class MultiTouchState {
                             actionIndex: Int = 0): MotionEvent =
         AndroidMotionEvent(uiController).pointerEvent(
                 touches.map { it.x }, touches.map { it.y },
-                action, null, InputSource.PointerType.TOUCH, globalKeyInputState, downEvent, SystemClock.uptimeMillis(),
+                action, InputSource.PointerType.TOUCH, globalKeyInputState, downEvent, SystemClock.uptimeMillis(),
                 touches.map { it.pointerId }, actionIndex, touches)
 }

@@ -64,6 +64,7 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
       amendCapabilities(installed ? GENERIC_CAPS : APIDEMO_CAPS, {
         'appium:appPackage': pkg,
         'appium:appActivity': '.view.InputEvents',
+        'appium:useNativePointerTypes': true,
         ...(process.env.APPIUM_SYSTEM_PORT && {'appium:systemPort': Number(process.env.APPIUM_SYSTEM_PORT)}),
         ...(process.env.ANDROID_SERIAL && {'appium:udid': process.env.ANDROID_SERIAL}),
         ...(installed && {
@@ -210,6 +211,79 @@ describe('W3C touch source state', {timeout: E2E_TEST_TIMEOUT}, function () {
     );
     assert.deepEqual((await report()).events, []);
     assert.equal(await control('input_check').getAttribute('checked'), 'false');
+  });
+  for (const [pointerType, source, toolType, buttons] of [
+    [undefined, 0x1002, 1, 0],
+    ['touch', 0x1002, 1, 0],
+    ['mouse', 0x2002, 3, 1],
+    ['pen', 0x4002, 2, 0],
+  ] as const) {
+    it(`keeps the native mapping for ${pointerType ?? 'an omitted pointer type'} across two commands`, async () => {
+      const device = {type: 'pointer', id: 'p', ...(pointerType && {parameters: {pointerType}})};
+      await post({...device, actions: [await move('input_check'), {...down, pressure: 0.5}]});
+      await post({...device, actions: [up]});
+      const r = await report();
+      assert.deepEqual(
+        r.events.map((e) => e.action),
+        ['ACTION_DOWN', 'ACTION_UP'],
+      );
+      assert.deepEqual(
+        r.events.map((e) => e.buttonState),
+        [buttons, 0],
+      );
+      for (const e of r.events) {
+        assert.equal(e.source, source);
+        assert.equal(e.pointers[0].toolType, toolType);
+        assert.equal(e.downTime, r.events[0].downTime);
+      }
+      assert.equal(r.events[0].pointers[0].pressure, 0.5);
+      assert.equal(r.clicks, 1);
+      assert.equal(r.activePointers, 0);
+      assert.equal(await control('input_check').getAttribute('checked'), 'true');
+    });
+  }
+  it('keeps the pen barrel separate from tip contact', async () => {
+    const pen = {type: 'pointer', id: 'pen', parameters: {pointerType: 'pen'}};
+    const barrelDown = {...down, button: 2};
+    const barrelUp = {...up, button: 2};
+    const check = await move('input_check');
+    await post({...pen, actions: [check, barrelDown, barrelUp]});
+    assert.deepEqual((await report()).events, []);
+    assert.equal(await control('input_check').getAttribute('checked'), 'false');
+
+    await post({...pen, actions: [check, down, barrelDown, up]});
+    await post({...pen, actions: [await move('input_pad'), barrelUp]});
+    const r = await report();
+    assert.deepEqual(
+      r.events.map((e) => [e.action, e.buttonState]),
+      [
+        ['ACTION_DOWN', 0],
+        ['ACTION_MOVE', 0x20],
+        ['ACTION_UP', 0x20],
+      ],
+    );
+    assert.equal(r.clicks, 1);
+    assert.equal(r.activePointers, 0);
+    assert.equal(await control('input_check').getAttribute('checked'), 'true');
+  });
+  it('releases the pen eraser as an eraser across commands', async () => {
+    const pen = {type: 'pointer', id: 'pen', parameters: {pointerType: 'pen'}};
+    await post({...pen, actions: [await move('input_check'), {...down, button: 5}]});
+    await driver.releaseActions();
+    const r = await report();
+    assert.deepEqual(
+      r.events.map((e) => e.action),
+      ['ACTION_DOWN', 'ACTION_UP'],
+    );
+    for (const event of r.events) {
+      assert.equal(event.source, 0x4002); // SOURCE_STYLUS
+      assert.equal(event.pointers[0].toolType, 4); // TOOL_TYPE_ERASER
+      assert.equal(event.buttonState, 0);
+      assert.equal(event.downTime, r.events[0].downTime);
+    }
+    assert.equal(r.clicks, 1);
+    assert.equal(r.activePointers, 0);
+    assert.equal(await control('input_check').getAttribute('checked'), 'true');
   });
   it('keeps W3C touch buttons out of the Android mouse button mask', async () => {
     await send(await move('input_check'), {...down, button: 2}, down, up, {...up, button: 2});

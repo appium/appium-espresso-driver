@@ -80,7 +80,17 @@ class EspressoW3CActionAdapter internal constructor(
         androidKeyEvent.keyUp(keyUpEvent)
     }
 
-    override fun cancelPressedTouches() = pointers.cancelAll(uiController)
+    override fun cancelPressedTouches() {
+        multiTouchState.cancelAll(uiController)
+        for (pointer in pointers.native.values) {
+            try {
+                pointer.cancel(uiController)
+            } catch (e: AppiumException) {
+                logger.info("Could not cancel native pointer: ${e.message}")
+            }
+        }
+        pointers.native.clear()
+    }
 
     private fun dispatchTouch(action: Int, sourceId: String, point: Point, keys: KeyInputState?) {
         multiTouchState.dispatch(
@@ -102,7 +112,8 @@ class EspressoW3CActionAdapter internal constructor(
             if (depressedButtons.size > 1) return
             dispatchTouch(ACTION_DOWN, sourceId, roundedCoords, globalKeyInputState)
         } else {
-            pointers.updatePen(uiController, sourceId, roundedCoords, depressedButtons, globalKeyInputState)
+            native(sourceId, pointerType).update(uiController, x, y, depressedButtons, globalKeyInputState,
+                touchProperties[sourceId] ?: TouchProperties())
         }
     }
 
@@ -116,7 +127,8 @@ class EspressoW3CActionAdapter internal constructor(
             if (depressedButtons.isNotEmpty()) return
             dispatchTouch(ACTION_UP, sourceId, roundedCoords, globalKeyInputState)
         } else {
-            pointers.updatePen(uiController, sourceId, roundedCoords, depressedButtons, globalKeyInputState)
+            native(sourceId, pointerType).update(uiController, x, y, depressedButtons, globalKeyInputState,
+                touchProperties[sourceId] ?: TouchProperties())
         }
     }
 
@@ -129,7 +141,8 @@ class EspressoW3CActionAdapter internal constructor(
             dispatchTouch(ACTION_MOVE, sourceId, roundedCoords, globalKeyInputState)
         } else {
             flushPointerMoves()
-            pointers.updatePen(uiController, sourceId, roundedCoords, buttons.orEmpty(), globalKeyInputState)
+            native(sourceId, pointerType).update(uiController, x, y, buttons.orEmpty(), globalKeyInputState,
+                touchProperties[sourceId] ?: TouchProperties())
         }
     }
 
@@ -140,7 +153,7 @@ class EspressoW3CActionAdapter internal constructor(
         if (isTouch(pointerType)) {
             multiTouchState.pointerCancel(uiController)
         } else {
-            pointers.cancelPen(uiController, sourceId)
+            pointers.native[sourceId]?.cancel(uiController)
         }
     }
 
@@ -187,6 +200,9 @@ class EspressoW3CActionAdapter internal constructor(
         pointers = state.pointers
         androidKeyEvent.bind(state)
     }
+
+    private fun native(id: String, type: PointerType?) =
+        pointers.native.getOrPut(id) { NativePointer(requireNotNull(type)) }
 
     override fun scroll(x: Float, y: Float, deltaX: Int, deltaY: Int, keys: KeyInputState) {
         NativePointer.scroll(uiController, getApplicationContext(), x, y, deltaX, deltaY, keys)

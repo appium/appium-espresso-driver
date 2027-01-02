@@ -1,6 +1,7 @@
 package io.appium.espressoserver.test.helpers.w3c.adapter
 
 import android.app.Activity
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -40,6 +41,8 @@ class InputLifetimeTest {
     private var rejectUp = false
     private val sessionId = UUID.randomUUID().toString()
 
+    private var rejectMouseUp = false
+
     private fun newAdapter() = EspressoW3CActionAdapter(object : UiController {
         override fun injectMotionEvent(event: MotionEvent): Boolean {
             val pointers = (0 until event.pointerCount).joinToString(" ") {
@@ -48,7 +51,8 @@ class InputLifetimeTest {
             keysSeenByMotion.add(keys.size)
             motion.add(MotionEvent.obtain(event))
             events.add("${MotionEvent.actionToString(event.action)} $pointers")
-            return true
+            return !(rejectMouseUp && event.actionMasked == MotionEvent.ACTION_UP &&
+                    event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE)
         }
 
         override fun injectMotionEventSequence(events: Iterable<MotionEvent>) = false
@@ -129,28 +133,80 @@ class InputLifetimeTest {
         perform("""{"type":"pointer","id":"pen","parameters":{"pointerType":"pen"},"actions":[$actions]}""")
 
     @Test
+    fun eraserKeepsItsToolThroughDragAndUpThenReturnsToStylus() {
+        pen("${moveTo(10, 20)}, $ERASER_DOWN")
+        pen("${moveTo(30, 40)}, $ERASER_UP, ${moveTo(50, 60)}")
+        val hover = MotionEvent.ACTION_HOVER_MOVE
+        assertEquals(listOf(hover, MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP, hover),
+            motion.map { it.action })
+        val tip = MotionEvent.TOOL_TYPE_STYLUS
+        val eraser = MotionEvent.TOOL_TYPE_ERASER
+        assertEquals(listOf(tip, eraser, eraser, eraser, tip), motion.map { it.getToolType(0) })
+        assertEquals(setOf(InputDevice.SOURCE_STYLUS), motion.map { it.source }.toSet())
+        assertEquals(setOf(0), motion.map { it.buttonState }.toSet())
+        assertEquals(1, motion.subList(1, 4).map { it.downTime }.distinct().size)
+    }
+
+    @Test
+    fun cancellingAnEraserAllowsTipContactOnTheSamePen() {
+        pen("""$ERASER_DOWN, {"type":"pointerCancel"}""")
+        pen(DOWN)
+        release()
+        val eraser = MotionEvent.TOOL_TYPE_ERASER
+        val tip = MotionEvent.TOOL_TYPE_STYLUS
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_DOWN,
+            MotionEvent.ACTION_UP), motion.map { it.action })
+        assertEquals(listOf(eraser, eraser, tip, tip), motion.map { it.getToolType(0) })
+    }
+
+    @Test
+    fun overlappingTipAndEraserKeepTheInitialToolUntilBothLift() {
+        pen("$DOWN, $ERASER_DOWN, $UP, $ERASER_UP")
+        pen("$ERASER_DOWN, $DOWN, $ERASER_UP, $UP")
+        val stroke = listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP)
+        assertEquals(stroke + stroke, motion.map { it.action })
+        assertEquals(List(4) { MotionEvent.TOOL_TYPE_STYLUS } + List(4) { MotionEvent.TOOL_TYPE_ERASER },
+            motion.map { it.getToolType(0) })
+    }
+
+    @Test
+    fun eraserWithBarrelHeldReleasesAsOneStroke() {
+        pen("$ERASER_DOWN, $BARREL_DOWN")
+        release()
+        release()
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_MOVE,
+            MotionEvent.ACTION_UP), motion.map { it.action })
+        assertEquals(listOf(0, MotionEvent.BUTTON_STYLUS_PRIMARY, 0, 0), motion.map { it.buttonState })
+        assertEquals(setOf(MotionEvent.TOOL_TYPE_ERASER), motion.map { it.getToolType(0) }.toSet())
+    }
+
+    @Test
     fun liftingTheTipEndsContactEvenWithTheBarrelHeld() {
         pen("${moveTo(10, 20)}, $DOWN, $BARREL_DOWN")
         pen("$UP, ${moveTo(30, 40)}")
         release()
         release()
-        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP),
-            motion.map { it.action })
+        val hover = MotionEvent.ACTION_HOVER_MOVE
+        assertEquals(listOf(hover, MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP,
+            hover, hover), motion.map { it.action })
         val barrel = MotionEvent.BUTTON_STYLUS_PRIMARY
-        assertEquals(listOf(0, barrel, barrel), motion.map { it.buttonState })
-        assertEquals(10f, motion.last().x, 0f)
+        assertEquals(listOf(0, 0, barrel, barrel, barrel, 0), motion.map { it.buttonState })
+        assertEquals(10f, motion[3].x, 0f)
+        assertEquals(0f, motion[4].pressure, 0f)
     }
 
     @Test
     fun barrelAloneCannotStartAStroke() {
         pen("${moveTo(10, 20)}, $BARREL_DOWN, ${moveTo(30, 40)}")
-        assertEquals(0, motion.size)
+        val hover = MotionEvent.ACTION_HOVER_MOVE
+        assertEquals(listOf(hover, hover, hover), motion.map { it.action })
         pen("$DOWN, $BARREL_UP")
         release()
+        val contact = motion.drop(3)
         assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP),
-            motion.map { it.action })
-        assertEquals(listOf(MotionEvent.BUTTON_STYLUS_PRIMARY, 0, 0), motion.map { it.buttonState })
-        assertEquals(30f, motion.first().x, 0f)
+            contact.map { it.action })
+        assertEquals(listOf(MotionEvent.BUTTON_STYLUS_PRIMARY, 0, 0), contact.map { it.buttonState })
+        assertEquals(30f, contact.first().x, 0f)
     }
 
     @Test
@@ -283,6 +339,22 @@ class InputLifetimeTest {
         request("a" to "${moveTo(10, 20)}, $SECOND_DOWN, $DOWN, $UP, $SECOND_UP")
         assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), motion.map { it.action })
         assertEquals(listOf(0, 0), motion.map { it.buttonState })
+    }
+
+    @Test
+    fun failedMouseReleaseStillReleasesOtherSourcesAndResetsIds() {
+        perform("""{"type":"key","id":"k","actions":[{"type":"keyDown","value":"z"}]}""")
+        request("finger" to "${moveTo(10, 20)}, $DOWN")
+        perform("""{"type":"pointer","id":"mouse","parameters":{"pointerType":"mouse"},"actions":[$DOWN]}""")
+        rejectMouseUp = true
+        assertThrows(AppiumException::class.java) { release() }
+        assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), keyActions)
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP),
+                motion.filter { it.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER }.map { it.action })
+        assertEquals(MotionEvent.ACTION_CANCEL, motion.last().action)
+        release()
+        perform("""{"type":"key","id":"mouse","actions":[$PAUSE]}""")
+        assertEquals(5, motion.size)
     }
 
     @Test
@@ -484,6 +556,77 @@ class InputLifetimeTest {
     }
 
     @Test
+    fun omittedPointerTypeContinuesAsTouchAcrossCommands() {
+        perform("""{"type":"pointer","id":"p","actions":[${moveTo(10, 20)},$DOWN]}""")
+        perform("""{"type":"pointer","id":"p","parameters":{},"actions":[${moveTo(30, 40)}]}""")
+        request("p" to UP)
+        assertEquals(listOf("ACTION_DOWN 0@10,20", "ACTION_MOVE 0@30,40", "ACTION_UP 0@30,40"), events)
+        for (event in motion) {
+            assertEquals(MotionEvent.TOOL_TYPE_FINGER, event.getToolType(0))
+            assertEquals(0, event.buttonState)
+            assertEquals(motion.first().downTime, event.downTime)
+        }
+    }
+
+    @Test
+    fun nativeMouseTracksButtonsAcrossCommands() {
+        fun mouse(actions: String) = perform("""{"type":"pointer","id":"m","parameters":{"pointerType":"mouse"},"actions":[$actions]}""")
+        mouse("${moveTo(10,20)}, $DOWN, $SECOND_DOWN")
+        mouse("$UP, ${moveTo(30,40)}")
+        release()
+        assertEquals(listOf(7, 0, 2, 2, 2, 1), motion.map { it.action })
+        assertEquals(listOf(0, 1, 5, 4, 4, 0), motion.map { it.buttonState })
+        assertEquals(1, motion.drop(1).map { it.downTime }.distinct().size)
+        for (event in motion) {
+            assertEquals(android.view.InputDevice.SOURCE_MOUSE, event.source)
+            assertEquals(MotionEvent.TOOL_TYPE_MOUSE, event.getToolType(0))
+        }
+    }
+
+    @Test
+    fun onlyThePenBarrelButtonSetsAStylusBit() {
+        for (button in listOf(1, 2, 3, 4)) {
+            perform("""{"type":"pointer","id":"pen","parameters":{"pointerType":"pen"},"actions":[
+                ${moveTo(20, 30)}, {"type":"pointerDown","button":$button},
+                ${moveTo(30, 40)}, {"type":"pointerUp","button":$button}]}""")
+            assertEquals(List(4) { MotionEvent.ACTION_HOVER_MOVE }, motion.takeLast(4).map { it.action })
+            val expected = if (button == 2) MotionEvent.BUTTON_STYLUS_PRIMARY else 0
+            assertEquals(listOf(0, expected, expected, 0), motion.takeLast(4).map { it.buttonState })
+        }
+    }
+
+    @Test
+    fun releasePreservesPenAxesAndClearsBarrelButton() {
+        perform("""{"type":"pointer","id":"pen","parameters":{"pointerType":"pen"},"actions":[
+            ${moveTo(20, 30)}, {"type":"pointerDown","button":0,"pressure":0.25,"tiltX":45}, $BARREL_DOWN]}""")
+        release()
+        val up = motion.last()
+        assertEquals(MotionEvent.ACTION_UP, up.action)
+        assertEquals(MotionEvent.TOOL_TYPE_STYLUS, up.getToolType(0))
+        assertEquals(0, up.buttonState)
+        assertEquals(0.25f, up.pressure, 0.001f)
+        assertEquals(0.785f, up.getAxisValue(MotionEvent.AXIS_TILT), 0.001f)
+    }
+
+    @Test
+    fun penKeepsTiltAndPressureUntilCancelled() {
+        perform("""{"type":"pointer","id":"pen","parameters":{"pointerType":"pen"},"actions":[
+            ${moveTo(20, 30)}, {"type":"pointerDown","button":0,"pressure":0.25,"tiltX":45},
+            {"type":"pointerMove","x":30,"y":40,"altitudeAngle":0.5,"azimuthAngle":0},
+            {"type":"pointerCancel"}]}""")
+        assertEquals(listOf(7, 0, 2, 3), motion.map { it.action })
+        assertEquals(listOf(0, 0, 0, 0), motion.map { it.buttonState })
+        val down = motion[1]
+        assertEquals(android.view.InputDevice.SOURCE_STYLUS, down.source)
+        assertEquals(MotionEvent.TOOL_TYPE_STYLUS, down.getToolType(0))
+        assertEquals(0.25f, down.pressure, 0.001f)
+        assertEquals(0.785f, down.getAxisValue(MotionEvent.AXIS_TILT), 0.001f)
+        assertEquals(1.571f, down.orientation, 0.001f)
+        assertEquals(1.071f, motion[2].getAxisValue(MotionEvent.AXIS_TILT), 0.001f)
+        assertEquals(30f, motion.last().x, 0f)
+    }
+
+    @Test
     @org.robolectric.annotation.Config(sdk = [28])
     fun wheelConservesBothDeltasAndUsesMouseSource() {
         perform("""{"type":"wheel","id":"w","actions":[
@@ -614,10 +757,11 @@ class InputLifetimeTest {
     fun sessionTeardownCancelsContactsAndReleasesKeysUsingAFreshController() {
         request("a" to "${moveTo(10, 20)}, $DOWN")
         perform("""{"type":"key","id":"k","actions":[{"type":"keyDown","value":"z"}]}""")
+        perform("""{"type":"pointer","id":"m","parameters":{"pointerType":"mouse"},"actions":[${moveTo(30,40)}, $DOWN]}""")
         val table = io.appium.espressoserver.lib.helpers.w3c.state.InputStateTable
         table.endSession(sessionId) { newAdapter() }
         table.endSession(sessionId) { error("Session should already be gone") }
-        assertEquals("ACTION_CANCEL 0@10,20", events.last())
+        assertEquals(listOf("ACTION_CANCEL 0@10,20", "ACTION_CANCEL 0@30,40"), events.takeLast(2))
         assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), keyActions)
         perform("""{"type":"key","id":"a","actions":[$PAUSE]}""")
     }
@@ -838,7 +982,7 @@ class InputLifetimeTest {
             override fun pointerMoveIntervalDuration() = 25
             override fun sleep(duration: Float) { now += duration.toLong() }
         }
-        val command = Gson().fromJson("""{"actions":[{"type":"pointer","id":"m","actions":[
+        val command = Gson().fromJson("""{"actions":[{"type":"pointer","id":"m","parameters":{"pointerType":"mouse"},"actions":[
             {"type":"pointerMove","x":0.75,"y":0,"duration":0},$DOWN,
             {"type":"pointerMove","x":0,"y":0.75,"duration":100}
         ]}]}""", Actions::class.java)
@@ -859,6 +1003,8 @@ class InputLifetimeTest {
         private const val SECOND_DOWN = """{"type": "pointerDown", "button": 1}"""
         private const val SECOND_UP = """{"type": "pointerUp", "button": 1}"""
         private const val UP = """{"type": "pointerUp", "button": 0}"""
+        private const val ERASER_DOWN = """{"type":"pointerDown","button":5}"""
+        private const val ERASER_UP = """{"type":"pointerUp","button":5}"""
         private const val BARREL_DOWN = """{"type":"pointerDown","button":2}"""
         private const val BARREL_UP = """{"type":"pointerUp","button":2}"""
         private const val PAUSE = """{"type": "pause", "duration": 0}"""
