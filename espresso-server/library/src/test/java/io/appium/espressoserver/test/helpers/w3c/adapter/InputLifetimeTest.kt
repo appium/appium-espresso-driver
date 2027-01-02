@@ -5,6 +5,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.widget.EditText
+import android.widget.FrameLayout
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.UiController
 import com.google.gson.Gson
@@ -498,6 +499,38 @@ class InputLifetimeTest {
         fun pixels(axis: Int, factor: Float) = motion.sumOf { (it.getAxisValue(axis) * factor).toInt() }
         assertEquals(31, pixels(MotionEvent.AXIS_HSCROLL, config.scaledHorizontalScrollFactor))
         assertEquals(93, pixels(MotionEvent.AXIS_VSCROLL, config.scaledVerticalScrollFactor))
+    }
+
+    @Test
+    @Config(sdk = [28])
+    fun elementOffsetsUseTheVisibleCenterAndRejectFullyClippedOrigins() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val parent = FrameLayout(activity)
+        val child = View(activity)
+        parent.addView(child)
+        activity.setContentView(parent)
+        parent.layout(0, 0, 101, 81)
+        child.layout(20, 10, 300, 200)
+        EspressoViewsCache.put("clipped", ViewState(child))
+        val location = IntArray(2)
+        parent.getLocationOnScreen(location)
+        val origin = """{"${Origin.ELEMENT}":"clipped"}"""
+        val scroll = """{"type":"wheel","id":"w","actions":[
+            {"type":"scroll","origin":$origin,"x":3,"y":-2,"deltaX":0,"deltaY":1}]}"""
+
+        // Visible bounds [20, 10, 101, 81] have an integer center of (60, 45).
+        perform(scroll)
+        request("finger" to """{"type":"pointerMove","origin":$origin,"x":0,"y":0},$DOWN,$UP""")
+        val (left, top) = location
+        assertEquals(listOf(
+            "ACTION_SCROLL 0@${left + 63},${top + 43}",
+            "ACTION_DOWN 0@${left + 60},${top + 45}",
+            "ACTION_UP 0@${left + 60},${top + 45}",
+        ), events)
+
+        parent.scrollTo(0, 210)
+        assertThrows(MoveTargetOutOfBoundsException::class.java) { perform(scroll) }
+        assertEquals(3, motion.size)
     }
 
     @Test
