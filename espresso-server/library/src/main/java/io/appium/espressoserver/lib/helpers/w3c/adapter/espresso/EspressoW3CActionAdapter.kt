@@ -100,7 +100,6 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
             if (depressedButtons.size > 1) return
             dispatchTouch(ACTION_DOWN, sourceId, roundedCoords, globalKeyInputState)
         } else {
-            flushPointerMoves()
             pointers.updatePen(uiController, sourceId, roundedCoords, depressedButtons, globalKeyInputState)
         }
     }
@@ -127,6 +126,7 @@ class EspressoW3CActionAdapter @JvmOverloads constructor(
         if (isTouch(pointerType)) {
             dispatchTouch(ACTION_MOVE, sourceId, roundedCoords, globalKeyInputState)
         } else {
+            flushPointerMoves()
             pointers.updatePen(uiController, sourceId, roundedCoords, buttons.orEmpty(), globalKeyInputState)
         }
     }
