@@ -2,7 +2,6 @@ import type {DefaultCreateSessionResult, ExternalDriver, InitialOpts, RouteMatch
 import {DEFAULT_ADB_PORT} from 'appium-adb';
 import {AndroidDriver} from 'appium-android-driver';
 import {errors, isErrorType, DeviceSettings} from 'appium/driver.js';
-import {net} from 'appium/support.js';
 import {retryInterval} from 'asyncbox';
 
 import {bidiEventMap} from './bidi-event-map.js';
@@ -20,7 +19,6 @@ import * as idlingResourcesCmds from './commands/idling-resources.js';
 import * as miscCmds from './commands/misc.js';
 import * as orientationCmds from './commands/orientation.js';
 import * as screenshotCmds from './commands/screenshot.js';
-import {SYSTEM_PORT_RANGE} from './commands/server/constants.js';
 import type {EspressoRunner} from './commands/server/runner.js';
 import * as serverCmds from './commands/server/startup.js';
 import * as servicesCmds from './commands/services.js';
@@ -168,6 +166,9 @@ export class EspressoDriver
 
   wasAnimationEnabled?: boolean;
 
+  /** The system port this session has forwarded to the Espresso server. */
+  forwardedSystemPort?: number;
+
   override caps: EspressoDriverCaps;
 
   override opts: EspressoDriverOpts;
@@ -273,10 +274,7 @@ export class EspressoDriver
         }
       }
 
-      await claim.start(async () => {
-        this.opts.systemPort = this.opts.systemPort || (await net.getFreePort({port: SYSTEM_PORT_RANGE}));
-        await this.startEspressoSession();
-      });
+      await claim.start(async () => await this.startEspressoSession());
       return [sessionId, caps];
     } catch (e: unknown) {
       await this.deleteSession();

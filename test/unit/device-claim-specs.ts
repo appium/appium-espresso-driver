@@ -23,7 +23,9 @@ describe('Espresso device ownership', function () {
     };
     const create = sandbox.stub(driver, 'createADB').resolves(adb as any);
     sandbox.stub(driver, 'mobileIsMediaProjectionRecordingRunning').resolves(false);
-    const start = sandbox.stub(driver, 'startEspressoSession').resolves();
+    const start = sandbox.stub(driver, 'startEspressoSession').callsFake(async () => {
+      driver.forwardedSystemPort = 8301;
+    });
     return {driver, adb, create, start};
   }
 
@@ -42,6 +44,7 @@ describe('Espresso device ownership', function () {
     const started = Promise.withResolvers<void>();
     const resume = Promise.withResolvers<void>();
     first.start.callsFake(async () => {
+      first.driver.forwardedSystemPort = 8301;
       started.resolve();
       await resume.promise;
     });
@@ -256,6 +259,7 @@ describe('Espresso device ownership', function () {
     const cleaning = Promise.withResolvers<void>();
     const finish = Promise.withResolvers<void>();
     owner.start.callsFake(async () => {
+      owner.driver.forwardedSystemPort = 8301;
       started.resolve();
       await resume.promise;
     });

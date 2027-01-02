@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import type {AppiumLogger, StringRecord, HTTPMethod, HTTPBody, ProxyResponse, ProxyOptions} from '@appium/types';
 import type {ADB, SubProcess} from 'appium-adb';
 import {WebDriverProxy, errors} from 'appium/driver.js';
-import {fs, node, util, timing} from 'appium/support.js';
+import {fs, net, node, util, timing} from 'appium/support.js';
 import {sleep, waitForCondition} from 'asyncbox';
 import axios from 'axios';
 import * as semver from 'semver';
@@ -486,11 +486,12 @@ export class EspressoRunner {
 
   private async cleanupSessionLeftovers(): Promise<void> {
     this.log.debug('Performing cleanup of automation leftovers');
+    const serverUrl = `http://${net.formatHostnameForUrl(this.host)}:${this.systemPort}`;
 
     try {
       const {value} = (
         await axios({
-          url: `http://${this.host}:${this.systemPort}/sessions`,
+          url: `${serverUrl}/sessions`,
           timeout: 500,
         })
       ).data as SessionsResponse;
@@ -501,7 +502,7 @@ export class EspressoRunner {
         await Promise.all(
           activeSessionIds.map((id) =>
             axios({
-              url: `http://${this.host}:${this.systemPort}/session/${id}`,
+              url: `${serverUrl}/session/${id}`,
               method: 'DELETE',
             }),
           ),

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {Socket} from 'node:net';
 import {describe, it, beforeEach, afterEach} from 'node:test';
 
 import {ADB} from 'appium-adb';
@@ -103,8 +104,8 @@ describe('server startup commands', function () {
       sinon.assert.callOrder(
         stubs.initDevice,
         stubs.setWindowAnimationState,
-        stubs.initEspressoServer,
         adb.forwardPort,
+        stubs.initEspressoServer,
         stubs.unlock,
         stubs.initAUT,
         espressoStartSession,
@@ -196,13 +197,6 @@ describe('server startup commands', function () {
       sinon.assert.notCalled(adb.forwardPort);
     });
 
-    it('should throw an error naming systemPort before forwarding the port when systemPort is missing', async function () {
-      setUp({app: '/tmp/ApiDemos-debug.apk', systemPort: undefined}, {}, LAUNCH_INFO);
-      await assert.rejects(driver.startEspressoSession(), /\bsystemPort\b/);
-      sinon.assert.notCalled(stubs.initEspressoServer);
-      sinon.assert.notCalled(adb.forwardPort);
-    });
-
     it('should skip the device unlock when skipUnlock is set', async function () {
       setUp({app: '/tmp/ApiDemos-debug.apk', skipUnlock: true}, {}, LAUNCH_INFO);
       await driver.startEspressoSession();
@@ -265,6 +259,195 @@ describe('server startup commands', function () {
       assert.strictEqual(driver.jwpProxyActive, false);
       sinon.assert.notCalled(adb.waitForActivity);
       sinon.assert.notCalled(stubs.addDeviceInfoToCaps);
+    });
+  });
+
+  describe('system port of parallel sessions', function () {
+    const OTHER_UDID = 'emulator-5556';
+    let forwards: Map<string, string>;
+    let localServices: string[];
+    let connect: sinon.SinonStub;
+    const drivers: EspressoDriver[] = [];
+
+    beforeEach(function () {
+      forwards = new Map();
+      localServices = [];
+      // The fake forwards do not listen, like those of a remote ADB host or of a session which has just started
+      connect = sandbox.stub(Socket.prototype, 'connect').callsFake(function (this: Socket, port: any, host: any) {
+        if (localServices.includes(`${host}:${port}`)) {
+          this.emit('connect');
+        } else {
+          this.destroy(Object.assign(new Error(`connect ECONNREFUSED ${port}`), {code: 'ECONNREFUSED'}));
+        }
+        return this;
+      } as any);
+    });
+
+    afterEach(async function () {
+      for (const driver of drivers.splice(0)) {
+        await driver.deleteSession();
+      }
+    });
+
+    /**
+     * Like the real ADB server: a plain forward takes over the port of another device, and its removal does
+     * not check the device. Not made of sandbox stubs, so a leftover session can never reach a real adb.
+     */
+    function createAdb(udid: string): ADB {
+      const resolved = async () => {};
+      return Object.assign(new ADB({udid} as any), {
+        getApiLevel: async () => 27,
+        isAppInstalled: async () => true,
+        waitForActivity: resolved,
+        forceStop: resolved,
+        stopLogcat: resolved,
+        adbExec: async ([command, ...args]: string[]) => {
+          assert.strictEqual(command, 'forward');
+          if (args[0] === '--remove') {
+            assert.ok(forwards.delete(args[1]), `listener '${args[1]}' not found`);
+            return '';
+          }
+          const [port] = args.slice(-2);
+          if (args[0] === '--no-rebind' && forwards.has(port)) {
+            throw new Error('adb: error: cannot rebind existing socket');
+          }
+          forwards.set(port, udid);
+          return '';
+        },
+      }) as ADB;
+    }
+
+    function createDriver(udid: string): EspressoDriver {
+      const driver = new EspressoDriver({} as any, false);
+      drivers.push(driver);
+      sandbox.stub(driver, 'getDeviceInfoFromCaps').resolves({udid, emPort: 5554});
+      sandbox.stub(driver, 'createADB').resolves(createAdb(udid));
+      for (const name of [
+        'initDevice',
+        'setWindowAnimationState',
+        'unlock',
+        'initAUT',
+        'addDeviceInfoToCaps',
+      ] as const) {
+        sandbox.stub(driver, name as any).resolves();
+      }
+      sandbox.stub(driver, 'initEspressoServer').callsFake(() => {
+        driver.espresso = {startSession: async () => {}, deleteSession: async () => {}} as any;
+      });
+      return driver;
+    }
+
+    async function createSession(driver: EspressoDriver, caps: Record<string, any> = {}): Promise<void> {
+      await driver.createSession({
+        firstMatch: [{}],
+        alwaysMatch: {
+          platformName: 'Android',
+          'appium:appPackage': APP_PACKAGE,
+          'appium:appActivity': '.ApiDemos',
+          ...caps,
+        },
+      } as any);
+    }
+
+    it('should keep a separate forward for each device', async function () {
+      const first = createDriver(UDID);
+      const second = createDriver(OTHER_UDID);
+      await Promise.all([createSession(first), createSession(second)]);
+      assert.notStrictEqual(first.opts.systemPort, second.opts.systemPort);
+      assert.strictEqual(forwards.get(`tcp:${first.opts.systemPort}`), UDID);
+      assert.strictEqual(forwards.get(`tcp:${second.opts.systemPort}`), OTHER_UDID);
+
+      await first.deleteSession();
+      assert.deepStrictEqual([...forwards], [[`tcp:${second.opts.systemPort}`, OTHER_UDID]]);
+      await second.deleteSession();
+      assert.strictEqual(forwards.size, 0);
+    });
+
+    it('should not remove the forward of another session when startup fails before the own forward', async function () {
+      const first = createDriver(UDID);
+      await createSession(first);
+      const second = createDriver(OTHER_UDID);
+      (second.initDevice as sinon.SinonStub).rejects(new Error('device offline'));
+      await assert.rejects(createSession(second, {'appium:systemPort': first.opts.systemPort}), /device offline/);
+      assert.deepStrictEqual([...forwards], [[`tcp:${first.opts.systemPort}`, UDID]]);
+    });
+
+    it('should skip the ports used by local services', async function () {
+      localServices = ['127.0.0.1:8300', '127.0.0.1:8301'];
+      const driver = createDriver(UDID);
+      await createSession(driver);
+      assert.deepStrictEqual([...forwards], [['tcp:8302', UDID]]);
+    });
+
+    for (const host of ['localhost', '::1']) {
+      it(`should skip the ports used by local services on the ADB host ${host}`, async function () {
+        localServices = [`${host}:8300`];
+        const driver = createDriver(UDID);
+        await createSession(driver, {'appium:adbHost': host});
+        assert.deepStrictEqual([...forwards], [['tcp:8301', UDID]]);
+      });
+    }
+
+    it('should leave the port check to adb if the ADB host is remote', async function () {
+      forwards.set('tcp:8300', OTHER_UDID);
+      localServices = ['127.0.0.1:8301'];
+      const driver = createDriver(UDID);
+      await createSession(driver, {'appium:remoteAdbHost': '192.168.1.50'});
+      assert.deepStrictEqual(
+        [...forwards],
+        [
+          ['tcp:8300', OTHER_UDID],
+          ['tcp:8301', UDID],
+        ],
+      );
+      sinon.assert.notCalled(connect);
+    });
+
+    for (const reason of [
+      'cannot bind listener: Address already in use',
+      'cannot bind listener: cannot bind to 127.0.0.1:8300: (10013)',
+      "cannot bind 'tcp:8300'",
+    ]) {
+      it(`should try the next port if adb reports "${reason}"`, async function () {
+        const driver = createDriver(UDID);
+        const adb = await driver.createADB();
+        sandbox
+          .stub(adb, 'adbExec')
+          .callThrough()
+          .onFirstCall()
+          .rejects(new Error(`adb: error: ${reason}`));
+        await createSession(driver);
+        assert.deepStrictEqual([...forwards], [['tcp:8301', UDID]]);
+      });
+    }
+
+    it('should fail without touching the existing forwards when the whole range is taken', async function () {
+      for (let port = 8300; port <= 8399; port++) {
+        forwards.set(`tcp:${port}`, OTHER_UDID);
+      }
+      await assert.rejects(
+        createSession(createDriver(UDID)),
+        /8300\.\.8399.+adb forward --list.+adb -s <udid> forward --remove tcp:<port>/,
+      );
+      assert.strictEqual(forwards.size, 100);
+      assert.ok([...forwards.values()].every((udid) => udid === OTHER_UDID));
+    });
+
+    it('should not try other ports when adb fails for another reason', async function () {
+      const driver = createDriver(UDID);
+      const adb = await driver.createADB();
+      const adbExec = sandbox.stub(adb, 'adbExec').rejects(new Error(`adb: error: device '${UDID}' not found`));
+      await assert.rejects(createSession(driver), /not found/);
+      sinon.assert.calledOnce(adbExec);
+    });
+
+    it('should forward an explicitly requested port even if it is taken', async function () {
+      forwards.set(`tcp:${SYSTEM_PORT}`, OTHER_UDID);
+      const driver = createDriver(UDID);
+      await createSession(driver, {'appium:systemPort': SYSTEM_PORT});
+      assert.deepStrictEqual([...forwards], [[`tcp:${SYSTEM_PORT}`, UDID]]);
+      await driver.deleteSession();
+      assert.strictEqual(forwards.size, 0);
     });
   });
 
@@ -414,7 +597,8 @@ describe('server startup commands', function () {
     });
 
     it('should remove the forward of the system port', async function () {
-      driver.opts = {systemPort: SYSTEM_PORT} as any;
+      driver.forwardedSystemPort = SYSTEM_PORT;
+      await removePortForward(driver);
       await removePortForward(driver);
       sinon.assert.calledOnceWithExactly(adbRemovePortForward, SYSTEM_PORT);
       sinon.assert.notCalled(warn);
@@ -426,15 +610,15 @@ describe('server startup commands', function () {
         `Error executing adbExec. Original error: 'Command '/home/user/Android/Sdk/platform-tools/adb -P 5037 -s ${UDID} ` +
         `forward --remove tcp\\:${SYSTEM_PORT}' exited with code 1'; ` +
         `Command output: adb: error: listener 'tcp:${SYSTEM_PORT}' not found\n`;
-      driver.opts = {systemPort: SYSTEM_PORT} as any;
+      driver.forwardedSystemPort = SYSTEM_PORT;
       adbRemovePortForward.rejects(new Error(message));
       await removePortForward(driver);
       sinon.assert.calledOnce(warn);
       assert.ok(warn.firstCall.args[0].includes(message), warn.firstCall.args[0]);
     });
 
-    it('should not call adb when systemPort is unset', async function () {
-      driver.opts = {} as any;
+    it('should not call adb when the session has not forwarded the port', async function () {
+      driver.opts = {systemPort: SYSTEM_PORT} as any;
       await removePortForward(driver);
       sinon.assert.notCalled(adbRemovePortForward);
     });

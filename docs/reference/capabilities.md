@@ -477,6 +477,17 @@ The port for the Espresso server to listen on. Must be unique for each session -
 [Testing in Parallel guide](../guides/parallel-tests.md) for details. If not provided, Appium will
 try the first available port in the range `[8300, 8399]`.
 
+A session that was not terminated properly (for example, because the Appium process was killed) may
+leave its port forward on the ADB server. To free the port, list the forwards and remove the stale one:
+
+```bash
+adb forward --list
+adb -s <udid> forward --remove tcp:<port>
+```
+
+If the session used a custom [`appium:adbHost`](#adbhost) or [`appium:adbPort`](#adbport), pass the same
+values to both commands, for example `adb -H <host> -P <port> forward --list`.
+
 ### espressoBuildConfig
 
 | Name | Type | Default |

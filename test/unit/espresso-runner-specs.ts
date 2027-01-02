@@ -6,6 +6,7 @@ import {describe, it, beforeEach, afterEach} from 'node:test';
 
 import {ADB} from 'appium-adb';
 import {fs, logger} from 'appium/support.js';
+import axios from 'axios';
 import sinon from 'sinon';
 import {SubProcess} from 'teen_process';
 
@@ -260,6 +261,31 @@ describe('espresso-runner', function () {
       serverLaunchTimeout,
     });
   }
+
+  describe('cleanupSessionLeftovers', function () {
+    it('should list and delete the leftover sessions if the host is an IPv6 address', async function () {
+      const clock = sandbox.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+      const requests: string[] = [];
+      sandbox.stub(axios.defaults, 'adapter').value(async (config: any) => {
+        requests.push(`${config.method.toUpperCase()} ${new URL(config.url).href}`);
+        return {data: {value: [{id: 'leftover'}]}, status: 200, statusText: 'OK', headers: {}, config};
+      });
+      const runner = new EspressoRunner(log, {
+        adb: {curDeviceId: 'emulator-5554'} as ADB,
+        tmpDir: 'tmp',
+        host: '::1',
+        systemPort: 8300,
+        devicePort: 6791,
+        appPackage: 'io.appium.example',
+        forceEspressoRebuild: false,
+      });
+
+      const cleanup = (runner as unknown as {cleanupSessionLeftovers: () => Promise<void>}).cleanupSessionLeftovers();
+      await clock.runAllAsync();
+      await cleanup;
+      assert.deepStrictEqual(requests, ['GET http://[::1]:8300/sessions', 'DELETE http://[::1]:8300/session/leftover']);
+    });
+  });
 
   describe('isAppPackageChanged', function () {
     it('should return true without reading the record when no package was recorded', async function () {
